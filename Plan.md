@@ -62,4 +62,4 @@ Every hero possesses unique primary and secondary weapons, a signature PRESSURE 
 Competitive balance must prevent infinite combo loops, parry spam, excessive cooldown reduction, unkillable defensive builds, permanent aerial advantages, and runaway economic snowballing. STAGGER decay, combo escape opportunities, cooldown floors, diminishing returns, territory resistance, and objective capture restrictions help maintain meaningful counterplay.
 
 10. Side Notes
-**PLAM NEEDS TO BE REVIEWED**
+**PLAN NEEDS TO BE REVIEWED**
