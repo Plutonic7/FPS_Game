@@ -1,65 +1,327 @@
+PRESSURE — Updated Game Design Overview
+Genre: Competitive 3v3 Arena Combat / Movement Shooter
+Match Duration: Approximately 15–20 minutes
+Engine Recommendation: Unreal Engine 5
+Core Pillars: Movement Mastery, STAGGER Combat, Combo Execution, Team Synergy, Weapon Customization and Objective Control.
+
 1. Game Overview & Design Philosophy
+PRESSURE is a fast-paced, competitive 3v3 arena combat game built around movement mastery, combo-based combat, weapon customization and strategic team progression. Players compete inside a large, enclosed industrial reactor facility where mechanical skill, positioning, timing and teamwork determine the outcome of each encounter. Unlike traditional shooters, where individual weapon attacks directly reduce an opponent's health, PRESSURE revolves around building STAGGER against opponents before converting their vulnerability into damaging combos. Players must understand when to apply *pressure*, when to initiate an attack sequence, when to extend a combo and when to disengage. Matches last approximately 15–20 minutes and progress through two distinct phases. The first phase focuses on collecting resources, developing initial equipment builds and competing to activate a central reactor. The second phase transforms the arena into an objective-based attacking and defending experience. **Players can only fight other players when their offensive pressure bar (HEAT) is high enough** **Defensive pressure bar (Reserve) can be used whenever, provided the bar is not empty**
 
-PRESSURE is a fast-paced, competitive 3v3 shooter built around movement mastery, combo-based combat, weapon customization, and strategic team progression. Matches last approximately 20-25 minutes and take place inside a fully enclosed, stretched rectangular industrial arena featuring tight corridors, open combat spaces, elevated platforms, machinery, and environmental traversal opportunities. Every hero begins with identical base statistics, including health, movement speed, damage, and other fundamental attributes. Heroes are differentiated through their unique primary and secondary weapons, individual PRESSURE mechanics, and equipment builds developed throughout the match. The game's philosophy is that mechanical skill, execution, decision-making, and teamwork should matter more than predetermined character advantages.
+Every hero begins with identical fundamental attributes, including:
+  Base health.
+  Movement speed.
+  Baseline defensive capabilities.
+  Fundamental movement abilities.
 
+Heroes are differentiated through their primary and secondary weapons, signature PRESSURE mechanics and equipment configurations rather than predetermined statistical advantages. The central design philosophy is to prioritize mechanical skill and meaningful decisions over excessive character advantages or runaway progression.
+
+**The defining gameplay loop is Movement → STAGGER → Combo Execution → Resource Generation → Build Development → Objective Control.**
 
 2. Movement & Arena Design
+Movement is one of PRESSURE's primary gameplay pillars. Players should be rewarded for maintaining momentum, understanding the arena and chaining movement techniques together to create offensive and defensive opportunities.
 
-Movement is a fundamental combat mechanic, rewarding players who maintain momentum and master traversal. Every hero has access to universal movement mechanics, dashing, sliding, bunny hopping, double jumping, air strafing, and wall climbing. Momentum should carry between movement actions, allowing skilled players to chain maneuvers without constantly losing velocity. The arena is a continuous industrial environment with three initial combat sections, but all players can engage in team-based combat from the beginning; there are no mandatory 1v1 lanes or isolated player assignments. The environment features multiple elevations, resource locations, weapon caches, ziplines, machinery, and temporary platforms. Players can activate environmental targets to unlock shortcuts, extend platforms, and create elevated traversal routes. Territory resistance provides defensive bonuses to teams pushed toward their own base, creating opportunities for counterplay without making players invulnerable. If the enemy reaches your base and destroys your core you lose.
+All heroes have access to universal movement mechanics:
 
+Dashing.
+Sliding.
+Bunny hopping.
+Double jumping.
+Air strafing.
+Wall climbing.
+Momentum preservation.
+Environmental traversal.
+
+Momentum should carry between compatible movement actions, allowing experienced players to chain techniques without constantly losing velocity. Movement should also interact with combat, allowing players to create opportunities through positioning, aerial approaches and movement-based weapon interactions. However, advanced movement should never be mandatory for basic combat effectiveness. New players should be able to participate without mastering every movement technique.
+
+Arena layout
+The arena is a continuous, stretched rectangular industrial environment featuring multiple elevations and interconnected combat spaces. It should contain recognizable areas without forcing players into isolated 1v1 lanes.
+
+The environment includes:
+  Tight corridors for close-range encounters.
+  Open combat spaces for ranged interactions.
+  Elevated platforms and vertical traversal routes.
+  Machinery and environmental hazards.
+  Resource locations and weapon caches.
+  Ziplines and traversal shortcuts.
+  Temporary platforms and interactive structures.
+  Dedicated team bases and protected respawn areas.
+
+All six players can participate in team-based encounters from the beginning.
+
+   Environmental interactions:
+      Players can activate designated environmental mechanisms to unlock shortcuts, extend platforms, reveal resource locations, activate temporary traversal routes and modify portions of the arena.
+      These interactions should provide meaningful strategic opportunities without making the environment unnecessarily complicated.
+
+  Territory resistance
+      Teams defending their own territory receive limited defensive advantages when enemies push too deeply into their base. These could include improved defensive resource recovery, additional environmental protections or access to defensive traversal routes.
+      Territory resistance should encourage counterattacks without making defenders invulnerable.
 
 3. Match Progression & Major Objectives
+Matches are divided into two distinct phases, each with different strategic priorities.
 
-UPPER FLOOR (first 10-15) mins ish
+Phase 1
+UPPER FLOOR — ESTABLISH THE *"PRESSURE"* 0-7/9 min
+During the first phase, both teams fight across the upper floor, collecting resources, contesting objectives and developing their initial equipment configurations. The primary objective is to collect three unique reactor components distributed throughout the arena.
+    
+  Components can be obtained through:
+      Looting designated resource locations.
+      Completing environmental challenges.
+      Winning contested encounters.
+      Defeating opponents carrying components.
+      Crafting compatible components using collected resources.
 
-Matches progress through 2 phases. During minutes 0–15, all three players on each team fight on the top floor, contesting resources, and ultimately trying to maneuver to the enemies base and insert 3 unique collectibles from around the map (achieved by looting/killing/crafting), into the enemies core. Once all three have been inserted the floor drops out from under them, starting phase 2. First team to achieve this gets a economy bonus/PRESSURE buffs/extra lifes, losers must wait out a death timer before respawning on the ground floor to play defense (blue team). 
+Once a team collects all three components, they can attempt to activate the central reactor mechanism. Activation should trigger a contested encounter rather than immediately completing the phase. Both teams must have opportunities to interrupt the process, contest control and potentially reclaim the objective.
 
-Winning team objective is to now escort an objective back the other way (to their original side) (red team) 
-
-GROUND FLOOR (15-30 min)
-
-As the payload progresses through the map, red team must to develop their initial builds, interacting with the objectives as a shop to get powered up. There will be 5 checkpoints before the game ends (1st is at the base, 2nd mid way to center, 3rd at center, 4th 3/4ths the way there and 5th is the ending) across the entire arena; enemy-side bonuses encourage aggressive territorial control. When the payload stops at a checkpoint, the red team will have to repair it, while the blue team can have a chance to get money back (taking a team fight). Once the payload is repaired can it continue on its path. As blue team, if you win, one of the checkpoints, you can get stronger weapons or orbs granting RESERVE or HEAT bonuses. 
+The team that successfully activates the reactor receives a strategic advantage entering the second phase.
   
-  *side note payload moves automatically to the next checkpoint, regardless who wins the checkpoint,**
+  Potential rewards include: (These rewards must be meaningful without making the second phase predetermined.)
+    Shared team economy bonuses.
+    Temporary HEAT or RESERVE enhancements.
+    Additional starting equipment resources. 
+    A limited extra-life advantage.
 
- At 3rd checkpoint, an event appears on the payload, testing early weapon combinations and team synergies through attack patterns, parry opportunities, STAGGER interactions, and coordinated combos. Capturing this one requires double/triple the time as checkpoint 2 and 4. The event will provide players to get crystals which can massively improve PRESSURE stats for a short period of time. If defense or offense wins, each person must go back to their base to get their reward (weapons/money/stats etc) (staggering when you go back is fine, as long as it is before the next checkpoint). Reaching the last checkpoint (#5) will end the game, moving to the end screen. Winning team will be decided (checkpoints winner/losers are scored, first floor winner/losers are scored, and economy gets points). 
-
-
-4. Core Combat & STAGGER System
-
-Combat revolves around a unique combo-based damage system in which individual weapon attacks and items cannot directly damage enemy players. Instead, eligible attacks accumulate STAGGER, gradually pressuring opponents until they reach a vulnerable threshold. STAGGER represents an opportunity to initiate a damaging combo rather than a traditional stun or health-damage mechanic. Once the threshold is reached, players can initiate a combo through an eligible starter attack. Opponents should retain defensive options and opportunities to interrupt or escape certain sequences, preventing STAGGER from becoming an unavoidable death sentence. STAGGER gradually decays when pressure ends, and repeated combo sequences can introduce diminishing returns or temporary resistance. This creates a combat rhythm of pressure, opening, execution, confirmation, recovery, and re-engagement.
-
-
-5. Combo Execution, Ranking & Team Synergy
-
-Combos consist of three stages: initiation, extension, and confirmation. Initiation creates the opening, extension connects additional attacks, abilities, weapons, or movement interactions, and confirmation converts the sequence into actual health damage. Combos are ranked C, B, A, S, and SS according to execution quality, timing, difficulty, weapon transitions, movement integration, and team coordination. SS combos are only possible in team fights. Higher-ranked combos generate increased HEAT and shared team currency, improve weapon cooldown recovery, and reward advanced execution. PRESSURE supports both individual combos, which one player can independently execute, and team combos, in which multiple players contribute to one sequence. The initiating player maintains combo ownership while teammates can contribute extensions and receive contribution rewards. Finishing blows receive additional recognition. Ordinary team combos are available throughout the match, while special global combo interactions become available through major objectives, allowing coordinated abilities and items to interact across greater distances under specific rules.
+Once the reactor is successfully activated, the upper floor undergoes a large-scale mechanical transformation. Platforms retract, machinery moves, industrial structures separate and the ground floor becomes accessible. Both teams remain active throughout the transition. This transformation should become one of PRESSURE's most recognizable visual moments, clearly communicating that the match has entered a different stage.
 
 
-6. PRESSURE Resources: HEAT & RESERVE
+Phase 2
+GROUND FLOOR — CONVERT THE *"PRESSURE"*
 
-Players manage two separate PRESSURE systems: HEAT, an offensive resource generated through successfully confirmed combos, and RESERVE, a defensive resource generated through successful parries. HEAT can be spent on offensive conversions, enhanced weapon interactions, advanced combo extensions, and hero-specific ults. Ults are signature mechanics that define how individual heroes spend their HEAT, allowing different offensive playstyles without changing their starting statistics. RESERVE powers defensive conversions, counterattacks, enhanced parries, and defensive evolutions. Parrying is a timing-based mechanic rather than a universal block: only designated attacks are parryable, and each eligible attack features recognizable audio and visual cues. Successful parries interrupt eligible attacks and generate RESERVE, while missed parries trigger a cooldown. Defensive equipment can modify parry windows, cooldowns, and resource generation, but should never eliminate the importance of timing. Getting multiple parries in a row, grants a stat bonus to the player who achieved the feat.
+The second phase revolves around an unstable energy payload that must travel through the arena toward the opposing team's base. The team that wins reactor activation becomes the attacking team, while the opposing team becomes the defending team. The attacking team must escort the payload through five checkpoints before reaching the enemy core. The defending team must interrupt its progress, win encounters and prevent the attack from succeeding. Both teams continue developing their builds throughout this phase. Neither team should become permanently disadvantaged because of the first phase.
 
+4. Payload & Checkpoint System
+The payload travels along a predetermined route through the arena, with five major checkpoints separating the attacking team's starting position from the defending team's core. Each checkpoint represents a different gameplay encounter rather than simply another location where players fight.
 
-7. Team Economy, Progression & Survivability
+  Checkpoints primary purpose:
 
-PRESSURE uses a shared team economy in which all three players contribute to a common currency pool. Currency is earned through confirmed combos, bounties, eliminations, successful parries, checkpoint rewards, floor loot (like boxes), and contested objectives. The economy funds additional equipment slots, item upgrades, and specialized PRESSURE enhancements. Individual performance still matters through personal HEAT, RESERVE, combat achievements, and improved combo opportunities, while major purchases benefit the entire team. Health pools can scale individually through REVERVE and HEAT, allowing players to develop tanker or more aggressive builds. Natural health regeneration is stronger when out of combat and should be interrupted or delayed by incoming damage. While the objecctivve is moving (ie: from 2 to 3), all players should be scavenging for floor loot/challenges to get even stronger before the next checkpoint.
-8. Team Economy, Progression & Survivability
+  1 — Departure
 
-PRESSURE uses a shared team economy in which all three players contribute to a common currency pool. Currency is earned through confirmed combos, bounties, eliminations, successful parries, checkpoint rewards, floor loot (like boxes), and contested objectives. The economy funds additional equipment slots, item upgrades, and specialized PRESSURE enhancements. Individual performance still matters through personal HEAT, RESERVE, combat achievements, and improved combo opportunities, while major purchases benefit the entire team. Health pools can scale individually through REVERVE and HEAT, allowing players to develop tanker or more aggressive builds. Natural health regeneration is stronger when out of combat and should be interrupted or delayed by incoming damage. While the objecctivve is moving (ie: from 2 to 3), all players should be scavenging for floor loot/challenges to get even stronger before the next checkpoint.
+  Introduces payload activation and team coordination
 
+  2 — Midway Approach
 
-8. Heroes, Weapons & Equipment Customization
+  Tests resource management and combat efficiency
 
-Every hero possesses unique primary and secondary weapons, a signature PRESSURE mechanic, and a specialized combat identity. Weapon categories include melee weapons, thrown projectiles, returning weapons, precision weapons, and heavy weapons. Examples include blades, gauntlets, rings, cards, and yoyos. Offensive attacks generally have an effective range of approximately 20 meters, with subtle projectile homing to reduce frustrating near misses without guaranteeing hits. Weapons have cooldowns when thrown or committed to attacks, which decrease when attacks successfully connect and decrease further through higher-ranked combo interactions, subject to minimum cooldown limits. Players can discover additional weapons throughout the arena and transport them to their team's base, where compatible weapons can be permanently combined into specialized variants. Each hero has up to five customizable equipment slots, beginning with two unlocked slots. Players spend shared team currency to unlock additional slots and purchase active or passive equipment focused on offense, defense, mobility, utility, and combo potential. Different equipment combinations allow the same hero to develop entirely different builds.
+  3 — Reactor Event
 
+  Tests advanced weapon combinations and team synergy
 
-9. Victory Conditions, Respawns & Competitive Balance
+  4 — Final Approach
 
-**Players randomly respawn at the sides of the map in bays (randomized to remove camping) and can touch objective within 25 seconds (15 if movement is clean).** 
+  Emphasizes environmental traversal and coordinated defense
 
-*See end of step 3 for victory condition*
+  5 — Enemy Core
 
-Competitive balance must prevent infinite combo loops, parry spam, excessive cooldown reduction, unkillable defensive builds, permanent aerial advantages, and runaway economic snowballing. STAGGER decay, combo escape opportunities, cooldown floors, diminishing returns, territory resistance, and objective capture restrictions help maintain meaningful counterplay.
+  Final confrontation and victory objective
 
-10. Side Notes
-**PLAN NEEDS TO BE REVIEWED**
+Payload progression:
+
+The attacking team must complete checkpoint-specific objectives to advance the payload. The defending team can interrupt its progress by winning designated encounters or disabling checkpoint mechanisms. The payload should not automatically advance regardless of which team wins. **Every checkpoint victory must have a meaningful effect on the match.** During payload travel, players should be encouraged to scavenge for floor loot, complete challenges, collect resources and prepare their builds before the next engagement.
+  
+  When a checkpoint is completed:
+    The payload advances to its next destination.
+    The winning team receives a reward.
+    Both teams gain an opportunity to reassess their equipment and strategy.
+  Additional resources or traversal routes may become available.
+
+Checkpoint 3 — The Signature Reactor Event (**ALL PRESSURE PLAYER LIMITATIONS ARE OFF UNTIL THE POINT TIMER ENDS**)
+
+The third checkpoint introduces a special encounter designed specifically to test PRESSURE's defining combat systems. The payload activates a reactor event featuring recognizable attack patterns, timing-based parry opportunities, STAGGER interactions, weapon combination challenges, coordinated team combos and environmental attack opportunities. This encounter should require approximately 1.5–2 times as long to complete as an ordinary checkpoint. Winning the encounter rewards each participating player with reactor crystals. The rewards should create exciting power moments without permanently determining the outcome of the match.
+
+  These crystals provide powerful temporary PRESSURE enhancements, such as:
+    Improved movement responsiveness.
+    Increased HEAT generation.
+    Enhanced combo extension opportunities.
+    Improved RESERVE generation.
+    Temporary weapon interaction modifications.
+
+Players can return to their team's base to claim their rewards, provided sufficient time remains before the next checkpoint becomes active.
+
+5. Core Combat — STAGGER System
+STAGGER is the defining combat mechanic of PRESSURE. Instead of traditional direct-damage combat, eligible weapon attacks accumulate STAGGER against opponents. STAGGER represents an opponent's growing vulnerability and creates opportunities for players to initiate damaging combos.
+
+  How STAGGER works:
+  Players land eligible attacks against opponents.
+  Successful attacks accumulate STAGGER.
+  STAGGER increases until the opponent reaches a vulnerable threshold.
+  The vulnerable opponent can be targeted with an eligible combo starter.
+  The initiating player begins a combo sequence.
+  **Additional attacks, weapons, abilities and teammates can extend the sequence.**
+  The combo is confirmed, converting the sequence into actual health damage.
+
+STAGGER should primarily be tracked individually for each opponent. Certain team abilities and weapon interactions can contribute additional STAGGER, but ordinary attacks should not allow unlimited team-based accumulation.
+
+  Defensive counterplay:
+    Reaching maximum STAGGER should not automatically guarantee a successful combo. Opponents must retain meaningful opportunities to:
+    Parry eligible attacks.
+    Interrupt certain combo starters.
+    Escape specific combo sequences.
+    Use defensive abilities.
+    Reposition through movement.
+
+STAGGER gradually decays when *pressure* stops being applied. Repeated combo sequences against the same opponent can introduce temporary resistance or diminishing returns.
+
+The objective is to create a combat rhythm:
+
+Pressure → Vulnerability → Initiation → Extension → Confirmation → Recovery → Re-engagement.
+
+An important additional design principle is that teammates should be able to interfere with enemy combos. Players should have opportunities to protect vulnerable allies, interrupt enemy extensions and create defensive openings. This creates a team combat experience where players are not simply attacking opponents independently but actively controlling the flow of engagements.
+
+6. Combo Execution, Rankings & Team Synergy
+Combos are divided into three stages: initiation (Creates an opening and begins the combo), extension (Connects additional attacks, weapons, abilities or movement interactions) and confirmation (Converts the combo into actual health damage).
+
+ PRESSURE uses five combo rankings:
+    D Rank: Not enough for a combo
+    C Rank: Basic successful combo execution.
+    B Rank: Improved timing and execution.
+    A Rank: Advanced weapon interactions and extensions.
+    S Rank: Highly technical combos involving movement and precise execution.
+    SS Rank: Exceptional team combos requiring contributions from multiple players.
+
+Rankings are determined by execution quality, timing, difficulty, weapon transitions, movement integration and team coordination. SS combos are exclusively available through coordinated team interactions.
+
+Individual combos:
+  Individual combos can be initiated and executed by a single player. They reward mechanical skill, weapon familiarity, movement execution and timing.
+
+Team combos:
+  Team combos allow multiple players to contribute to one sequence. The initiating player maintains combo ownership, while teammates contribute additional attacks, extensions and specialized abilities. Each participant receives contribution rewards, while the player who confirms the combo receives additional recognition.
+
+Combo rewards:
+  Higher-ranked combos provide increased HEAT generation and shared team currency. They can also improve compatible weapon cooldown recovery, subject to minimum cooldown limits. Combo rankings should reward quality rather than simply increasing damage without limits. The system must prevent infinite combo loops, excessive cooldown reduction and unavoidable team eliminations.
+
+Special objective combos:
+  Major objectives can introduce special combo interactions that allow coordinated abilities and items to interact across greater distances under specific conditions. These interactions should be limited to recognizable objective events rather than allowing unrestricted long-distance combo initiation.
+
+Environmental combo interactions:
+  A major opportunity for PRESSURE is making the arena part of the combat system. Players could use environmental machinery, platforms and interactive structures to create additional combo opportunities.
+    Examples include:
+      Using an active mechanical structure to interrupt an opponent's positioning.
+      Launching an opponent toward an environmental interaction.
+      Using elevated platforms to extend aerial combos.
+      Activating environmental mechanisms during coordinated team attacks.
+
+These interactions should reward creativity and mechanical execution without replacing the core combat system.
+
+7. PRESSURE Resources — HEAT & RESERVE
+PRESSURE uses two distinct combat resources representing offensive and defensive potential.
+
+HEAT (Offensive resource)
+  Generated through successfully confirmed combos and offensive achievements.
+  HEAT is spent on offensive conversions, enhanced weapon interactions, advanced combo extensions and hero-specific ultimate abilities. Each hero has a signature PRESSURE mechanic that defines how they generate, store and spend HEAT.
+    Ultimate abilities should reflect each hero's combat identity rather than simply providing a powerful generic attack.
+    
+RESERVE (Defensive resource)
+  Generated through successful parries and defensive achievements.
+  RESERVE is used for defensive conversions, counterattacks, enhanced parries and specialized defensive abilities.
+  Successful parries generate RESERVE, creating opportunities for players who excel at defensive timing.
+    
+  Parrying:
+     Parrying is a timing-based defensive mechanic rather than a universal blocking system. Only designated attacks are parryable, and every eligible attack features recognizable audio and visual cues.
+        Successful parries:
+          Interrupt eligible attacks.
+          Generate RESERVE.
+          Create counterattack opportunities.
+          Reward accurate defensive timing.
+          Missed parries trigger a cooldown.
+          Defensive equipment can modify parry windows, cooldowns and resource generation, but cannot eliminate the importance of timing.
+          Consecutive successful parries can generate a temporary performance bonus, with diminishing returns to prevent parry farming.
+
+8. Team Economy, Equipment & Survivability
+PRESSURE uses a shared team economy in which all three players contribute toward a common currency pool.
+Currency is earned through confirmed combos, bounties, eliminations, successful parries, checkpoint victories, floor loot, environmental challenges and contested objectives. The shared economy funds equipment modifications, weapon upgrades and specialized PRESSURE enhancements.
+
+Individual and team progression:
+  Individual performance remains important through personal HEAT, RESERVE, combat achievements and weapon mastery. However, major equipment purchases benefit the entire team. The economy should create meaningful decisions without allowing early advantages to become irreversible.
+    
+  Equipment categories:
+    Equipment is divided into five general categories:
+      Offensive: Enhances attack interactions and combo potential
+      Defensive: Improves defensive options and recovery
+      Mobility: Modifies traversal and movement interactions
+      Utility: Provides environmental and objective advantages
+      Combo: Improves specific combo extensions and interactions
+
+Each hero has a maximum of five equipment slots, with two initially available.
+
+The remaining capacity is part of the hero's predefined equipment framework rather than something purchased during a match. Additional slots should not be purchasable through the team economy. Players can replace and upgrade compatible equipment through designated purchase opportunities.
+
+Survivability:
+  All heroes begin with identical base health.
+  Health regeneration is stronger when players are outside combat and should be interrupted or delayed by incoming damage.
+  HEAT and RESERVE should not directly increase maximum health.
+  Defensive builds can instead improve recovery opportunities, parry effectiveness and defensive utility.
+  This allows players to specialize without creating excessively durable or difficult-to-eliminate builds.
+
+9. Heroes, Weapons, Customization & Visual Identity
+Every hero possesses a unique primary weapon, secondary weapon, signature PRESSURE mechanic, specialized combat identity and distinct weapon interactions. Heroes share identical fundamental starting statistics, but their weapons and mechanics create different combat experiences.
+
+Hero identities:
+  Rather than traditional tank, healer and DPS classifications, heroes should be differentiated through their contribution to the combat loop.
+  
+  Potential identities include:
+    STAGGER specialists.
+    Parry and counterattack specialists.
+    Combo extension specialists.
+    Movement and aerial specialists.
+    Environmental control specialists.
+    Combo confirmation specialists.
+
+These identities should create meaningful team combinations without restricting players to rigid roles.
+
+Weapon categories: PRESSURE supports multiple weapon categories:
+  Melee weapons.
+  Thrown projectiles.
+  Returning weapons.
+  Precision weapons.
+  Heavy weapons.
+
+Examples include blades, gauntlets, rings, cards, yoyos and other unusual weapon designs. The weapon roster should prioritize interesting mechanical interactions over simply creating large numbers of similar weapons.
+
+Weapon ranges should be specific to their intended identity rather than using a universal effective range. Projectile assistance should remain subtle and weapon-specific, prioritizing predictable trajectories, readable attacks and consistent hit detection.
+
+**Weapon discovery and fusion:**
+  Players can discover additional weapons throughout the arena and transport compatible weapons to their team's base. At designated crafting stations that show up throughout the game, compatible weapons can be combined into specialized variants. Weapon fusion should produce meaningful gameplay differences rather than simply increasing damage.
+  
+  Examples include:
+  A returning projectile gaining an additional trajectory.
+  A melee weapon gaining an alternative combo extension.
+  A precision weapon developing a specialized STAGGER interaction.
+  A heavy weapon gaining an environmental interaction.
+  The goal is to encourage experimentation and allow players to develop their own weapon combinations.
+
+Visual identity and HUD
+
+PRESSURE should combine industrial machinery, experimental energy technology and competitive combat presentation. Something like a underground competitive combat circuit operating inside an experimental industrial reactor facility. This allows the world to support competitive rankings, team identities, spectators, weapon experimentation and the transforming arena. 
+  The HUD should use a distinctive industrial interface rather than a conventional military shooter layout.
+  
+  Recommended elements include:
+    STAGGER: Segmented mechanical pressure indicator.
+    HEAT: Orange energy meter.
+    RESERVE: Blue defensive energy meter.
+    Weapon cooldowns: Compact mechanical indicators.
+    Combo ranking: Dynamic C–SS execution display.
+    Combo ownership: Clear player identification.
+    Team status: Three-player team display.
+    Objective: Reactor and payload progression tracker.
+    Economy: Shared team currency.
+    Ultimate ability: Signature hero ability indicator.
+
+Additional presentation features should include STAGGER threshold warnings, recognizable combo confirmation animations, distinctive SS execution effects, reactor instability visuals and subtle momentum trails.The HUD should communicate combat information without overwhelming players.
+
+10. Victory Conditions, Respawns, Competitive Balance & Development Direction
+
+**Victory conditions:**
+
+The primary victory condition is destroying the opposing team's core. The attacking team must successfully escort the payload through all five checkpoints before reaching the enemy base. The defending team wins by preventing the attack from being completed before the match timer expires. 
+OR 
+Payload can start in the middle (at 3) and bounce back and forth (if upper level team wins, payload will start rolling to the other team's side, if the other team wins it goes back to point 3, etc)
+    The team that reaches 5 captures wins
+
+Respawns:
+  Players respawn through protected team-side bays.
+  Respawn locations can vary between designated bays to prevent predictable spawn camping, but selection should remain controlled to avoid unfair or confusing respawns.
+  Respawn timing should depend on the current phase and competitive situation.
+  Players should not experience excessively long periods without participation.
+  Movement mastery should reward players through better traversal rather than reducing respawn timers and effectively creating additional lives.
+
+Competitive balance:
+PRESSURE must be designed around meaningful counterplay. The following problems require particular attention: infinite combo loops, parry spam, excessive cooldown reduction, unkillable defensive builds, permanent aerial advantages, runaway economic snowballing, unavoidable team combos, excessive movement advantages, objective camping, excessive downtime after elimination. Countermeasures include STAGGER decay, combo escape opportunities, cooldown floors, diminishing returns, territory resistance, controlled respawn timing and objective capture restrictions.
