@@ -2,7 +2,7 @@ PRESSURE — Updated Game Design Overview
 
 Genre: Competitive 3v3 Arena Combat / Movement Shooter
 
-Match Duration: Approximately 15–20 minutes
+Match Duration: Approximately 15–25 minutes
 
 Engine Recommendation: Unreal Engine 5
 
