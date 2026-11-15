@@ -9,6 +9,7 @@ Engine Recommendation: Unreal Engine 5
 Core Pillars: Movement Mastery, STAGGER Combat, Combo Execution, Team Synergy, Weapon Customization and Objective Control.
 
 1. Game Overview & Design Philosophy
+
 PRESSURE is a fast-paced, competitive 3v3 arena combat game built around movement mastery, combo-based combat, weapon customization and strategic team progression. Players compete inside a large, enclosed industrial reactor facility where mechanical skill, positioning, timing and teamwork determine the outcome of each encounter. Unlike traditional shooters, where individual weapon attacks directly reduce an opponent's health, PRESSURE revolves around building STAGGER against opponents before converting their vulnerability into damaging combos. Players must understand when to apply *pressure*, when to initiate an attack sequence, when to extend a combo and when to disengage. Matches last approximately 15–20 minutes and progress through two distinct phases. The first phase focuses on collecting resources, developing initial equipment builds and competing to activate a central reactor. The second phase transforms the arena into an objective-based attacking and defending experience. **Players can only fight other players when their offensive pressure bar (HEAT) is high enough** **Defensive pressure bar (Reserve) can be used whenever, provided the bar is not empty**
 
 Every hero begins with identical fundamental attributes, including:
