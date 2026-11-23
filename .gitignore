@@ -1,0 +1,23 @@
+# Unreal Engine generated folders (match at any depth, so the UE project can live in a subfolder)
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+.idea/
+
+# Generated IDE / build files
+*.sln
+*.slnx
+*.vcxproj*
+*.VC.db
+*.opensdf
+*.sdf
+*.suo
+*.pdb
+*.obj
+UpgradeLog*.htm
+
+# Plugin build output (plugins keep their source, not their binaries)
+Plugins/**/Binaries/
+Plugins/**/Intermediate/
