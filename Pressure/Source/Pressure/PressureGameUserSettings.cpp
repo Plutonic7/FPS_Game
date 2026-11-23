@@ -1,0 +1,149 @@
+// PRESSURE - player settings.
+
+#include "PressureGameUserSettings.h"
+#include "AudioDevice.h"
+#include "Engine/Engine.h"
+#include "GameFramework/PlayerController.h"
+#include "PressureCharacter.h"
+#include "PressurePlayerController.h"
+
+const FName UPressureGameUserSettings::ActionMoveForward(TEXT("MoveForward"));
+const FName UPressureGameUserSettings::ActionMoveBackward(TEXT("MoveBackward"));
+const FName UPressureGameUserSettings::ActionMoveLeft(TEXT("MoveLeft"));
+const FName UPressureGameUserSettings::ActionMoveRight(TEXT("MoveRight"));
+const FName UPressureGameUserSettings::ActionJump(TEXT("Jump"));
+const FName UPressureGameUserSettings::ActionSlide(TEXT("Slide"));
+const FName UPressureGameUserSettings::ActionDash(TEXT("Dash"));
+
+UPressureGameUserSettings::UPressureGameUserSettings()
+{
+	ResetPressureSettings();
+}
+
+UPressureGameUserSettings* UPressureGameUserSettings::Get()
+{
+	return GEngine ? Cast<UPressureGameUserSettings>(GEngine->GetGameUserSettings()) : nullptr;
+}
+
+void UPressureGameUserSettings::SetToDefaults()
+{
+	Super::SetToDefaults();
+	ResetPressureSettings();
+}
+
+void UPressureGameUserSettings::ResetPressureSettings()
+{
+	FieldOfView = 100.f;
+	bHoldToBunnyHop = true;
+	bToggleSlide = false;
+	bCameraTilt = true;
+	bShowSpeedometer = true;
+	bShowFPS = false;
+
+	MouseSensitivity = 1.f;
+	ControllerSensitivity = 1.f;
+	bInvertLookY = false;
+	KeyBindings.Reset();
+	for (const FName& Action : GetRebindableActions())
+	{
+		KeyBindings.Add({Action, GetDefaultKey(Action)});
+	}
+
+	CrosshairStyle = static_cast<int32>(EPressureCrosshairStyle::Cross);
+	CrosshairColorIndex = 0;
+	CrosshairSize = 10.f;
+	CrosshairThickness = 2.f;
+	CrosshairGap = 4.f;
+	CrosshairOpacity = 1.f;
+	bCrosshairOutline = true;
+
+	MasterVolume = 1.f;
+}
+
+const TArray<FName>& UPressureGameUserSettings::GetRebindableActions()
+{
+	static const TArray<FName> Actions = {
+		ActionMoveForward, ActionMoveBackward, ActionMoveLeft, ActionMoveRight, ActionJump, ActionSlide, ActionDash };
+	return Actions;
+}
+
+FKey UPressureGameUserSettings::GetDefaultKey(FName Action)
+{
+	if (Action == ActionMoveForward)  return EKeys::W;
+	if (Action == ActionMoveBackward) return EKeys::S;
+	if (Action == ActionMoveLeft)     return EKeys::A;
+	if (Action == ActionMoveRight)    return EKeys::D;
+	if (Action == ActionJump)         return EKeys::SpaceBar;
+	if (Action == ActionSlide)        return EKeys::LeftControl;
+	if (Action == ActionDash)         return EKeys::LeftShift;
+	return EKeys::Invalid;
+}
+
+FKey UPressureGameUserSettings::GetKey(FName Action) const
+{
+	for (const FPressureKeyBinding& Binding : KeyBindings)
+	{
+		if (Binding.Action == Action && Binding.Key.IsValid())
+		{
+			return Binding.Key;
+		}
+	}
+	return GetDefaultKey(Action);
+}
+
+void UPressureGameUserSettings::SetKey(FName Action, FKey Key)
+{
+	for (FPressureKeyBinding& Binding : KeyBindings)
+	{
+		if (Binding.Action == Action)
+		{
+			Binding.Key = Key;
+			return;
+		}
+	}
+	KeyBindings.Add({Action, Key});
+}
+
+const TArray<TPair<FString, FLinearColor>>& UPressureGameUserSettings::GetCrosshairColors()
+{
+	static const TArray<TPair<FString, FLinearColor>> Colors = {
+		{TEXT("White"),   FLinearColor::White},
+		{TEXT("Green"),   FLinearColor(0.1f, 1.f, 0.2f)},
+		{TEXT("Yellow"),  FLinearColor(1.f, 0.9f, 0.1f)},
+		{TEXT("Cyan"),    FLinearColor(0.1f, 0.9f, 1.f)},
+		{TEXT("Magenta"), FLinearColor(1.f, 0.2f, 0.9f)},
+		{TEXT("Red"),     FLinearColor(1.f, 0.15f, 0.1f)},
+	};
+	return Colors;
+}
+
+FLinearColor UPressureGameUserSettings::GetCrosshairColor() const
+{
+	const auto& Colors = GetCrosshairColors();
+	FLinearColor Color = Colors.IsValidIndex(CrosshairColorIndex) ? Colors[CrosshairColorIndex].Value : FLinearColor::White;
+	Color.A = CrosshairOpacity;
+	return Color;
+}
+
+void UPressureGameUserSettings::ApplyGameplaySettings(APlayerController* PC)
+{
+	if (GEngine)
+	{
+		if (FAudioDeviceHandle AudioDevice = GEngine->GetMainAudioDevice())
+		{
+			AudioDevice->SetTransientPrimaryVolume(MasterVolume);
+		}
+	}
+
+	if (APressurePlayerController* PressurePC = Cast<APressurePlayerController>(PC))
+	{
+		PressurePC->RebuildKeyBindings();
+	}
+	if (PC)
+	{
+		if (APressureCharacter* Character = Cast<APressureCharacter>(PC->GetPawn()))
+		{
+			Character->ApplyUserSettings();
+		}
+	}
+}

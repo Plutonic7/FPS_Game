@@ -1,0 +1,104 @@
+// PRESSURE - player settings (saved to Saved/Config/<Platform>/GameUserSettings.ini).
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameUserSettings.h"
+#include "InputCoreTypes.h"
+#include "PressureGameUserSettings.generated.h"
+
+class APlayerController;
+
+/** One rebindable action and the keyboard/mouse key bound to it. */
+USTRUCT()
+struct FPressureKeyBinding
+{
+	GENERATED_BODY()
+
+	UPROPERTY(Config) FName Action;
+	UPROPERTY(Config) FKey Key;
+};
+
+/** Crosshair shapes drawn by APressureHUD. */
+UENUM()
+enum class EPressureCrosshairStyle : uint8
+{
+	Cross,
+	Dot,
+	CrossAndDot,
+	Circle,
+	TShape,
+};
+
+/**
+ *  Every option in the settings menu. Video settings (resolution, window mode, vsync, frame
+ *  limit, quality) come from UGameUserSettings; everything else is added here.
+ *
+ *  Registered in DefaultEngine.ini via [/Script/Engine.Engine] GameUserSettingsClassName.
+ *  Menu rows find the float/bool/int properties below by name, so a new setting is one
+ *  UPROPERTY here plus one row in UPressureMenuWidget.
+ */
+UCLASS(config=GameUserSettings, configdonotcheckdefaults)
+class PRESSURE_API UPressureGameUserSettings : public UGameUserSettings
+{
+	GENERATED_BODY()
+
+public:
+	UPressureGameUserSettings();
+
+	static UPressureGameUserSettings* Get();
+
+	// Rebindable action names (also the labels' keys in the menu).
+	static const FName ActionMoveForward;
+	static const FName ActionMoveBackward;
+	static const FName ActionMoveLeft;
+	static const FName ActionMoveRight;
+	static const FName ActionJump;
+	static const FName ActionSlide;
+	static const FName ActionDash;
+
+	/** Default key for an action (used for "Reset to defaults" and missing entries). */
+	static FKey GetDefaultKey(FName Action);
+	/** All rebindable actions in menu order. */
+	static const TArray<FName>& GetRebindableActions();
+
+	FKey GetKey(FName Action) const;
+	void SetKey(FName Action, FKey Key);
+
+	/** Pushes the non-video settings to a local player right away (FOV, volume, key bindings). */
+	void ApplyGameplaySettings(APlayerController* PC);
+
+	/** Resets only PRESSURE's own settings (gameplay, controls, crosshair, audio). */
+	void ResetPressureSettings();
+
+	virtual void SetToDefaults() override;
+
+	// ---- Gameplay
+	UPROPERTY(Config) float FieldOfView;
+	UPROPERTY(Config) bool bHoldToBunnyHop;
+	UPROPERTY(Config) bool bToggleSlide;
+	UPROPERTY(Config) bool bCameraTilt;
+	UPROPERTY(Config) bool bShowSpeedometer;
+	UPROPERTY(Config) bool bShowFPS;
+
+	// ---- Controls
+	UPROPERTY(Config) float MouseSensitivity;
+	UPROPERTY(Config) float ControllerSensitivity;
+	UPROPERTY(Config) bool bInvertLookY;
+	UPROPERTY(Config) TArray<FPressureKeyBinding> KeyBindings;
+
+	// ---- Crosshair
+	UPROPERTY(Config) int32 CrosshairStyle;      // EPressureCrosshairStyle
+	UPROPERTY(Config) int32 CrosshairColorIndex; // index into GetCrosshairColors()
+	UPROPERTY(Config) float CrosshairSize;
+	UPROPERTY(Config) float CrosshairThickness;
+	UPROPERTY(Config) float CrosshairGap;
+	UPROPERTY(Config) float CrosshairOpacity;
+	UPROPERTY(Config) bool bCrosshairOutline;
+
+	// ---- Audio
+	UPROPERTY(Config) float MasterVolume;
+
+	static const TArray<TPair<FString, FLinearColor>>& GetCrosshairColors();
+	FLinearColor GetCrosshairColor() const;
+};

@@ -1,43 +1,67 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
-
 #include "PressurePlayerController.h"
+#include "Blueprint/UserWidget.h"
+#include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
+#include "InputAction.h"
 #include "InputMappingContext.h"
-#include "PressureCameraManager.h"
-#include "Blueprint/UserWidget.h"
+#include "InputModifiers.h"
 #include "Pressure.h"
+#include "PressureCameraManager.h"
+#include "PressureGameUserSettings.h"
+#include "UI/PressureMenuWidget.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Widgets/Input/SVirtualJoystick.h"
 
 APressurePlayerController::APressurePlayerController()
 {
 	// set the player camera manager class
 	PlayerCameraManagerClass = APressureCameraManager::StaticClass();
+
+	// The template's input actions, so the character's bindings (which use the same assets) fire.
+	static ConstructorHelpers::FObjectFinder<UInputAction> MoveFinder(TEXT("/Game/Input/Actions/IA_Move"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> JumpFinder(TEXT("/Game/Input/Actions/IA_Jump"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> LookFinder(TEXT("/Game/Input/Actions/IA_Look"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> MouseLookFinder(TEXT("/Game/Input/Actions/IA_MouseLook"));
+	MoveAction = MoveFinder.Object;
+	JumpAction = JumpFinder.Object;
+	LookAction = LookFinder.Object;
+	MouseLookAction = MouseLookFinder.Object;
+
+	// New actions need no asset: a default UInputAction is a digital (bool) action.
+	SlideAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Slide"));
+	DashAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Dash"));
+	MenuAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Menu"));
 }
 
 void APressurePlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 
-	
 	// only spawn touch controls on local player controllers
 	if (IsLocalPlayerController() && ShouldUseTouchControls())
 	{
 		// spawn the mobile controls widget
 		MobileControlsWidget = CreateWidget<UUserWidget>(this, MobileControlsWidgetClass);
-
 		if (MobileControlsWidget)
 		{
 			// add the controls to the player screen
 			MobileControlsWidget->AddToPlayerScreen(0);
-
-		} else {
-
-			UE_LOG(LogPressure, Error, TEXT("Could not spawn mobile controls widget."));
-
 		}
+		else
+		{
+			UE_LOG(LogPressure, Error, TEXT("Could not spawn mobile controls widget."));
+		}
+	}
 
+	if (IsLocalPlayerController())
+	{
+		if (UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get())
+		{
+			Settings->ApplyGameplaySettings(this);
+		}
 	}
 }
 
@@ -45,28 +69,173 @@ void APressurePlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 
-	// only add IMCs for local player controllers
-	if (IsLocalPlayerController())
+	if (!IsLocalPlayerController())
 	{
-		// Add Input Mapping Context
+		return;
+	}
+
+	if (ShouldUseTouchControls())
+	{
 		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 		{
 			for (UInputMappingContext* CurrentContext : DefaultMappingContexts)
 			{
 				Subsystem->AddMappingContext(CurrentContext, 0);
 			}
-
-			// only add these IMCs if we're not using mobile touch input
-			if (!ShouldUseTouchControls())
-			{
-				for (UInputMappingContext* CurrentContext : MobileExcludedMappingContexts)
-				{
-					Subsystem->AddMappingContext(CurrentContext, 0);
-				}
-			}
 		}
 	}
-	
+
+	RebuildKeyBindings();
+
+	if (UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(InputComponent))
+	{
+		EnhancedInput->BindAction(MenuAction, ETriggerEvent::Started, this, &APressurePlayerController::ToggleMenu);
+	}
+}
+
+void APressurePlayerController::RebuildKeyBindings()
+{
+	if (!IsLocalPlayerController() || ShouldUseTouchControls())
+	{
+		return;
+	}
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
+	const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+	if (!Subsystem || !Settings)
+	{
+		return;
+	}
+
+	if (RuntimeMappingContext)
+	{
+		Subsystem->RemoveMappingContext(RuntimeMappingContext);
+	}
+	UInputMappingContext* Context = NewObject<UInputMappingContext>(this);
+
+	// Modifier helpers. These reproduce the template's IMC_Default / IMC_MouseLook exactly:
+	// forward/back keys are swizzled onto the Y axis, back/left keys are negated.
+	auto Swizzle = [Context](FEnhancedActionKeyMapping& Mapping)
+	{
+		Mapping.Modifiers.Add(NewObject<UInputModifierSwizzleAxis>(Context)); // default order YXZ
+	};
+	auto Negate = [Context](FEnhancedActionKeyMapping& Mapping)
+	{
+		Mapping.Modifiers.Add(NewObject<UInputModifierNegate>(Context)); // default negates X, Y, Z
+	};
+	auto DeadZone = [Context](FEnhancedActionKeyMapping& Mapping)
+	{
+		Mapping.Modifiers.Add(NewObject<UInputModifierDeadZone>(Context)); // default radial, 0.2
+	};
+	auto MapMove = [&](FKey Key, bool bForwardAxis, bool bNegative)
+	{
+		FEnhancedActionKeyMapping& Mapping = Context->MapKey(MoveAction, Key);
+		if (bForwardAxis) { Swizzle(Mapping); }
+		if (bNegative)    { Negate(Mapping); }
+	};
+
+	using S = UPressureGameUserSettings;
+
+	// Rebindable keyboard/mouse keys.
+	MapMove(Settings->GetKey(S::ActionMoveForward), true, false);
+	MapMove(Settings->GetKey(S::ActionMoveBackward), true, true);
+	MapMove(Settings->GetKey(S::ActionMoveLeft), false, true);
+	MapMove(Settings->GetKey(S::ActionMoveRight), false, false);
+	Context->MapKey(JumpAction, Settings->GetKey(S::ActionJump));
+	Context->MapKey(SlideAction, Settings->GetKey(S::ActionSlide));
+	Context->MapKey(DashAction, Settings->GetKey(S::ActionDash));
+
+	// Fixed: arrow keys, mouse look, menu.
+	MapMove(EKeys::Up, true, false);
+	MapMove(EKeys::Down, true, true);
+	MapMove(EKeys::Left, false, true);
+	MapMove(EKeys::Right, false, false);
+	{
+		FEnhancedActionKeyMapping& Mouse = Context->MapKey(MouseLookAction, EKeys::Mouse2D);
+		UInputModifierNegate* NegateY = NewObject<UInputModifierNegate>(Context);
+		NegateY->bX = false;
+		NegateY->bZ = false;
+		Mouse.Modifiers.Add(NegateY);
+	}
+	Context->MapKey(MenuAction, EKeys::Escape);
+	Context->MapKey(MenuAction, EKeys::F10); // Esc stops Play-In-Editor, so F10 opens the menu there
+
+	// Fixed: gamepad.
+	DeadZone(Context->MapKey(MoveAction, EKeys::Gamepad_Left2D));
+	DeadZone(Context->MapKey(LookAction, EKeys::Gamepad_Right2D));
+	Context->MapKey(JumpAction, EKeys::Gamepad_FaceButton_Bottom);
+	Context->MapKey(SlideAction, EKeys::Gamepad_FaceButton_Right);
+	Context->MapKey(DashAction, EKeys::Gamepad_FaceButton_Left);
+	Context->MapKey(MenuAction, EKeys::Gamepad_Special_Right);
+
+	RuntimeMappingContext = Context;
+	Subsystem->AddMappingContext(RuntimeMappingContext, 0);
+}
+
+void APressurePlayerController::ToggleMenu()
+{
+	if (MenuWidget && MenuWidget->IsInViewport())
+	{
+		CloseMenu();
+	}
+	else
+	{
+		OpenMenu();
+	}
+}
+
+void APressurePlayerController::OpenMenu()
+{
+	if (!IsLocalPlayerController())
+	{
+		return;
+	}
+	if (!MenuWidget)
+	{
+		MenuWidget = CreateWidget<UPressureMenuWidget>(this, UPressureMenuWidget::StaticClass());
+	}
+	if (!MenuWidget || MenuWidget->IsInViewport())
+	{
+		return;
+	}
+
+	MenuWidget->AddToViewport(100);
+	MenuWidget->ShowPauseMenu();
+
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(MenuWidget->TakeWidget());
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+	SetShowMouseCursor(true);
+	FlushPressedKeys();
+
+	// Only pause when playing alone; pausing a listen server would freeze everyone.
+	if (GetNetMode() == NM_Standalone)
+	{
+		SetPause(true);
+	}
+}
+
+void APressurePlayerController::CloseMenu()
+{
+	if (!MenuWidget || !MenuWidget->IsInViewport())
+	{
+		return;
+	}
+	MenuWidget->RemoveFromParent();
+
+	SetInputMode(FInputModeGameOnly());
+	SetShowMouseCursor(false);
+	FlushPressedKeys();
+
+	if (GetNetMode() == NM_Standalone)
+	{
+		SetPause(false);
+	}
+
+	if (UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get())
+	{
+		Settings->SaveSettings();
+	}
 }
 
 bool APressurePlayerController::ShouldUseTouchControls() const

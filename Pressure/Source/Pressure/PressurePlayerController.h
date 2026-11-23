@@ -6,31 +6,42 @@
 #include "GameFramework/PlayerController.h"
 #include "PressurePlayerController.generated.h"
 
+class UInputAction;
 class UInputMappingContext;
 class UUserWidget;
+class UPressureMenuWidget;
 
 /**
- *  Simple first person Player Controller
- *  Manages the input mapping context.
- *  Overrides the Player Camera Manager class.
+ *  First person Player Controller.
+ *  - Builds the keyboard/mouse/gamepad input mapping at runtime from the player's saved key
+ *    bindings (so keys can be rebound in the settings menu).
+ *  - Owns the Slide, Dash and Menu input actions (created in code, no assets needed).
+ *  - Opens and closes the pause/settings menu (Esc, F10 in the editor, or gamepad Start).
  */
 UCLASS(abstract, config="Game")
 class PRESSURE_API APressurePlayerController : public APlayerController
 {
 	GENERATED_BODY()
-	
-public:
 
-	/** Constructor */
+public:
 	APressurePlayerController();
 
-protected:
+	UInputAction* GetSlideAction() const { return SlideAction; }
+	UInputAction* GetDashAction() const { return DashAction; }
 
-	/** Input Mapping Contexts */
+	/** Rebuilds the runtime input mapping from the saved key bindings. */
+	void RebuildKeyBindings();
+
+	/** Opens the menu if closed, closes it if open. */
+	void ToggleMenu();
+	void CloseMenu();
+
+protected:
+	/** Template mapping contexts: only used for mobile touch controls now. */
 	UPROPERTY(EditAnywhere, Category="Input|Input Mappings")
 	TArray<UInputMappingContext*> DefaultMappingContexts;
 
-	/** Input Mapping Contexts */
+	/** Template mapping contexts: no longer added (replaced by the runtime mapping). */
 	UPROPERTY(EditAnywhere, Category="Input|Input Mappings")
 	TArray<UInputMappingContext*> MobileExcludedMappingContexts;
 
@@ -46,12 +57,28 @@ protected:
 	UPROPERTY(EditAnywhere, Config, Category = "Input|Touch Controls")
 	bool bForceTouchControls = false;
 
-	/** Gameplay initialization */
-	virtual void BeginPlay() override;
+	// Template input actions (assets), mapped by the runtime context.
+	UPROPERTY() TObjectPtr<UInputAction> MoveAction;
+	UPROPERTY() TObjectPtr<UInputAction> JumpAction;
+	UPROPERTY() TObjectPtr<UInputAction> LookAction;
+	UPROPERTY() TObjectPtr<UInputAction> MouseLookAction;
 
-	/** Input mapping context setup */
+	// Actions created in code.
+	UPROPERTY() TObjectPtr<UInputAction> SlideAction;
+	UPROPERTY() TObjectPtr<UInputAction> DashAction;
+	UPROPERTY() TObjectPtr<UInputAction> MenuAction;
+
+	/** The mapping context built from the player's key bindings. */
+	UPROPERTY() TObjectPtr<UInputMappingContext> RuntimeMappingContext;
+
+	UPROPERTY() TObjectPtr<UPressureMenuWidget> MenuWidget;
+
+	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
 
 	/** Returns true if the player should use UMG touch controls */
 	bool ShouldUseTouchControls() const;
+
+private:
+	void OpenMenu();
 };
