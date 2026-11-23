@@ -21,3 +21,7 @@ UpgradeLog*.htm
 # Plugin build output (plugins keep their source, not their binaries)
 Plugins/**/Binaries/
 Plugins/**/Intermediate/
+
+# Packaged game output
+Builds/
+FileOpenOrder/
