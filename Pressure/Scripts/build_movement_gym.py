@@ -103,7 +103,7 @@ def jump_pad(x, y, z, up_velocity, label, folder):
 
 # ---------------------------------------------------------------- stations
 # Lane centres along Y (each lane is about 1000 wide).
-LANE_HEIGHTS, LANE_GAPS, LANE_RUNWAY, LANE_SPAWN, LANE_SLIDE, LANE_CLIMB, LANE_TRAVERSAL = (
+LANE_HEIGHTS, LANE_GAPS, LANE_RUNWAY, LANE_SPAWN, LANE_SLIDE, LANE_WALLRUN, LANE_TRAVERSAL = (
     -4500, -3000, -1500, 0, 1500, 3000, 4500)
 START_X = 1000
 
@@ -146,7 +146,7 @@ def build_jump_heights():
     y = LANE_HEIGHTS - 300
     sign("JUMP HEIGHTS", START_X - 100, LANE_HEIGHTS, 450, f, size=90)
     heights = [(50, "50 cm\ntoo tall to step up"), (90, "90 cm\nsingle jump"), (150, "150 cm\ndouble jump"),
-               (190, "190 cm\ndouble jump, at apex"), (300, "300 cm\nwall climb (soon)")]
+               (190, "190 cm\ndouble jump, at apex"), (300, "300 cm\njump pad / wall jump")]
     for i, (h, text) in enumerate(heights):
         x = START_X + 200 + i * 900
         box(x, y, 0, 500, 600, h, "Height_{}cm".format(h), f)
@@ -164,7 +164,7 @@ def build_gaps():
     x += 1200
     gaps = [(300, "300 cm\nwalk + jump"), (450, "450 cm\nsingle jump"), (700, "700 cm\ndouble jump"),
             (1000, "1000 cm\nbhop / strafe speed"), (1300, "1300 cm\nfast bhop + double jump"),
-            (1600, "1600 cm\ndash (soon)")]
+            (1600, "1600 cm\nbhop + dash")]
     for gap, text in gaps:
         x += gap
         box(x, y, 0, 600, w, h, "Gaps_Landing_{}".format(gap), f)
@@ -176,7 +176,7 @@ def build_runway():
     """Long flat strip with a stripe every 10 m: bunny hop and air-strafe speed tests."""
     f = "Stations/3_Runway"
     y_min, y_max = LANE_RUNWAY - 500, LANE_RUNWAY + 500
-    sign("BHOP RUNWAY\nhold Space, strafe + turn", START_X - 100, LANE_RUNWAY, 450, f, size=70)
+    sign("BHOP RUNWAY\nhold Space, strafe + turn, Shift to dash", START_X - 100, LANE_RUNWAY, 450, f, size=70)
     for metres in range(0, 120, 10):
         x = START_X + metres * 100
         stripe(x, y_min, y_max, f, "Stripe_{}m".format(metres))
@@ -198,7 +198,7 @@ def build_slide():
     """Ramp up to a 5 m deck, then three descending ramps of 10, 20 and 30 degrees."""
     f = "Stations/5_Slide"
     y, w, h = LANE_SLIDE - 500, 1000, 500
-    sign("SLIDE RAMPS (slide coming soon)\n10 / 20 / 30 degrees", START_X - 100, LANE_SLIDE, 450, f, size=60)
+    sign("SLIDE RAMPS  hold Ctrl at speed\n10 / 20 / 30 degrees", START_X - 100, LANE_SLIDE, 450, f, size=60)
     ramp(START_X, y, 0, 1866, w, h, True, "Slide_RampUp_15deg", f)  # 500 / tan(15)
     deck_x = START_X + 1866
     box(deck_x, y, 0, 800, w, h, "Slide_Deck", f)
@@ -209,15 +209,21 @@ def build_slide():
         sign("{} deg".format(deg), x + 50, y + i * lane_w + lane_w / 2.0, h + 120, f, size=50)
 
 
-def build_climb():
-    """Solid blocks of rising height to test wall climbing."""
-    f = "Stations/6_WallClimb"
-    y = LANE_CLIMB - 400
-    sign("WALL CLIMB (coming soon)", START_X - 100, LANE_CLIMB, 450, f, size=70)
-    for i, h in enumerate((200, 300, 400, 600)):
-        x = START_X + 400 + i * 1200
-        box(x, y, 0, 400, 800, h, "Climb_{}cm".format(h), f)
-        sign("{} cm".format(h), x - 20, LANE_CLIMB, h + 100, f, size=50)
+def build_wallrun():
+    """Alternating walls to wall-run across, a ledge to reach, and a shaft to wall-jump up."""
+    f = "Stations/6_WallRun"
+    sign("WALL RUN + WALL JUMP\njump at a wall while moving fast", START_X - 100, LANE_WALLRUN, 450, f, size=60)
+    # Facing +X, +Y is to your right. Wall A on the right, wall B on the left, 8 m apart.
+    box(2200, LANE_WALLRUN + 400, 0, 3000, 100, 600, "WallRun_A_Right", f)
+    box(5600, LANE_WALLRUN - 500, 0, 3000, 100, 600, "WallRun_B_Left", f)
+    sign("run the right wall,\njump across to the left one", 2300, LANE_WALLRUN, 380, f, size=40)
+    # Ledge at the end: reachable off the end of wall B or with a double jump.
+    box(8800, LANE_WALLRUN - 400, 0, 1000, 800, 200, "WallRun_EndLedge", f)
+    # Wall-jump shaft: two parallel walls 4 m apart; kick between them to climb to the 7 m deck.
+    box(10000, LANE_WALLRUN - 300, 0, 800, 100, 800, "Shaft_Wall_Left", f)
+    box(10000, LANE_WALLRUN + 200, 0, 800, 100, 800, "Shaft_Wall_Right", f)
+    box(10800, LANE_WALLRUN - 400, 0, 800, 800, 700, "Shaft_TopDeck_700cm", f)
+    sign("WALL-JUMP SHAFT\nkick between the walls", 9950, LANE_WALLRUN, 950, f, size=45)
 
 
 def build_traversal():
@@ -253,7 +259,7 @@ def main():
     build_runway()
     build_strafe_field()
     build_slide()
-    build_climb()
+    build_wallrun()
     build_traversal()
 
     settings = world.get_world_settings() if hasattr(world, "get_world_settings") else world.k2_get_world_settings()
