@@ -28,6 +28,7 @@ public:
 
 	UInputAction* GetSlideAction() const { return SlideAction; }
 	UInputAction* GetDashAction() const { return DashAction; }
+	UInputAction* GetGrappleAction() const { return GrappleAction; }
 
 	/** Rebuilds the runtime input mapping from the saved key bindings. */
 	void RebuildKeyBindings();
@@ -66,6 +67,7 @@ protected:
 	// Actions created in code.
 	UPROPERTY() TObjectPtr<UInputAction> SlideAction;
 	UPROPERTY() TObjectPtr<UInputAction> DashAction;
+	UPROPERTY() TObjectPtr<UInputAction> GrappleAction;
 	UPROPERTY() TObjectPtr<UInputAction> MenuAction;
 
 	/** The mapping context built from the player's key bindings. */

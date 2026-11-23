@@ -115,6 +115,32 @@ void APressureHUD::DrawMovementInfo(const FVector2D& Center, const UPressureGame
 		DrawRect(FLinearColor(1.f, 0.55f, 0.1f, 0.9f), X, Y, Width * (1.f - Remaining / Move->DashCooldown), Height);
 	}
 
+	// Grapple: a blue recharge bar below the dash bar...
+	const float GrappleRemaining = Move->GetGrappleCooldownRemaining();
+	if (GrappleRemaining > 0.f && Move->GrappleCooldown > 0.f)
+	{
+		const float Width = 60.f * UIScale;
+		const float Height = FMath::Max(2.f, 4.f * UIScale);
+		const float X = Center.X - Width * 0.5f;
+		const float Y = Center.Y + 48.f * UIScale;
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), X, Y, Width, Height);
+		DrawRect(FLinearColor(0.2f, 0.6f, 1.f, 0.9f), X, Y, Width * (1.f - GrappleRemaining / Move->GrappleCooldown), Height);
+	}
+	// ...and corner brackets around the crosshair when it's ready and you're aiming at something in range.
+	FHitResult GrappleHit;
+	if (GrappleRemaining <= 0.f && !Move->IsGrappling() && Move->FindGrappleTarget(GrappleHit))
+	{
+		const float R = 16.f * UIScale;
+		const float L = 6.f * UIScale;
+		const FLinearColor Cyan(0.2f, 0.85f, 1.f, 0.9f);
+		for (const FVector2D& Corner : {FVector2D(-1, -1), FVector2D(1, -1), FVector2D(-1, 1), FVector2D(1, 1)})
+		{
+			const FVector2D P = Center + Corner * R;
+			DrawLine(P.X, P.Y, P.X - Corner.X * L, P.Y, Cyan, 2.f);
+			DrawLine(P.X, P.Y, P.X, P.Y - Corner.Y * L, Cyan, 2.f);
+		}
+	}
+
 	if (!Settings.bShowSpeedometer)
 	{
 		return;
@@ -128,7 +154,8 @@ void APressureHUD::DrawMovementInfo(const FVector2D& Center, const UPressureGame
 	const float BaseY = Canvas->ClipY * 0.80f;
 	DrawText(Speed, FLinearColor::White, Center.X - W * 0.5f, BaseY, Font, TextScale);
 
-	const TCHAR* State = Move->IsSliding() ? TEXT("SLIDE") : Move->IsWallRunning() ? TEXT("WALL RUN") : TEXT("u/s");
+	const TCHAR* State = Move->IsGrappling() ? TEXT("GRAPPLE") : Move->IsMantling() ? TEXT("MANTLE") : Move->IsSliding() ? TEXT("SLIDE")
+		: Move->IsWallRunning() ? TEXT("WALL RUN") : TEXT("u/s");
 	const float SmallScale = 0.7f * UIScale;
 	float SW, SH;
 	GetTextSize(State, SW, SH, Font, SmallScale);

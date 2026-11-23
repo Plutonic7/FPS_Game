@@ -33,6 +33,7 @@ APressurePlayerController::APressurePlayerController()
 	// New actions need no asset: a default UInputAction is a digital (bool) action.
 	SlideAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Slide"));
 	DashAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Dash"));
+	GrappleAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Grapple"));
 	MenuAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Menu"));
 }
 
@@ -143,6 +144,7 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(JumpAction, Settings->GetKey(S::ActionJump));
 	Context->MapKey(SlideAction, Settings->GetKey(S::ActionSlide));
 	Context->MapKey(DashAction, Settings->GetKey(S::ActionDash));
+	Context->MapKey(GrappleAction, Settings->GetKey(S::ActionGrapple));
 
 	// Fixed: arrow keys, mouse look, menu.
 	MapMove(EKeys::Up, true, false);
@@ -165,6 +167,7 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(JumpAction, EKeys::Gamepad_FaceButton_Bottom);
 	Context->MapKey(SlideAction, EKeys::Gamepad_FaceButton_Right);
 	Context->MapKey(DashAction, EKeys::Gamepad_FaceButton_Left);
+	Context->MapKey(GrappleAction, EKeys::Gamepad_LeftShoulder);
 	Context->MapKey(MenuAction, EKeys::Gamepad_Special_Right);
 
 	RuntimeMappingContext = Context;

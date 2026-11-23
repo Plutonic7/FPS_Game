@@ -56,6 +56,7 @@ public:
 	static const FName ActionJump;
 	static const FName ActionSlide;
 	static const FName ActionDash;
+	static const FName ActionGrapple;
 
 	/** Default key for an action (used for "Reset to defaults" and missing entries). */
 	static FKey GetDefaultKey(FName Action);

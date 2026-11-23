@@ -194,8 +194,9 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddRow(P)->InitKey(LOCTEXT("KeyJump", "Jump"), S::ActionJump);
 		AddRow(P)->InitKey(LOCTEXT("KeySlide", "Slide / crouch"), S::ActionSlide);
 		AddRow(P)->InitKey(LOCTEXT("KeyDash", "Dash"), S::ActionDash);
+		AddRow(P)->InitKey(LOCTEXT("KeyGrapple", "Grapple"), S::ActionGrapple);
 		P->AddChild(UPressureSettingRow::MakeText(WidgetTree,
-			LOCTEXT("PadNote", "Controller: A jump, B slide, X dash, Start menu (not rebindable yet)"), 13, TextDim));
+			LOCTEXT("PadNote", "Controller: A jump, B slide, X dash, LB grapple, Start menu (not rebindable yet)"), 13, TextDim));
 	}
 
 	// ---- Crosshair

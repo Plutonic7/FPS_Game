@@ -30,15 +30,21 @@ namespace
 		static constexpr uint8 FLAG_WantsToHop   = FLAG_Custom_0;
 		static constexpr uint8 FLAG_WantsToSlide = FLAG_Custom_1;
 		static constexpr uint8 FLAG_WantsToDash  = FLAG_Custom_2;
+		static constexpr uint8 FLAG_WantsToGrapple = FLAG_Custom_3; // last spare bit
 
 		uint8 bSavedWantsToHop : 1;
 		uint8 bSavedWantsToSlide : 1;
 		uint8 bSavedWantsToDash : 1;
+		uint8 bSavedWantsToGrapple : 1;
 
 		// Not an input (never sent): local state the move started with, restored when replaying.
 		float SavedDashTimeRemaining = 0.f;
+		float SavedSlideBoostCooldown = 0.f;
+		UPressureMovementComponent::FGrappleState SavedGrapple;
+		UPressureMovementComponent::FMantleState SavedMantle;
+		bool bSavedMantling = false;
 
-		FSavedMove_Pressure() : bSavedWantsToHop(0), bSavedWantsToSlide(0), bSavedWantsToDash(0) {}
+		FSavedMove_Pressure() : bSavedWantsToHop(0), bSavedWantsToSlide(0), bSavedWantsToDash(0), bSavedWantsToGrapple(0) {}
 
 		virtual void Clear() override
 		{
@@ -46,24 +52,34 @@ namespace
 			bSavedWantsToHop = 0;
 			bSavedWantsToSlide = 0;
 			bSavedWantsToDash = 0;
+			bSavedWantsToGrapple = 0;
 			SavedDashTimeRemaining = 0.f;
+			SavedSlideBoostCooldown = 0.f;
+			SavedGrapple = UPressureMovementComponent::FGrappleState();
+			SavedMantle = UPressureMovementComponent::FMantleState();
+			bSavedMantling = false;
 		}
 
 		virtual uint8 GetCompressedFlags() const override
 		{
 			uint8 Flags = Super::GetCompressedFlags();
-			if (bSavedWantsToHop)   { Flags |= FLAG_WantsToHop; }
-			if (bSavedWantsToSlide) { Flags |= FLAG_WantsToSlide; }
-			if (bSavedWantsToDash)  { Flags |= FLAG_WantsToDash; }
+			if (bSavedWantsToHop)     { Flags |= FLAG_WantsToHop; }
+			if (bSavedWantsToSlide)   { Flags |= FLAG_WantsToSlide; }
+			if (bSavedWantsToDash)    { Flags |= FLAG_WantsToDash; }
+			if (bSavedWantsToGrapple) { Flags |= FLAG_WantsToGrapple; }
 			return Flags;
 		}
 
 		virtual bool CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* InCharacter, float MaxDelta) const override
 		{
 			// Two moves may only be merged into one network packet if our inputs match.
-			// A dash is a one-shot event, so a move carrying one is never merged.
+			// One-shot events (dash, grapple fire/release) and timed windows are never merged.
 			const FSavedMove_Pressure* Other = static_cast<const FSavedMove_Pressure*>(NewMove.Get());
 			if (bSavedWantsToDash || Other->bSavedWantsToDash
+				|| bSavedWantsToGrapple || Other->bSavedWantsToGrapple
+				|| SavedGrapple.bAttached || Other->SavedGrapple.bAttached
+				|| bSavedMantling || Other->bSavedMantling
+				|| SavedMantle.SlideWindowRemaining > 0.f || Other->SavedMantle.SlideWindowRemaining > 0.f
 				|| SavedDashTimeRemaining > 0.f || Other->SavedDashTimeRemaining > 0.f)
 			{
 				return false;
@@ -82,6 +98,11 @@ namespace
 				bSavedWantsToSlide = Move->WantsToSlide();
 				bSavedWantsToDash = Move->WantsToDash();
 				SavedDashTimeRemaining = Move->GetDashTimeRemaining();
+				SavedSlideBoostCooldown = Move->GetSlideBoostCooldownRemaining();
+				bSavedWantsToGrapple = Move->WantsToGrapple();
+				SavedGrapple = Move->GetGrappleState();
+				SavedMantle = Move->GetMantleState();
+				bSavedMantling = Move->IsMantling();
 			}
 		}
 
@@ -94,6 +115,10 @@ namespace
 				Move->SetWantsToSlide(bSavedWantsToSlide);
 				Move->SetWantsToDash(bSavedWantsToDash);
 				Move->SetDashTimeRemaining(SavedDashTimeRemaining);
+				Move->SetSlideBoostCooldownRemaining(SavedSlideBoostCooldown);
+				Move->SetWantsToGrapple(bSavedWantsToGrapple);
+				Move->SetGrappleState(SavedGrapple);
+				Move->SetMantleState(SavedMantle);
 			}
 		}
 	};
@@ -124,7 +149,9 @@ namespace
 UPressureMovementComponent::UPressureMovementComponent()
 {
 	// Starting numbers. Tune them in the gym map, then record the final values in docs/movement.md.
-	MaxWalkSpeed = 650.f;
+	// Horizontal speeds halved 2026-11-23 (was 650 walk / 2048 accel); jump and gravity unchanged.
+	MaxWalkSpeed = 325.f;
+	MaxAcceleration = 1024.f;
 	JumpZVelocity = 520.f;
 	GravityScale = 1.4f;              // heavier than default: snappier arcs for an arena game
 
@@ -137,8 +164,10 @@ UPressureMovementComponent::UPressureMovementComponent()
 
 	// Slide uses the crouched capsule.
 	NavAgentProps.bCanCrouch = true;
-	SetCrouchedHalfHeight(55.f);
-	MaxWalkSpeedCrouched = 300.f;
+	// Crouch removes 2/3 of the height: 192 cm -> 64 cm wanted; a capsule can't be shorter than
+	// it is wide, so this is a 68 cm sphere (half height = the 34 cm radius).
+	SetCrouchedHalfHeight(34.f);
+	MaxWalkSpeedCrouched = 150.f;      // Quake-style: crouching is slow
 	bCanWalkOffLedgesWhenCrouching = true;
 }
 
@@ -160,6 +189,7 @@ void UPressureMovementComponent::UpdateFromCompressedFlags(uint8 Flags)
 	bWantsToHop = (Flags & FSavedMove_Pressure::FLAG_WantsToHop) != 0;
 	bWantsToSlide = (Flags & FSavedMove_Pressure::FLAG_WantsToSlide) != 0;
 	bWantsToDash = (Flags & FSavedMove_Pressure::FLAG_WantsToDash) != 0;
+	bWantsToGrapple = (Flags & FSavedMove_Pressure::FLAG_WantsToGrapple) != 0;
 }
 
 // ---------------------------------------------------------------- state
@@ -177,6 +207,25 @@ bool UPressureMovementComponent::IsSliding() const
 bool UPressureMovementComponent::IsWallRunning() const
 {
 	return IsCustomMode(EPressureMovementMode::WallRun);
+}
+
+bool UPressureMovementComponent::IsMantling() const
+{
+	return IsCustomMode(EPressureMovementMode::Mantle);
+}
+
+void UPressureMovementComponent::OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode)
+{
+	Super::OnMovementModeChanged(PreviousMovementMode, PreviousCustomMode);
+
+	if (IsSliding())
+	{
+		// The engine treats every mode except Walking as "in the air": it clears the floor and stops
+		// crouching from keeping your feet on the ground. That made the capsule shrink toward its
+		// middle, lifted you off the floor, and cancelled the slide instantly. Sliding is on the ground.
+		bCrouchMaintainsBaseLocation = true;
+		FindFloor(UpdatedComponent->GetComponentLocation(), CurrentFloor, false);
+	}
 }
 
 bool UPressureMovementComponent::IsMovingOnGround() const
@@ -228,17 +277,20 @@ void UPressureMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaS
 	// The slide key always crouches (smaller capsule); sliding also needs speed.
 	bWantsToCrouch = bWantsToSlide;
 
-	if (MovementMode == MOVE_Walking && bWantsToSlide && Velocity.SizeSquared2D() >= FMath::Square(MinSlideEnterSpeed))
-	{
-		EnterSlide();
-	}
-
-	if (IsFalling())
-	{
-		TryWallRun();
-	}
-
 	DashTimeRemaining = FMath::Max(0.f, DashTimeRemaining - DeltaSeconds);
+	SlideBoostCooldownRemaining = FMath::Max(0.f, SlideBoostCooldownRemaining - DeltaSeconds);
+	Mantle.SlideWindowRemaining = FMath::Max(0.f, Mantle.SlideWindowRemaining - DeltaSeconds);
+
+	UpdateGrapple(DeltaSeconds);
+
+	// In the air: a ledge in front takes priority (mantle), otherwise a wall beside you (wall run).
+	if (IsFalling() && !IsGrappling())
+	{
+		if (!TryMantle())
+		{
+			TryWallRun();
+		}
+	}
 
 	if (bWantsToDash)
 	{
@@ -253,7 +305,15 @@ void UPressureMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaS
 		bWantsToDash = false;
 	}
 
+	// Crouch/uncrouch happens in here. It must run *before* the slide starts: while still Walking,
+	// crouching keeps your feet on the floor.
 	Super::UpdateCharacterStateBeforeMovement(DeltaSeconds);
+
+	const bool bFastEnough = Velocity.SizeSquared2D() >= FMath::Square(MinSlideEnterSpeed);
+	if (MovementMode == MOVE_Walking && bWantsToSlide && (bFastEnough || Mantle.SlideWindowRemaining > 0.f))
+	{
+		EnterSlide();
+	}
 }
 
 void UPressureMovementComponent::PhysCustom(float deltaTime, int32 Iterations)
@@ -265,6 +325,9 @@ void UPressureMovementComponent::PhysCustom(float deltaTime, int32 Iterations)
 		break;
 	case EPressureMovementMode::WallRun:
 		PhysWallRun(deltaTime, Iterations);
+		break;
+	case EPressureMovementMode::Mantle:
+		PhysMantle(deltaTime, Iterations);
 		break;
 	default:
 		Super::PhysCustom(deltaTime, Iterations);
@@ -284,15 +347,27 @@ void UPressureMovementComponent::CalcVelocity(float DeltaTime, float Friction, b
 
 	if (IsSliding())
 	{
+		// Quake crouch-slide: a long, low-friction glide that you steer the way you air strafe.
 		// Downhill pull: the horizontal part of the floor normal points downhill (zero on flat ground).
 		FVector SlopePull = CurrentFloor.HitResult.ImpactNormal;
 		SlopePull.Z = 0.f;
 		Velocity += SlopePull * SlideGravityForce * DeltaTime;
 
-		// Only left/right input counts while sliding (steering, not accelerating).
-		Acceleration = Acceleration.ProjectOnTo(UpdatedComponent->GetRightVector().GetSafeNormal2D());
+		// Friction: lose a small fraction of your speed plus a small constant each second.
+		const float Speed = Velocity.Size2D();
+		if (Speed > KINDA_SMALL_NUMBER)
+		{
+			const float NewSpeed = FMath::Max(0.f, Speed - (Speed * SlideFriction + BrakingDecelerationSliding) * DeltaTime);
+			Velocity.X *= NewSpeed / Speed;
+			Velocity.Y *= NewSpeed / Speed;
+		}
 
-		Super::CalcVelocity(DeltaTime, SlideFriction, false, BrakingDecelerationSliding);
+		// Steering: Quake acceleration toward your input. Strafing while turning adds a little speed.
+		const FVector WishDir = Acceleration.GetSafeNormal2D();
+		if (!WishDir.IsNearlyZero())
+		{
+			ApplyQuakeAcceleration(WishDir, SlideWishSpeedCap, SlideAccelerate, DeltaTime);
+		}
 		Velocity = Velocity.GetClampedToMaxSize(MaxSlideSpeed);
 		return;
 	}
@@ -308,31 +383,34 @@ void UPressureMovementComponent::CalcVelocity(float DeltaTime, float Friction, b
 
 	// Falling. PhysFalling has set Velocity.Z to 0 for this call and put the (air-control scaled)
 	// horizontal input in Acceleration. No friction or braking here: momentum is preserved.
+	const float SpeedBefore = Velocity.Size2D();
 	const FVector WishDir = Acceleration.GetSafeNormal2D();
 	if (!WishDir.IsNearlyZero())
 	{
-		ApplyAirAcceleration(WishDir, DeltaTime);
+		ApplyQuakeAcceleration(WishDir, AirWishSpeedCap, AirAccelerate, DeltaTime);
 	}
 
+	// The cap stops air strafing from *adding* speed past it, but never takes speed away:
+	// a grapple slingshot or dash that put you above it keeps that momentum until you land.
 	if (MaxAirHorizontalSpeed > 0.f)
 	{
-		Velocity = Velocity.GetClampedToMaxSize2D(MaxAirHorizontalSpeed);
+		Velocity = Velocity.GetClampedToMaxSize2D(FMath::Max(MaxAirHorizontalSpeed, SpeedBefore));
 	}
 }
 
-void UPressureMovementComponent::ApplyAirAcceleration(const FVector& WishDir, float DeltaTime)
+void UPressureMovementComponent::ApplyQuakeAcceleration(const FVector& WishDir, float WishSpeedCap, float Accelerate, float DeltaTime)
 {
-	// Quake's SV_AirAccelerate. Only the speed *along* WishDir is capped (AirWishSpeedCap), so
-	// steering input slightly away from your velocity keeps adding speed: that's air strafing.
+	// Quake's SV_AirAccelerate. Only the speed *along* WishDir is capped (WishSpeedCap), so
+	// steering input slightly away from your velocity keeps adding speed: that's strafing.
 	const float CurrentSpeedAlongWish = FVector::DotProduct(Velocity, WishDir);
-	const float AddSpeed = AirWishSpeedCap - CurrentSpeedAlongWish;
+	const float AddSpeed = WishSpeedCap - CurrentSpeedAlongWish;
 	if (AddSpeed <= 0.f)
 	{
 		return;
 	}
 
-	// Quake scales by the uncapped wish speed (full max speed), which makes air turns feel sharp.
-	const float AccelSpeed = FMath::Min(AirAccelerate * GetMaxSpeed() * DeltaTime, AddSpeed);
+	// Quake scales by the uncapped wish speed (full walk speed), which makes turns feel sharp.
+	const float AccelSpeed = FMath::Min(Accelerate * MaxWalkSpeed * DeltaTime, AddSpeed);
 	Velocity += AccelSpeed * WishDir;
 }
 
@@ -405,7 +483,28 @@ bool UPressureMovementComponent::DoJump(bool bReplayingMoves, float DeltaTime)
 
 void UPressureMovementComponent::ProcessLanded(const FHitResult& Hit, float remainingTime, int32 Iterations)
 {
-	if (!bHoldToBunnyHop || !bWantsToHop || !CharacterOwner || !IsFalling())
+	const bool bHop = bHoldToBunnyHop && bWantsToHop;
+	const bool bSlideHop = !bHop && bWantsToSlide && Velocity.SizeSquared2D() >= FMath::Square(MinSlideEnterSpeed);
+
+	if (bSlideHop && CharacterOwner && IsFalling())
+	{
+		// Titanfall slide-hop: landing with crouch held at speed goes straight into a slide on the
+		// same tick. Skipping the usual walking tick means no ground friction ever touches your speed.
+		if (CharacterOwner->ShouldNotifyLanded(Hit))
+		{
+			CharacterOwner->Landed(Hit);
+		}
+		SetPostLandedPhysics(Hit); // Walking + floor, like the engine's landing
+		Velocity.Z = 0.f;
+		if (MovementMode == MOVE_Walking)
+		{
+			EnterSlide();
+		}
+		StartNewPhysics(remainingTime, Iterations);
+		return;
+	}
+
+	if (!bHop || !CharacterOwner || !IsFalling())
 	{
 		Super::ProcessLanded(Hit, remainingTime, Iterations);
 		return;
@@ -434,10 +533,21 @@ void UPressureMovementComponent::ProcessLanded(const FHitResult& Hit, float rema
 void UPressureMovementComponent::EnterSlide()
 {
 	const float Speed = Velocity.Size2D();
-	if (Speed < SlideBoostSpeedCap)
+	const FVector Dir = Speed > KINDA_SMALL_NUMBER ? Velocity.GetSafeNormal2D() : UpdatedComponent->GetForwardVector().GetSafeNormal2D();
+
+	if (Mantle.SlideWindowRemaining > 0.f)
 	{
+		// Deadlock mantle-slide: sliding right out of a mantle launches you forward.
+		Velocity = Dir * FMath::Max(Speed, MantleSlideBoostSpeed) + FVector(0.f, 0.f, Velocity.Z);
+		Mantle.SlideWindowRemaining = 0.f;
+	}
+	else if (SlideEnterBoost > 0.f && SlideBoostCooldownRemaining <= 0.f && Speed < SlideBoostSpeedCap)
+	{
+		// Optional entry boost (0 by default: Quake slides keep your speed but don't add to it),
+		// once per cooldown window so slide-spamming can't keep you fast.
 		const float Boosted = FMath::Min(Speed + SlideEnterBoost, SlideBoostSpeedCap);
-		Velocity = Velocity.GetSafeNormal2D() * Boosted + FVector(0.f, 0.f, Velocity.Z);
+		Velocity = Dir * Boosted + FVector(0.f, 0.f, Velocity.Z);
+		SlideBoostCooldownRemaining = SlideBoostCooldown;
 	}
 	SetMovementMode(MOVE_Custom, static_cast<uint8>(EPressureMovementMode::Slide));
 }
@@ -459,6 +569,100 @@ void UPressureMovementComponent::PhysSlide(float deltaTime, int32 Iterations)
 	// Epic's walking physics (floor following, step-ups, ledges) is built to run inside custom
 	// modes; slide friction and the downhill pull happen in our CalcVelocity.
 	PhysWalking(deltaTime, Iterations);
+}
+
+// ---------------------------------------------------------------- mantle (Deadlock style)
+
+bool UPressureMovementComponent::TryMantle()
+{
+	// In the air, pushing toward a ledge that's within reach above your feet.
+	if (!IsFalling() || Acceleration.IsNearlyZero() || !CharacterOwner)
+	{
+		return false;
+	}
+	const FVector Forward = Acceleration.GetSafeNormal2D();
+	const float Radius = CapsuleRadius();
+	const float HalfHeight = CapsuleHalfHeight();
+	const FVector Location = UpdatedComponent->GetComponentLocation();
+	const float FeetZ = Location.Z - HalfHeight;
+	const FCollisionQueryParams Params = IgnoreOwnerParams();
+
+	// 1) A wall right in front of you, that you're facing.
+	FHitResult WallHit;
+	if (!GetWorld()->LineTraceSingleByObjectType(WallHit, Location, Location + Forward * (Radius + MantleReach), WorldGeometry, Params)
+		|| FMath::Abs(WallHit.ImpactNormal.Z) > MaxWallNormalZ
+		|| FVector::DotProduct(Forward, -WallHit.ImpactNormal.GetSafeNormal2D()) < 0.5f)
+	{
+		return false;
+	}
+
+	// 2) The top of that wall: trace down from above, one capsule width past the wall's face.
+	const FVector WallInward = -WallHit.ImpactNormal.GetSafeNormal2D();
+	const FVector TopXY = WallHit.ImpactPoint + WallInward * (Radius + 5.f);
+	FHitResult TopHit;
+	const FVector TopStart(TopXY.X, TopXY.Y, FeetZ + MantleMaxHeight + 5.f);
+	const FVector TopEnd(TopXY.X, TopXY.Y, FeetZ + MantleMinHeight);
+	if (!GetWorld()->LineTraceSingleByObjectType(TopHit, TopStart, TopEnd, WorldGeometry, Params)
+		|| TopHit.bStartPenetrating || !IsWalkable(TopHit))
+	{
+		return false;
+	}
+
+	// 3) Room for you: standing on the ledge, and at the top of the climb before stepping over.
+	const FVector Target = TopHit.ImpactPoint + FVector(0.f, 0.f, HalfHeight + 2.f);
+	const FVector RiseTop(Location.X, Location.Y, Target.Z);
+	const FCollisionShape Shape = CharacterOwner->GetCapsuleComponent()->GetCollisionShape();
+	const FName Profile = UpdatedPrimitive->GetCollisionProfileName();
+	if (GetWorld()->OverlapBlockingTestByProfile(Target, FQuat::Identity, Profile, Shape, Params)
+		|| GetWorld()->OverlapBlockingTestByProfile(RiseTop, FQuat::Identity, Profile, Shape, Params))
+	{
+		return false;
+	}
+
+	Mantle.Start = Location;
+	Mantle.Target = Target;
+	Mantle.Elapsed = 0.f;
+	Velocity = FVector::ZeroVector;
+	SetMovementMode(MOVE_Custom, static_cast<uint8>(EPressureMovementMode::Mantle));
+	return true;
+}
+
+void UPressureMovementComponent::PhysMantle(float deltaTime, int32 Iterations)
+{
+	if (deltaTime < MIN_TICK_TIME)
+	{
+		return;
+	}
+
+	// A fixed, timed path: climb straight up for the first 60%, then step over onto the ledge.
+	// Start, target and elapsed time are saved in each move, so replays follow the same path.
+	Mantle.Elapsed += deltaTime;
+	const float Alpha = FMath::Clamp(Mantle.Elapsed / MantleDuration, 0.f, 1.f);
+	const float Rise = FMath::InterpEaseOut(0.f, 1.f, FMath::Clamp(Alpha / 0.6f, 0.f, 1.f), 2.f);
+	const float Over = FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp((Alpha - 0.6f) / 0.4f, 0.f, 1.f), 2.f);
+	const FVector Desired(
+		FMath::Lerp(Mantle.Start.X, Mantle.Target.X, Over),
+		FMath::Lerp(Mantle.Start.Y, Mantle.Target.Y, Over),
+		FMath::Lerp(Mantle.Start.Z, Mantle.Target.Z, Rise));
+
+	const FVector OldLocation = UpdatedComponent->GetComponentLocation();
+	FHitResult Hit;
+	SafeMoveUpdatedComponent(Desired - OldLocation, UpdatedComponent->GetComponentQuat(), true, Hit);
+	Velocity = (UpdatedComponent->GetComponentLocation() - OldLocation) / deltaTime;
+
+	if (Alpha >= 1.f)
+	{
+		// Done: walk off the ledge with a little forward speed. Sliding within the next moment
+		// launches you (see EnterSlide).
+		const FVector Forward = (Mantle.Target - Mantle.Start).GetSafeNormal2D();
+		Velocity = Forward * MantleExitSpeed;
+		Mantle.SlideWindowRemaining = MantleSlideWindow;
+		SetMovementMode(MOVE_Walking);
+		if (bWantsToSlide)
+		{
+			EnterSlide(); // already holding slide: launch right away
+		}
+	}
 }
 
 // ---------------------------------------------------------------- wall run
@@ -678,6 +882,105 @@ void UPressureMovementComponent::PerformDash()
 	}
 }
 
+// ---------------------------------------------------------------- grapple (Titanfall 2 style)
+
+void UPressureMovementComponent::RequestGrapple()
+{
+	// Pressing while attached lets go; otherwise fire if recharged. The server re-checks both.
+	if (Grapple.bAttached || Grapple.CooldownRemaining <= 0.f)
+	{
+		bWantsToGrapple = true;
+	}
+}
+
+bool UPressureMovementComponent::FindGrappleTarget(FHitResult& OutHit) const
+{
+	if (!CharacterOwner || !UpdatedComponent || !GetWorld())
+	{
+		return false;
+	}
+	// Eye height and view rotation are the same on the client and the server (the server gets the
+	// client's view rotation with every move), so both find the same anchor.
+	const FVector Start = UpdatedComponent->GetComponentLocation() + FVector(0.f, 0.f, CharacterOwner->BaseEyeHeight);
+	const AController* Controller = CharacterOwner->GetController();
+	const FVector Dir = (Controller ? Controller->GetControlRotation() : CharacterOwner->GetActorRotation()).Vector();
+	return GetWorld()->LineTraceSingleByObjectType(OutHit, Start, Start + Dir * GrappleRange, WorldGeometry, IgnoreOwnerParams());
+}
+
+void UPressureMovementComponent::ReleaseGrapple()
+{
+	if (Grapple.bAttached)
+	{
+		Grapple.bAttached = false;
+		Grapple.TimeRemaining = 0.f;
+		Grapple.CooldownRemaining = GrappleCooldown;
+	}
+}
+
+void UPressureMovementComponent::UpdateGrapple(float DeltaSeconds)
+{
+	Grapple.CooldownRemaining = FMath::Max(0.f, Grapple.CooldownRemaining - DeltaSeconds);
+
+	// Input: fire or let go.
+	if (bWantsToGrapple)
+	{
+		bWantsToGrapple = false;
+		if (Grapple.bAttached)
+		{
+			ReleaseGrapple();
+		}
+		else if (Grapple.CooldownRemaining <= 0.f && !IsMantling())
+		{
+			FHitResult Hit;
+			if (FindGrappleTarget(Hit))
+			{
+				Grapple.bAttached = true;
+				Grapple.Anchor = Hit.ImpactPoint;
+				Grapple.TimeRemaining = GrappleMaxDuration;
+			}
+		}
+	}
+
+	if (!Grapple.bAttached)
+	{
+		return;
+	}
+
+	// Jumping lets go (the jump itself already happened this tick, so you get its height too).
+	Grapple.TimeRemaining -= DeltaSeconds;
+	const FVector Location = UpdatedComponent->GetComponentLocation();
+	const FVector ToAnchor = Grapple.Anchor - Location;
+	const float Distance = ToAnchor.Size();
+	if (CharacterOwner->bPressedJump || Grapple.TimeRemaining <= 0.f || Distance < GrappleReleaseDistance)
+	{
+		ReleaseGrapple();
+		return;
+	}
+
+	// Line of sight to the hook: if the rope wraps behind geometry, it snaps.
+	FHitResult Blocked;
+	const FVector RopeEnd = Grapple.Anchor - ToAnchor.GetSafeNormal() * 20.f;
+	if (GetWorld()->LineTraceSingleByObjectType(Blocked, Location, RopeEnd, WorldGeometry, IgnoreOwnerParams()))
+	{
+		ReleaseGrapple();
+		return;
+	}
+
+	// The pull: a strong acceleration toward the hook, added on top of your current velocity. Because
+	// it's an acceleration (not a fixed speed), sideways momentum turns into a swing, and letting go
+	// at the right moment slingshots you. It stops adding speed above GrappleMaxSpeed.
+	const float SpeedBefore = Velocity.Size();
+	Velocity += ToAnchor.GetSafeNormal() * GrapplePullAcceleration * DeltaSeconds;
+	Velocity = Velocity.GetClampedToMaxSize(FMath::Max(GrappleMaxSpeed, SpeedBefore));
+
+	// A pull from the ground lifts you off it (ground friction would fight the rope), and a pull
+	// while wall running takes you off the wall (the wall run would flatten the pull onto the wall).
+	if ((IsMovingOnGround() && ToAnchor.Z > 0.f) || IsWallRunning())
+	{
+		SetMovementMode(MOVE_Falling);
+	}
+}
+
 // ---------------------------------------------------------------- debug
 
 void UPressureMovementComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -687,11 +990,11 @@ void UPressureMovementComponent::TickComponent(float DeltaTime, ELevelTick TickT
 #if !UE_BUILD_SHIPPING
 	if (CVarPressureMovementDebug.GetValueOnGameThread() > 0 && GEngine && CharacterOwner && CharacterOwner->IsLocallyControlled())
 	{
-		const TCHAR* Mode = IsSliding() ? TEXT("Slide") : IsWallRunning() ? TEXT("WallRun") : nullptr;
+		const TCHAR* Mode = IsSliding() ? TEXT("Slide") : IsWallRunning() ? TEXT("WallRun") : IsMantling() ? TEXT("Mantle") : nullptr;
 		GEngine->AddOnScreenDebugMessage(-1, 0.f, FColor::Cyan, FString::Printf(
-			TEXT("%s  speed %.0f  vZ %.0f  mode %s  jumps %d  dash %.1fs"),
+			TEXT("%s  speed %.0f  vZ %.0f  mode %s  jumps %d  dash %.1fs  grapple %s %.1fs"),
 			*GetNameSafe(CharacterOwner), Velocity.Size2D(), Velocity.Z, Mode ? Mode : *GetMovementName(),
-			CharacterOwner->JumpCurrentCount, GetDashCooldownRemaining()));
+			CharacterOwner->JumpCurrentCount, GetDashCooldownRemaining(), IsGrappling() ? TEXT("ON") : TEXT("off"), Grapple.CooldownRemaining));
 	}
 #endif
 }

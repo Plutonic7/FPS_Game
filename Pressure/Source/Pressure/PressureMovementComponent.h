@@ -13,6 +13,7 @@ enum class EPressureMovementMode : uint8
 	None     UMETA(Hidden),
 	Slide    UMETA(DisplayName="Slide"),
 	WallRun  UMETA(DisplayName="Wall Run"),
+	Mantle   UMETA(DisplayName="Mantle"),
 };
 
 /**
@@ -24,14 +25,18 @@ enum class EPressureMovementMode : uint8
  *
  *  - Air: no air friction, Quake-style air strafing, horizontal air speed cap.
  *  - Jump: double jump; hold jump to bunny hop (re-jump on the landing tick).
- *  - Slide: custom mode that reuses Epic's PhysWalking with slide friction and slope gravity.
- *  - Wall run: custom mode along vertical walls, reduced gravity while pushing along the wall.
- *  - Wall jump: jumping while wall running or next to a wall kicks off it (keeps the double jump).
- *  - Dash: short burst in the input direction with a cooldown.
+ *  - Slide (Quake crouch-slide): low-friction glide steered with Quake strafe acceleration; reuses
+ *    Epic's PhysWalking. Landing with crouch held slides on the same tick (slide-hop).
+ *  - Mantle: pushing into a ledge in the air climbs it; sliding right after a mantle gives a
+ *    Deadlock-style speed boost.
+ *  - Wall run, wall jump, dash, Titanfall-style grapple.
  *
- *  Inputs that change movement (hop held, slide held, dash pressed) travel to the server as
- *  custom saved-move flags; see FSavedMove_Pressure in the .cpp.
- *  Slide and wall-run approach adapted from delgoodie/Zippy (MIT).
+ *  All speeds were halved on 2026-11-23 (Quinn: "make everything 50 percent slower"); vertical
+ *  values (jump height, gravity) were kept so jumps still clear the same heights.
+ *
+ *  Inputs that change movement travel to the server as custom saved-move flags (all four spare
+ *  bits are used: hop, slide, dash, grapple). Timed state is saved in each move and restored on
+ *  replay; see FSavedMove_Pressure in the .cpp. Slide/wall-run approach adapted from delgoodie/Zippy (MIT).
  */
 UCLASS()
 class PRESSURE_API UPressureMovementComponent : public UCharacterMovementComponent
@@ -41,60 +46,105 @@ class PRESSURE_API UPressureMovementComponent : public UCharacterMovementCompone
 public:
 	UPressureMovementComponent();
 
-	// ---------------------------------------------------------------- tuning
+	// ---------------------------------------------------------------- air / jump
 
-	/** Air strafing: the most speed air acceleration may add along the wish direction (cm/s). */
+	/** Air strafing: the most speed air acceleration may add along the wish direction (cm/s). Quake uses 30. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Air", meta=(ClampMin="0", Units="CentimetersPerSecond"))
-	float AirWishSpeedCap = 60.f;
+	float AirWishSpeedCap = 30.f;
 
 	/** Air strafing: how quickly air acceleration reaches the cap (like Source's sv_airaccelerate). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Air", meta=(ClampMin="0"))
 	float AirAccelerate = 12.f;
 
-	/** Hard limit on horizontal speed in the air, so chained hops can't stack forever. 0 = no limit. */
+	/** Air strafing can't add speed past this (speed you already have above it is kept). 0 = no limit. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Air", meta=(ClampMin="0", Units="CentimetersPerSecond"))
-	float MaxAirHorizontalSpeed = 1800.f;
+	float MaxAirHorizontalSpeed = 900.f;
 
 	/** Landing while jump is held re-jumps on the same tick (no ground friction). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Jump")
 	bool bHoldToBunnyHop = true;
 
+	// ---------------------------------------------------------------- slide (Quake crouch-slide)
+
 	/** Minimum ground speed to start a slide (below it, the slide key just crouches). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide", meta=(Units="CentimetersPerSecond"))
-	float MinSlideEnterSpeed = 450.f;
+	float MinSlideEnterSpeed = 225.f;
 
-	/** The slide ends below this speed. */
+	/** The slide ends (into a crouch) below this speed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide", meta=(Units="CentimetersPerSecond"))
-	float MinSlideSpeed = 300.f;
+	float MinSlideSpeed = 150.f;
 
-	/** Speed added when a slide starts... */
+	/** Speed added when a slide starts. Quake has none, so 0; the mantle slide has its own boost. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide", meta=(Units="CentimetersPerSecond"))
-	float SlideEnterBoost = 300.f;
+	float SlideEnterBoost = 0.f;
 
-	/** ...but the boost never takes you above this, so spamming slide can't stack speed. */
+	/** The entry boost never takes you above this. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide", meta=(Units="CentimetersPerSecond"))
-	float SlideBoostSpeedCap = 1100.f;
+	float SlideBoostSpeedCap = 550.f;
+
+	/** After a boosted slide, slides within this window get no boost. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide", meta=(Units="Seconds"))
+	float SlideBoostCooldown = 2.f;
 
 	/** How strongly slopes pull you downhill while sliding (cm/s^2 at a vertical slope). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide")
-	float SlideGravityForce = 3000.f;
+	float SlideGravityForce = 1500.f;
 
+	/** Slide friction: fraction of speed lost per second (Quake-style glide: low). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide")
-	float SlideFriction = 0.5f;
+	float SlideFriction = 0.3f;
 
+	/** Constant slowdown while sliding (cm/s^2), on top of SlideFriction. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide")
-	float BrakingDecelerationSliding = 400.f;
+	float BrakingDecelerationSliding = 80.f;
+
+	/** Strafe-steering while sliding: speed cap and acceleration, like air strafing. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide", meta=(Units="CentimetersPerSecond"))
+	float SlideWishSpeedCap = 30.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide")
+	float SlideAccelerate = 10.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide", meta=(Units="CentimetersPerSecond"))
-	float MaxSlideSpeed = 2000.f;
+	float MaxSlideSpeed = 1000.f;
+
+	// ---------------------------------------------------------------- mantle (Deadlock style)
+
+	/** Highest ledge you can mantle, measured from your feet (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Mantle")
+	float MantleMaxHeight = 200.f;
+
+	/** Lowest ledge that triggers a mantle (lower ones are just stepped or jumped onto). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Mantle")
+	float MantleMinHeight = 45.f;
+
+	/** How far in front of the capsule a wall can be to mantle it (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Mantle")
+	float MantleReach = 40.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Mantle", meta=(Units="Seconds"))
+	float MantleDuration = 0.35f;
+
+	/** Forward speed when a mantle finishes. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Mantle", meta=(Units="CentimetersPerSecond"))
+	float MantleExitSpeed = 200.f;
+
+	/** Deadlock mantle-slide: sliding within this long after a mantle... */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Mantle", meta=(Units="Seconds"))
+	float MantleSlideWindow = 0.3f;
+
+	/** ...launches you into the slide at this speed. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Mantle", meta=(Units="CentimetersPerSecond"))
+	float MantleSlideBoostSpeed = 650.f;
+
+	// ---------------------------------------------------------------- wall run / wall jump
 
 	/** Below this horizontal speed you can't start or keep a wall run. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun", meta=(Units="CentimetersPerSecond"))
-	float MinWallRunSpeed = 450.f;
+	float MinWallRunSpeed = 225.f;
 
 	/** Input acceleration cap while wall running (momentum above it is kept). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun", meta=(Units="CentimetersPerSecond"))
-	float MaxWallRunSpeed = 900.f;
+	float MaxWallRunSpeed = 450.f;
 
 	/** Vertical speed is clamped to this on entry, and falling faster than it ends the run. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun", meta=(Units="CentimetersPerSecond"))
@@ -126,15 +176,17 @@ public:
 
 	/** Speed added away from the wall by a wall jump. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump", meta=(Units="CentimetersPerSecond"))
-	float WallJumpOffSpeed = 450.f;
+	float WallJumpOffSpeed = 225.f;
 
-	/** Vertical speed of a wall jump. */
+	/** Vertical speed of a wall jump (vertical: not halved). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump", meta=(Units="CentimetersPerSecond"))
 	float WallJumpUpSpeed = 560.f;
 
+	// ---------------------------------------------------------------- dash
+
 	/** Dash burst speed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="CentimetersPerSecond"))
-	float DashSpeed = 1500.f;
+	float DashSpeed = 750.f;
 
 	/** For this long after a dash, ground friction and braking are off so the burst carries.
 	 *  Dash never changes vertical speed. */
@@ -143,6 +195,32 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Seconds"))
 	float DashCooldown = 1.f;
+
+	// ---------------------------------------------------------------- grapple (Titanfall 2 style)
+
+	/** How far the hook reaches (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
+	float GrappleRange = 1800.f;
+
+	/** Pull toward the hook (cm/s^2). Stronger than gravity, so you can swing and slingshot. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
+	float GrapplePullAcceleration = 2100.f;
+
+	/** The pull stops adding speed above this (momentum you already have is kept). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple", meta=(Units="CentimetersPerSecond"))
+	float GrappleMaxSpeed = 1150.f;
+
+	/** The hook lets go on its own after this long. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple", meta=(Units="Seconds"))
+	float GrappleMaxDuration = 2.f;
+
+	/** Lets go when you get this close to the hook (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
+	float GrappleReleaseDistance = 150.f;
+
+	/** Recharge time after the hook is used. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple", meta=(Units="Seconds"))
+	float GrappleCooldown = 6.f;
 
 	// ---------------------------------------------------------------- input (set by the character)
 
@@ -154,14 +232,43 @@ public:
 	void RequestDash();
 	bool WantsToDash() const { return bWantsToDash; }
 	void SetWantsToDash(bool bIn) { bWantsToDash = bIn; }
-	/** Time left in the current dash's no-friction window (saved and replayed with each move). */
+	/** Grapple key: fires the hook, or lets go if already attached. */
+	void RequestGrapple();
+	bool WantsToGrapple() const { return bWantsToGrapple; }
+	void SetWantsToGrapple(bool bIn) { bWantsToGrapple = bIn; }
+
+	// ---------------------------------------------------------------- saved/replayed state
+
 	float GetDashTimeRemaining() const { return DashTimeRemaining; }
 	void SetDashTimeRemaining(float InTime) { DashTimeRemaining = InTime; }
+	float GetSlideBoostCooldownRemaining() const { return SlideBoostCooldownRemaining; }
+	void SetSlideBoostCooldownRemaining(float InTime) { SlideBoostCooldownRemaining = InTime; }
+
+	struct FGrappleState
+	{
+		bool bAttached = false;
+		FVector Anchor = FVector::ZeroVector;
+		float TimeRemaining = 0.f;
+		float CooldownRemaining = 0.f;
+	};
+	const FGrappleState& GetGrappleState() const { return Grapple; }
+	void SetGrappleState(const FGrappleState& In) { Grapple = In; }
+
+	struct FMantleState
+	{
+		FVector Start = FVector::ZeroVector;
+		FVector Target = FVector::ZeroVector;
+		float Elapsed = 0.f;
+		float SlideWindowRemaining = 0.f;
+	};
+	const FMantleState& GetMantleState() const { return Mantle; }
+	void SetMantleState(const FMantleState& In) { Mantle = In; }
 
 	// ---------------------------------------------------------------- state queries
 
 	UFUNCTION(BlueprintPure, Category="Pressure") bool IsSliding() const;
 	UFUNCTION(BlueprintPure, Category="Pressure") bool IsWallRunning() const;
+	UFUNCTION(BlueprintPure, Category="Pressure") bool IsMantling() const;
 	/** True while wall running on a wall to the right (for camera tilt). */
 	UFUNCTION(BlueprintPure, Category="Pressure") bool IsWallOnRight() const { return bWallRunIsRight; }
 	/** Seconds until the dash is ready (0 = ready). */
@@ -170,6 +277,12 @@ public:
 	UFUNCTION(BlueprintPure, Category="Pressure") bool IsDashing() const { return DashTimeRemaining > 0.f; }
 	/** True if a jump now would be a wall jump; OutWallNormal points away from the wall. */
 	bool FindWallJumpWall(FVector& OutWallNormal) const;
+
+	UFUNCTION(BlueprintPure, Category="Pressure") bool IsGrappling() const { return Grapple.bAttached; }
+	UFUNCTION(BlueprintPure, Category="Pressure") FVector GetGrappleAnchor() const { return Grapple.Anchor; }
+	UFUNCTION(BlueprintPure, Category="Pressure") float GetGrappleCooldownRemaining() const { return Grapple.CooldownRemaining; }
+	/** Traces where the hook would land from the current view. Used by the movement and the HUD. */
+	bool FindGrappleTarget(FHitResult& OutHit) const;
 
 	// ---------------------------------------------------------------- CMC overrides
 
@@ -187,13 +300,18 @@ protected:
 	virtual void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) override;
 	virtual void ProcessLanded(const FHitResult& Hit, float remainingTime, int32 Iterations) override;
 	virtual void PhysCustom(float deltaTime, int32 Iterations) override;
+	virtual void OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode) override;
 
 private:
 	bool IsCustomMode(EPressureMovementMode Mode) const;
-	void ApplyAirAcceleration(const FVector& WishDir, float DeltaTime);
+	/** Quake's accelerate: only speed *along* WishDir is capped, so steering adds speed. */
+	void ApplyQuakeAcceleration(const FVector& WishDir, float WishSpeedCap, float Accelerate, float DeltaTime);
 
 	void EnterSlide();
 	void PhysSlide(float deltaTime, int32 Iterations);
+
+	bool TryMantle();
+	void PhysMantle(float deltaTime, int32 Iterations);
 
 	bool TryWallRun();
 	void PhysWallRun(float deltaTime, int32 Iterations);
@@ -206,6 +324,9 @@ private:
 	/** The dash's new horizontal velocity, given the dash direction (unit, horizontal). */
 	FVector ComputeDashHorizontalVelocity(const FVector& DashDir) const;
 
+	void UpdateGrapple(float DeltaSeconds);
+	void ReleaseGrapple();
+
 	FCollisionQueryParams IgnoreOwnerParams() const;
 	float CapsuleRadius() const;
 	float CapsuleHalfHeight() const;
@@ -214,6 +335,10 @@ private:
 	bool bWantsToHop = false;
 	bool bWantsToSlide = false;
 	bool bWantsToDash = false;
+	bool bWantsToGrapple = false;
+
+	FGrappleState Grapple;
+	FMantleState Mantle;
 
 	// Derived state (not sent; recomputed every tick on both client and server).
 	bool bWallRunIsRight = false;
@@ -221,4 +346,5 @@ private:
 
 	// Timed movement state: saved in each move and restored on replay (see FSavedMove_Pressure).
 	float DashTimeRemaining = 0.f;
+	float SlideBoostCooldownRemaining = 0.f;
 };

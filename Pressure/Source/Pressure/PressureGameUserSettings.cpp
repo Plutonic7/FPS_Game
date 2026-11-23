@@ -14,6 +14,7 @@ const FName UPressureGameUserSettings::ActionMoveRight(TEXT("MoveRight"));
 const FName UPressureGameUserSettings::ActionJump(TEXT("Jump"));
 const FName UPressureGameUserSettings::ActionSlide(TEXT("Slide"));
 const FName UPressureGameUserSettings::ActionDash(TEXT("Dash"));
+const FName UPressureGameUserSettings::ActionGrapple(TEXT("Grapple"));
 
 UPressureGameUserSettings::UPressureGameUserSettings()
 {
@@ -63,7 +64,7 @@ void UPressureGameUserSettings::ResetPressureSettings()
 const TArray<FName>& UPressureGameUserSettings::GetRebindableActions()
 {
 	static const TArray<FName> Actions = {
-		ActionMoveForward, ActionMoveBackward, ActionMoveLeft, ActionMoveRight, ActionJump, ActionSlide, ActionDash };
+		ActionMoveForward, ActionMoveBackward, ActionMoveLeft, ActionMoveRight, ActionJump, ActionSlide, ActionDash, ActionGrapple };
 	return Actions;
 }
 
@@ -76,6 +77,7 @@ FKey UPressureGameUserSettings::GetDefaultKey(FName Action)
 	if (Action == ActionJump)         return EKeys::SpaceBar;
 	if (Action == ActionSlide)        return EKeys::LeftControl;
 	if (Action == ActionDash)         return EKeys::LeftShift;
+	if (Action == ActionGrapple)      return EKeys::Q; // Titanfall's tactical-ability key
 	return EKeys::Invalid;
 }
 
