@@ -37,6 +37,11 @@ public:
 	void ToggleMenu();
 	void CloseMenu();
 
+	/** Console preview of the Reactor transformation: "PressurePhase 2" retracts the upper floor,
+	 *  "PressurePhase 1" puts it back. Local only (see UPressureMatchSubsystem). */
+	UFUNCTION(Exec)
+	void PressurePhase(int32 Phase = 2);
+
 protected:
 	/** Template mapping contexts: only used for mobile touch controls now. */
 	UPROPERTY(EditAnywhere, Category="Input|Input Mappings")

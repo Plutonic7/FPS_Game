@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "PressurePlayerController.h"
+#include "PressureMatchSubsystem.h"
 #include "Blueprint/UserWidget.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -245,4 +246,12 @@ bool APressurePlayerController::ShouldUseTouchControls() const
 {
 	// are we on a mobile platform? Should we force touch?
 	return SVirtualJoystick::ShouldDisplayTouchInterface() || bForceTouchControls;
+}
+
+void APressurePlayerController::PressurePhase(int32 Phase)
+{
+	if (UPressureMatchSubsystem* Match = UPressureMatchSubsystem::Get(this))
+	{
+		Match->SetPhase(Phase);
+	}
 }
