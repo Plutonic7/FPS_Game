@@ -4,9 +4,11 @@
 #include "PressureMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "HAL/IConsoleManager.h"
+#include "PressureMonkeyBar.h"
 
 static TAutoConsoleVariable<int32> CVarPressureMovementDebug(
 	TEXT("pressure.MovementDebug"),
@@ -40,9 +42,12 @@ namespace
 		// Not an input (never sent): local state the move started with, restored when replaying.
 		float SavedDashTimeRemaining = 0.f;
 		float SavedSlideBoostCooldown = 0.f;
+		float SavedSlideElapsed = 0.f;
 		UPressureMovementComponent::FGrappleState SavedGrapple;
 		UPressureMovementComponent::FMantleState SavedMantle;
+		UPressureMovementComponent::FMonkeyBarState SavedBar;
 		bool bSavedMantling = false;
+		bool bSavedOnBar = false;
 
 		FSavedMove_Pressure() : bSavedWantsToHop(0), bSavedWantsToSlide(0), bSavedWantsToDash(0), bSavedWantsToGrapple(0) {}
 
@@ -55,9 +60,12 @@ namespace
 			bSavedWantsToGrapple = 0;
 			SavedDashTimeRemaining = 0.f;
 			SavedSlideBoostCooldown = 0.f;
+			SavedSlideElapsed = 0.f;
 			SavedGrapple = UPressureMovementComponent::FGrappleState();
 			SavedMantle = UPressureMovementComponent::FMantleState();
+			SavedBar = UPressureMovementComponent::FMonkeyBarState();
 			bSavedMantling = false;
+			bSavedOnBar = false;
 		}
 
 		virtual uint8 GetCompressedFlags() const override
@@ -79,6 +87,8 @@ namespace
 				|| bSavedWantsToGrapple || Other->bSavedWantsToGrapple
 				|| SavedGrapple.bAttached || Other->SavedGrapple.bAttached
 				|| bSavedMantling || Other->bSavedMantling
+				|| bSavedOnBar || Other->bSavedOnBar
+				|| SavedBar.RegrabCooldown > 0.f || Other->SavedBar.RegrabCooldown > 0.f
 				|| SavedMantle.SlideWindowRemaining > 0.f || Other->SavedMantle.SlideWindowRemaining > 0.f
 				|| SavedDashTimeRemaining > 0.f || Other->SavedDashTimeRemaining > 0.f)
 			{
@@ -99,10 +109,13 @@ namespace
 				bSavedWantsToDash = Move->WantsToDash();
 				SavedDashTimeRemaining = Move->GetDashTimeRemaining();
 				SavedSlideBoostCooldown = Move->GetSlideBoostCooldownRemaining();
+				SavedSlideElapsed = Move->GetSlideElapsed();
 				bSavedWantsToGrapple = Move->WantsToGrapple();
 				SavedGrapple = Move->GetGrappleState();
 				SavedMantle = Move->GetMantleState();
+				SavedBar = Move->GetMonkeyBarState();
 				bSavedMantling = Move->IsMantling();
+				bSavedOnBar = Move->IsOnMonkeyBar();
 			}
 		}
 
@@ -116,9 +129,11 @@ namespace
 				Move->SetWantsToDash(bSavedWantsToDash);
 				Move->SetDashTimeRemaining(SavedDashTimeRemaining);
 				Move->SetSlideBoostCooldownRemaining(SavedSlideBoostCooldown);
+				Move->SetSlideElapsed(SavedSlideElapsed);
 				Move->SetWantsToGrapple(bSavedWantsToGrapple);
 				Move->SetGrappleState(SavedGrapple);
 				Move->SetMantleState(SavedMantle);
+				Move->SetMonkeyBarState(SavedBar);
 			}
 		}
 	};
@@ -150,10 +165,13 @@ UPressureMovementComponent::UPressureMovementComponent()
 {
 	// Starting numbers. Tune them in the gym map, then record the final values in docs/movement.md.
 	// Horizontal speeds halved 2026-11-23 (was 650 walk / 2048 accel); jump and gravity unchanged.
+	// 2026-12-09: walk speed raised to 1500. Every horizontal speed (and the accelerations that reach
+	// them) is multiplied by the same SpeedScale below, so the game feels the same, just faster.
+	// Distances (ranges, reach, heights) and vertical speeds are not scaled.
 	MaxWalkSpeed = 325.f;
 	MaxAcceleration = 1024.f;
 	JumpZVelocity = 520.f;
-	GravityScale = 1.4f;              // heavier than default: snappier arcs for an arena game
+	GravityScale = 1.0f;              // lowered from 1.4 on 2026-12-09: floatier, higher jumps
 
 	// Air: keep momentum. Air strafing needs AirControl > 0 because the engine scales the
 	// input acceleration by it before CalcVelocity sees it; we only use its direction.
@@ -169,6 +187,23 @@ UPressureMovementComponent::UPressureMovementComponent()
 	SetCrouchedHalfHeight(34.f);
 	MaxWalkSpeedCrouched = 150.f;      // Quake-style: crouching is slow
 	bCanWalkOffLedgesWhenCrouching = true;
+
+	// ---- speed scale (see the class comment). Change TargetWalkSpeed to retune everything at once.
+	constexpr float BaseWalkSpeed = 325.f;
+	constexpr float TargetWalkSpeed = 1500.f;
+	constexpr float SpeedScale = TargetWalkSpeed / BaseWalkSpeed;
+	for (float* Value : {
+		&MaxWalkSpeed, &MaxAcceleration, &BrakingDecelerationWalking, &MaxWalkSpeedCrouched,
+		&AirWishSpeedCap, &MaxAirHorizontalSpeed,
+		&MinSlideEnterSpeed, &MinSlideSpeed, &SlideEnterBoost, &SlideBoostSpeedCap, &SlideGravityForce,
+		&BrakingDecelerationSliding, &BrakingDecelerationSlidingLate, &SlideWishSpeedCap, &MaxSlideSpeed,
+		&MantleExitSpeed, &MantleSlideBoostSpeed,
+		&MinWallRunSpeed, &MaxWallRunSpeed, &WallAttractionForce, &WallJumpOffSpeed,
+		&DashSpeed,
+		&GrapplePullAcceleration, &GrappleMaxSpeed })
+	{
+		*Value *= SpeedScale;
+	}
 }
 
 // ---------------------------------------------------------------- networking
@@ -212,6 +247,11 @@ bool UPressureMovementComponent::IsWallRunning() const
 bool UPressureMovementComponent::IsMantling() const
 {
 	return IsCustomMode(EPressureMovementMode::Mantle);
+}
+
+bool UPressureMovementComponent::IsOnMonkeyBar() const
+{
+	return IsCustomMode(EPressureMovementMode::MonkeyBar);
 }
 
 void UPressureMovementComponent::OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode)
@@ -280,13 +320,19 @@ void UPressureMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaS
 	DashTimeRemaining = FMath::Max(0.f, DashTimeRemaining - DeltaSeconds);
 	SlideBoostCooldownRemaining = FMath::Max(0.f, SlideBoostCooldownRemaining - DeltaSeconds);
 	Mantle.SlideWindowRemaining = FMath::Max(0.f, Mantle.SlideWindowRemaining - DeltaSeconds);
+	Bar.RegrabCooldown = FMath::Max(0.f, Bar.RegrabCooldown - DeltaSeconds);
+	if (IsSliding())
+	{
+		SlideElapsed += DeltaSeconds;
+	}
 
 	UpdateGrapple(DeltaSeconds);
 
-	// In the air: a ledge in front takes priority (mantle), otherwise a wall beside you (wall run).
+	// In the air: a bar at your head comes first, then a ledge in front (mantle), then a wall beside
+	// you (wall run).
 	if (IsFalling() && !IsGrappling())
 	{
-		if (!TryMantle())
+		if (!TryMonkeyBar(DeltaSeconds) && !TryMantle())
 		{
 			TryWallRun();
 		}
@@ -294,10 +340,10 @@ void UPressureMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaS
 
 	if (bWantsToDash)
 	{
-		// The client enforces the cooldown when the key is pressed. The server re-checks it for
-		// remote clients (with a little slack for network jitter) so a modified client can't spam dash.
+		// The client enforces stamina when the key is pressed. The server re-checks it for remote
+		// clients (with a little slack for network jitter) so a modified client can't spam dash.
 		const bool bServerCheckingClient = CharacterOwner && CharacterOwner->HasAuthority() && !CharacterOwner->IsLocallyControlled();
-		const bool bCooldownOk = !bServerCheckingClient || (GetWorld()->GetTimeSeconds() - DashStartTime) >= DashCooldown * 0.9f;
+		const bool bCooldownOk = !bServerCheckingClient || GetDashCooldownRemaining() <= DashCooldown * 0.1f;
 		if (bCooldownOk)
 		{
 			PerformDash();
@@ -329,6 +375,9 @@ void UPressureMovementComponent::PhysCustom(float deltaTime, int32 Iterations)
 	case EPressureMovementMode::Mantle:
 		PhysMantle(deltaTime, Iterations);
 		break;
+	case EPressureMovementMode::MonkeyBar:
+		PhysMonkeyBar(deltaTime, Iterations);
+		break;
 	default:
 		Super::PhysCustom(deltaTime, Iterations);
 		break;
@@ -353,11 +402,18 @@ void UPressureMovementComponent::CalcVelocity(float DeltaTime, float Friction, b
 		SlopePull.Z = 0.f;
 		Velocity += SlopePull * SlideGravityForce * DeltaTime;
 
-		// Friction: lose a small fraction of your speed plus a small constant each second.
+		// Friction: for the first SlideGlideTime seconds you lose only a small fraction of your speed
+		// plus a small constant each second, so momentum carries. After that the friction ramps up to
+		// the "late" values and the slide dies off quickly.
+		const float Late = SlideDecayRampTime > 0.f
+			? FMath::Clamp((SlideElapsed - SlideGlideTime) / SlideDecayRampTime, 0.f, 1.f)
+			: (SlideElapsed >= SlideGlideTime ? 1.f : 0.f);
+		const float FrictionNow = FMath::Lerp(SlideFriction, SlideLateFriction, Late);
+		const float BrakingNow = FMath::Lerp(BrakingDecelerationSliding, BrakingDecelerationSlidingLate, Late);
 		const float Speed = Velocity.Size2D();
 		if (Speed > KINDA_SMALL_NUMBER)
 		{
-			const float NewSpeed = FMath::Max(0.f, Speed - (Speed * SlideFriction + BrakingDecelerationSliding) * DeltaTime);
+			const float NewSpeed = FMath::Max(0.f, Speed - (Speed * FrictionNow + BrakingNow) * DeltaTime);
 			Velocity.X *= NewSpeed / Speed;
 			Velocity.Y *= NewSpeed / Speed;
 		}
@@ -419,7 +475,7 @@ void UPressureMovementComponent::ApplyQuakeAcceleration(const FVector& WishDir, 
 bool UPressureMovementComponent::CanAttemptJump() const
 {
 	// Unlike the engine's version, jumping while crouched is allowed (jumping out of a slide).
-	return IsJumpAllowed() && (IsMovingOnGround() || IsFalling() || IsWallRunning());
+	return IsJumpAllowed() && (IsMovingOnGround() || IsFalling() || IsWallRunning() || IsOnMonkeyBar());
 }
 
 bool UPressureMovementComponent::FindWallJumpWall(FVector& OutWallNormal) const
@@ -455,12 +511,32 @@ bool UPressureMovementComponent::FindWallJumpWall(FVector& OutWallNormal) const
 
 bool UPressureMovementComponent::DoJump(bool bReplayingMoves, float DeltaTime)
 {
+	const bool bFromBar = IsOnMonkeyBar();
 	FVector WallNormal = FVector::ZeroVector;
-	const bool bWallJump = FindWallJumpWall(WallNormal);
+	const bool bWallJump = !bFromBar && FindWallJumpWall(WallNormal);
 
 	if (!Super::DoJump(bReplayingMoves, DeltaTime))
 	{
 		return false;
+	}
+
+	if (bFromBar)
+	{
+		// Monkey bar launch: thrust up hard, drifting gently forward where you're looking.
+		const AController* Controller = CharacterOwner->GetController();
+		FVector Forward = (Controller ? Controller->GetControlRotation() : CharacterOwner->GetActorRotation()).Vector().GetSafeNormal2D();
+		if (Forward.IsNearlyZero())
+		{
+			Forward = UpdatedComponent->GetForwardVector().GetSafeNormal2D();
+		}
+		Velocity = Forward * MonkeyBarLaunchForwardSpeed;
+		Velocity.Z = MonkeyBarLaunchUpSpeed;
+		Bar.Elapsed = 0.f;
+		Bar.RegrabCooldown = MonkeyBarRegrabDelay;
+		// Super::DoJump already switched to Falling. The launch counts as your first jump, so the
+		// double jump is still available (CheckJumpInput adds 1 after we return).
+		CharacterOwner->JumpCurrentCount = 0;
+		return true;
 	}
 
 	if (bWallJump)
@@ -534,6 +610,7 @@ void UPressureMovementComponent::EnterSlide()
 {
 	const float Speed = Velocity.Size2D();
 	const FVector Dir = Speed > KINDA_SMALL_NUMBER ? Velocity.GetSafeNormal2D() : UpdatedComponent->GetForwardVector().GetSafeNormal2D();
+	SlideElapsed = 0.f; // a fresh slide gets the full glide
 
 	if (Mantle.SlideWindowRemaining > 0.f)
 	{
@@ -634,20 +711,29 @@ void UPressureMovementComponent::PhysMantle(float deltaTime, int32 Iterations)
 		return;
 	}
 
-	// A fixed, timed path: climb straight up for the first 60%, then step over onto the ledge.
+	// A fixed, timed path: climb up, then step over onto the ledge. It used to rise, stop dead at
+	// 60%, then slide sideways, which looked chopped. Now the step-over starts (slowly) at 45%, while
+	// the climb is already 97% of the way up, so the motion never stops; a small hump during the
+	// step-over keeps your feet clear of the ledge's edge.
 	// Start, target and elapsed time are saved in each move, so replays follow the same path.
 	Mantle.Elapsed += deltaTime;
 	const float Alpha = FMath::Clamp(Mantle.Elapsed / MantleDuration, 0.f, 1.f);
-	const float Rise = FMath::InterpEaseOut(0.f, 1.f, FMath::Clamp(Alpha / 0.6f, 0.f, 1.f), 2.f);
-	const float Over = FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp((Alpha - 0.6f) / 0.4f, 0.f, 1.f), 2.f);
+	const float Rise = FMath::InterpEaseOut(0.f, 1.f, FMath::Clamp(Alpha / 0.55f, 0.f, 1.f), 2.f);
+	const float Over = FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp((Alpha - 0.45f) / 0.55f, 0.f, 1.f), 2.f);
+	constexpr float StepOverHump = 6.f;
 	const FVector Desired(
 		FMath::Lerp(Mantle.Start.X, Mantle.Target.X, Over),
 		FMath::Lerp(Mantle.Start.Y, Mantle.Target.Y, Over),
-		FMath::Lerp(Mantle.Start.Z, Mantle.Target.Z, Rise));
+		FMath::Lerp(Mantle.Start.Z, Mantle.Target.Z, Rise) + StepOverHump * FMath::Sin(PI * Over));
 
 	const FVector OldLocation = UpdatedComponent->GetComponentLocation();
 	FHitResult Hit;
-	SafeMoveUpdatedComponent(Desired - OldLocation, UpdatedComponent->GetComponentQuat(), true, Hit);
+	const FVector Delta = Desired - OldLocation;
+	SafeMoveUpdatedComponent(Delta, UpdatedComponent->GetComponentQuat(), true, Hit);
+	if (Hit.IsValidBlockingHit())
+	{
+		SlideAlongSurface(Delta, 1.f - Hit.Time, Hit.Normal, Hit, true); // brushing the edge: slide over it
+	}
 	Velocity = (UpdatedComponent->GetComponentLocation() - OldLocation) / deltaTime;
 
 	if (Alpha >= 1.f)
@@ -829,14 +915,34 @@ void UPressureMovementComponent::PhysWallRun(float deltaTime, int32 Iterations)
 
 // ---------------------------------------------------------------- dash
 
-bool UPressureMovementComponent::CanDashNow() const
+// Stamina is stored as one number: the time when every charge will be full again. Each dash pushes
+// it DashCooldown later, so charges refill one after another, e.g. with 2 charges and a 1 s refill:
+// dash twice at t=10 -> full at t=12; one charge is back at t=11.
+
+float UPressureMovementComponent::GetDashCharges() const
 {
-	return GetWorld() && GetWorld()->GetTimeSeconds() - DashStartTime >= DashCooldown;
+	if (!GetWorld() || DashCooldown <= 0.f)
+	{
+		return static_cast<float>(DashMaxCharges);
+	}
+	const float Missing = FMath::Max(0.f, DashChargesFullTime - GetWorld()->GetTimeSeconds()) / DashCooldown;
+	return FMath::Clamp(DashMaxCharges - Missing, 0.f, static_cast<float>(DashMaxCharges));
 }
 
 float UPressureMovementComponent::GetDashCooldownRemaining() const
 {
-	return GetWorld() ? FMath::Max(0.f, DashCooldown - (GetWorld()->GetTimeSeconds() - DashStartTime)) : 0.f;
+	if (!GetWorld())
+	{
+		return 0.f;
+	}
+	// A charge is available once the "all full" time is at most (Max - 1) refills away.
+	const float FirstChargeTime = DashChargesFullTime - (DashMaxCharges - 1) * DashCooldown;
+	return FMath::Max(0.f, FirstChargeTime - GetWorld()->GetTimeSeconds());
+}
+
+bool UPressureMovementComponent::CanDashNow() const
+{
+	return GetWorld() && GetDashCooldownRemaining() <= 0.f;
 }
 
 void UPressureMovementComponent::RequestDash()
@@ -857,10 +963,10 @@ FVector UPressureMovementComponent::ComputeDashHorizontalVelocity(const FVector&
 
 void UPressureMovementComponent::PerformDash()
 {
-	// Replays after a server correction re-run the dash but mustn't restart the cooldown.
+	// Replays after a server correction re-run the dash but mustn't spend another charge.
 	if (!CharacterOwner->bClientUpdating)
 	{
-		DashStartTime = GetWorld()->GetTimeSeconds();
+		DashChargesFullTime = FMath::Max(GetWorld()->GetTimeSeconds(), DashChargesFullTime) + DashCooldown;
 	}
 
 	// Dash where you're steering; with no input, dash where you're facing.
@@ -875,9 +981,114 @@ void UPressureMovementComponent::PerformDash()
 	DashTimeRemaining = DashDuration;
 
 	// Dashing off a wall leaves the wall run (the wall run would otherwise flatten the dash
-	// onto the wall's surface).
+	// onto the wall's surface), and dashing off a monkey bar lets go of it.
 	if (IsWallRunning())
 	{
+		SetMovementMode(MOVE_Falling);
+	}
+	else if (IsOnMonkeyBar())
+	{
+		ReleaseMonkeyBar();
+	}
+}
+
+// ---------------------------------------------------------------- monkey bars
+
+bool UPressureMovementComponent::TryMonkeyBar(float DeltaSeconds)
+{
+	if (!IsFalling() || Bar.RegrabCooldown > 0.f || !CharacterOwner || !GetWorld())
+	{
+		return false;
+	}
+
+	// Where the top of your head is now, and where it was a moment ago. At these speeds you can move
+	// more than a bar's reach in one frame, so we test the whole path, not just the current point.
+	const FVector Up = FVector::UpVector;
+	const FVector Head = UpdatedComponent->GetComponentLocation() + Up * CapsuleHalfHeight();
+	const FVector PrevHead = Head - Velocity * DeltaSeconds;
+	const float SearchRadius = MonkeyBarGrabReach + (Head - PrevHead).Size();
+
+	TArray<FOverlapResult> Overlaps;
+	GetWorld()->OverlapMultiByObjectType(Overlaps, Head, FQuat::Identity,
+		FCollisionObjectQueryParams(APressureMonkeyBar::BarObjectType), FCollisionShape::MakeSphere(SearchRadius), IgnoreOwnerParams());
+
+	float BestDist = MonkeyBarGrabReach;
+	FVector BestPoint = FVector::ZeroVector;
+	bool bFound = false;
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		const APressureMonkeyBar* BarActor = Cast<APressureMonkeyBar>(Overlap.GetActor());
+		if (!BarActor)
+		{
+			continue;
+		}
+		FVector A, B;
+		BarActor->GetBarSegment(A, B);
+		FVector OnPath, OnBar;
+		FMath::SegmentDistToSegmentSafe(PrevHead, Head, A, B, OnPath, OnBar);
+		const float Dist = FVector::Dist(OnPath, OnBar);
+		// The bar has to be up at your hands: not well below the top of your head.
+		if (Dist <= BestDist && OnBar.Z >= Head.Z - MonkeyBarBelowHeadTolerance)
+		{
+			BestDist = Dist;
+			BestPoint = OnBar;
+			bFound = true;
+		}
+	}
+	if (!bFound)
+	{
+		return false;
+	}
+
+	// Hang straight under the grab point, arms up.
+	const FVector HangLocation = BestPoint - Up * (CapsuleHalfHeight() + MonkeyBarHangDrop);
+	const FCollisionShape Shape = CharacterOwner->GetCapsuleComponent()->GetCollisionShape();
+	if (GetWorld()->OverlapBlockingTestByProfile(HangLocation, FQuat::Identity, UpdatedPrimitive->GetCollisionProfileName(), Shape, IgnoreOwnerParams()))
+	{
+		return false; // no room to hang there
+	}
+
+	Bar.Start = UpdatedComponent->GetComponentLocation();
+	Bar.HangLocation = HangLocation;
+	Bar.Elapsed = 0.f;
+	Velocity = FVector::ZeroVector;
+	SetMovementMode(MOVE_Custom, static_cast<uint8>(EPressureMovementMode::MonkeyBar));
+
+	// Grabbing a bar gives your jumps back: jumping off is a fresh jump, then the double jump.
+	CharacterOwner->JumpCurrentCount = 0;
+	return true;
+}
+
+void UPressureMovementComponent::PhysMonkeyBar(float deltaTime, int32 Iterations)
+{
+	if (deltaTime < MIN_TICK_TIME)
+	{
+		return;
+	}
+
+	// Pressing slide, or hanging too long, lets go. (Jumping off is handled in DoJump.)
+	Bar.Elapsed += deltaTime;
+	if (bWantsToSlide || Bar.Elapsed >= MonkeyBarMaxHangTime)
+	{
+		ReleaseMonkeyBar();
+		StartNewPhysics(deltaTime, Iterations);
+		return;
+	}
+
+	// Swing into the hanging position over MonkeyBarCatchTime, then hold still.
+	const float Alpha = MonkeyBarCatchTime > 0.f ? FMath::Clamp(Bar.Elapsed / MonkeyBarCatchTime, 0.f, 1.f) : 1.f;
+	const FVector Desired = FMath::Lerp(Bar.Start, Bar.HangLocation, FMath::InterpEaseOut(0.f, 1.f, Alpha, 2.f));
+	const FVector OldLocation = UpdatedComponent->GetComponentLocation();
+	FHitResult Hit;
+	SafeMoveUpdatedComponent(Desired - OldLocation, UpdatedComponent->GetComponentQuat(), true, Hit);
+	Velocity = FVector::ZeroVector;
+}
+
+void UPressureMovementComponent::ReleaseMonkeyBar()
+{
+	if (IsOnMonkeyBar())
+	{
+		Bar.RegrabCooldown = MonkeyBarRegrabDelay;
 		SetMovementMode(MOVE_Falling);
 	}
 }
@@ -937,6 +1148,7 @@ void UPressureMovementComponent::UpdateGrapple(float DeltaSeconds)
 				Grapple.bAttached = true;
 				Grapple.Anchor = Hit.ImpactPoint;
 				Grapple.TimeRemaining = GrappleMaxDuration;
+				ReleaseMonkeyBar(); // the hook pulls you off a bar
 			}
 		}
 	}
@@ -990,11 +1202,13 @@ void UPressureMovementComponent::TickComponent(float DeltaTime, ELevelTick TickT
 #if !UE_BUILD_SHIPPING
 	if (CVarPressureMovementDebug.GetValueOnGameThread() > 0 && GEngine && CharacterOwner && CharacterOwner->IsLocallyControlled())
 	{
-		const TCHAR* Mode = IsSliding() ? TEXT("Slide") : IsWallRunning() ? TEXT("WallRun") : IsMantling() ? TEXT("Mantle") : nullptr;
+		const TCHAR* Mode = IsSliding() ? TEXT("Slide") : IsWallRunning() ? TEXT("WallRun") : IsMantling() ? TEXT("Mantle")
+			: IsOnMonkeyBar() ? TEXT("MonkeyBar") : nullptr;
 		GEngine->AddOnScreenDebugMessage(-1, 0.f, FColor::Cyan, FString::Printf(
-			TEXT("%s  speed %.0f  vZ %.0f  mode %s  jumps %d  dash %.1fs  grapple %s %.1fs"),
+			TEXT("%s  speed %.0f  vZ %.0f  mode %s  jumps %d  dash %.1f/%d  slide %.1fs  grapple %s %.1fs"),
 			*GetNameSafe(CharacterOwner), Velocity.Size2D(), Velocity.Z, Mode ? Mode : *GetMovementName(),
-			CharacterOwner->JumpCurrentCount, GetDashCooldownRemaining(), IsGrappling() ? TEXT("ON") : TEXT("off"), Grapple.CooldownRemaining));
+			CharacterOwner->JumpCurrentCount, GetDashCharges(), DashMaxCharges, IsSliding() ? SlideElapsed : 0.f,
+			IsGrappling() ? TEXT("ON") : TEXT("off"), Grapple.CooldownRemaining));
 	}
 #endif
 }

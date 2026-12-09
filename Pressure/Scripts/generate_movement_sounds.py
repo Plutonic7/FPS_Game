@@ -2,12 +2,14 @@
 Synthesizes simple placeholder movement sounds (no audio assets needed) and imports them into
 /Game/Pressure/Audio with the names APressureCharacter loads:
 
-  S_Jump, S_Land, S_SlideLoop (looping), S_Dash, S_WallRun, S_Mantle, S_GrappleFire, S_GrappleRelease
+  S_Jump, S_Land, S_SlideLoop (looping), S_Dash, S_WallRun, S_Mantle, S_GrappleFire, S_GrappleRelease,
+  S_WallRunLoop (looping), S_JumpVoice (the "huh" on a jump), S_BarGrab
 
 Replace any of them with real recordings later by importing a sound with the same name.
 
 Run with the editor closed:
   UnrealEditor-Cmd.exe Pressure.uproject -run=pythonscript -script=<this file> -unattended -nullrhi
+To (re)import only some of them, set PRESSURE_SFX_ONLY first, e.g. PRESSURE_SFX_ONLY=S_JumpVoice,S_BarGrab
 """
 import math
 import os
@@ -123,7 +125,76 @@ def make_sounds():
     # Grapple release: a short falling chirp.
     n = seconds(0.12)
     sounds["S_GrappleRelease"] = normalize(sine_sweep(n, 900, 300, 6.0), 0.5)
+
+    # (New sounds go below this line, so the random numbers, and so the sounds above, don't change.)
+
+    # Jump voice: a short breathy "huh" of effort. A buzzy voice source (falling pitch) and a puff of
+    # breath, shaped by the mouth resonances (formants) of the "uh" vowel.
+    sounds["S_JumpVoice"] = make_huh()
+
+    # Wall run loop: quick footsteps on the wall (8 per second) over a light scrape. Exactly 1 s, so
+    # the steps repeat seamlessly; the scrape's end is crossfaded into its start.
+    n = seconds(1.0)
+    fade = seconds(0.1)
+    grit_src = lowpass(noise(n + fade), lambda i: 0.15)
+    grit = grit_src[:n]
+    for i in range(fade):
+        w = i / fade
+        grit[i] = grit[i] * w + grit_src[n + i] * (1 - w)
+    steps = [0.0] * n
+    step_len = seconds(0.06)
+    for k in range(8):
+        start = k * n // 8
+        tap = mix(scale(lowpass(noise(step_len), lambda i: 0.3), 0.8), scale(sine_sweep(step_len, 160, 90, 6.0), 0.7))
+        env = envelope(step_len, 3, step_len, 3.0)
+        for i in range(step_len):
+            steps[(start + i) % n] += tap[i] * env[i]
+    sounds["S_WallRunLoop"] = normalize(mix(scale(grit, 0.35), steps), 0.5)
+
+    # Monkey bar grab: hands slapping onto a metal bar, which rings briefly.
+    n = seconds(0.4)
+    slap = [a * e for a, e in zip(lowpass(noise(n), lambda i: 0.45), envelope(n, 3, seconds(0.03), 3.0))]
+    ring = mix(*(scale(sine_sweep(n, f, f * 0.995, d), g) for f, d, g in ((520, 9.0, 0.5), (1310, 12.0, 0.35), (2150, 16.0, 0.2))))
+    sounds["S_BarGrab"] = normalize(mix(slap, ring), 0.7)
     return sounds
+
+
+def resonator(samples, freq, bandwidth):
+    """Two-pole resonant filter: a single formant at freq (Hz) with the given bandwidth (Hz)."""
+    r = math.exp(-math.pi * bandwidth / RATE)
+    b1 = 2 * r * math.cos(2 * math.pi * freq / RATE)
+    b2 = -r * r
+    gain = 1 - r
+    out, y1, y2 = [], 0.0, 0.0
+    for s in samples:
+        y = gain * s + b1 * y1 + b2 * y2
+        out.append(y)
+        y1, y2 = y, y1
+    return out
+
+
+def make_huh():
+    n = seconds(0.26)
+    # Voice: a buzzy pulse train (rich in harmonics) gliding from 165 Hz down to 115 Hz, starting
+    # after the breath.
+    voice, phase = [], 0.0
+    for i in range(n):
+        t = i / n
+        f0 = 165 - 50 * t
+        phase += f0 / RATE
+        if phase >= 1.0:
+            phase -= 1.0
+        voice.append(1.0 - 2.0 * phase)  # sawtooth
+    voice_env = [min(1.0, max(0.0, (i - seconds(0.03)) / seconds(0.03))) * math.exp(-5.0 * i / n) for i in range(n)]
+    voice = [v * e for v, e in zip(voice, voice_env)]
+    # Breath: noise, loud at the start ("h") then a quieter breathiness under the vowel.
+    breath_env = [(1.0 if i < seconds(0.045) else 0.25) * min(1.0, i / seconds(0.01)) * math.exp(-4.0 * i / n) for i in range(n)]
+    breath = [a * e for a, e in zip(noise(n), breath_env)]
+    source = mix(scale(voice, 0.8), scale(breath, 0.5))
+    # The "uh" vowel: formants around 640, 1190 and 2390 Hz.
+    vowel = mix(scale(resonator(source, 640, 90), 1.0), scale(resonator(source, 1190, 110), 0.6), scale(resonator(source, 2390, 160), 0.3))
+    fade_out = envelope(n, 1, seconds(0.08), 1.5)
+    return normalize([v * e for v, e in zip(vowel, fade_out)], 0.75)
 
 
 def write_wav(path, samples):
@@ -147,7 +218,7 @@ def import_wav(path, name):
     sound = unreal.load_asset(asset_path)
     if not isinstance(sound, unreal.SoundWave):
         raise RuntimeError("Import of {} did not produce a SoundWave (got {})".format(path, sound))
-    if name == "S_SlideLoop":
+    if name in ("S_SlideLoop", "S_WallRunLoop"):
         sound.set_editor_property("looping", True)
         unreal.EditorAssetLibrary.save_asset(asset_path)
     unreal.log_warning("SFX imported {} ({:.2f} s)".format(asset_path, sound.get_editor_property("duration")))
@@ -155,7 +226,10 @@ def import_wav(path, name):
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
+    only = {s.strip() for s in os.environ.get("PRESSURE_SFX_ONLY", "").split(",") if s.strip()}
     for name, samples in make_sounds().items():
+        if only and name not in only:
+            continue
         path = os.path.join(OUT_DIR, name + ".wav")
         write_wav(path, samples)
         import_wav(path, name)

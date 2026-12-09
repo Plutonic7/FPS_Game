@@ -14,6 +14,7 @@ enum class EPressureMovementMode : uint8
 	Slide    UMETA(DisplayName="Slide"),
 	WallRun  UMETA(DisplayName="Wall Run"),
 	Mantle   UMETA(DisplayName="Mantle"),
+	MonkeyBar UMETA(DisplayName="Monkey Bar"),
 };
 
 /**
@@ -31,8 +32,12 @@ enum class EPressureMovementMode : uint8
  *    Deadlock-style speed boost.
  *  - Wall run, wall jump, dash, Titanfall-style grapple.
  *
- *  All speeds were halved on 2026-11-23 (Quinn: "make everything 50 percent slower"); vertical
- *  values (jump height, gravity) were kept so jumps still clear the same heights.
+ *  - Monkey bars: flying into an APressureMonkeyBar near your head grabs it; jump to launch upward.
+ *
+ *  All speeds were halved on 2026-11-23 (Quinn: "make everything 50 percent slower"). On 2026-12-09
+ *  walk speed went to 1500 and every horizontal speed was scaled up by the same ratio (SpeedScale in
+ *  the .cpp), so the header values below are the old base values before that scaling. Gravity was
+ *  lowered (GravityScale 1.4 -> 1.0); jump speeds were kept, so jumps are higher and floatier.
  *
  *  Inputs that change movement travel to the server as custom saved-move flags (all four spare
  *  bits are used: hop, slide, dash, grapple). Timed state is saved in each move and restored on
@@ -90,13 +95,25 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide")
 	float SlideGravityForce = 1500.f;
 
-	/** Slide friction: fraction of speed lost per second (Quake-style glide: low). */
+	/** Slide friction during the glide: fraction of speed lost per second (low, so momentum carries). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide")
-	float SlideFriction = 0.3f;
+	float SlideFriction = 0.1f;
 
 	/** Constant slowdown while sliding (cm/s^2), on top of SlideFriction. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide")
-	float BrakingDecelerationSliding = 80.f;
+	float BrakingDecelerationSliding = 40.f;
+
+	/** How long a slide glides with the low friction above before it starts to die off. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide", meta=(Units="Seconds"))
+	float SlideGlideTime = 2.f;
+
+	/** After the glide, friction ramps up to these over SlideDecayRampTime, so the slide ends quickly. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide")
+	float SlideLateFriction = 2.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide")
+	float BrakingDecelerationSlidingLate = 250.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide", meta=(Units="Seconds"))
+	float SlideDecayRampTime = 0.4f;
 
 	/** Strafe-steering while sliding: speed cap and acceleration, like air strafing. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide", meta=(Units="CentimetersPerSecond"))
@@ -193,8 +210,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Seconds"))
 	float DashDuration = 0.2f;
 
+	/** Time for one dash charge (stamina) to refill. Charges refill one after another. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Seconds"))
 	float DashCooldown = 1.f;
+
+	/** Stamina: how many dashes you can store. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(ClampMin="1"))
+	int32 DashMaxCharges = 2;
 
 	// ---------------------------------------------------------------- grapple (Titanfall 2 style)
 
@@ -221,6 +243,41 @@ public:
 	/** Recharge time after the hook is used. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple", meta=(Units="Seconds"))
 	float GrappleCooldown = 6.f;
+
+	// ---------------------------------------------------------------- monkey bars
+
+	/** How close the top of your head has to pass to a bar to grab it (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|MonkeyBar")
+	float MonkeyBarGrabReach = 60.f;
+
+	/** A bar more than this far below the top of your head can't be grabbed (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|MonkeyBar")
+	float MonkeyBarBelowHeadTolerance = 30.f;
+
+	/** While hanging, the top of your head sits this far below the bar (your arms). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|MonkeyBar")
+	float MonkeyBarHangDrop = 25.f;
+
+	/** How long it takes to swing into the hanging position after grabbing. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|MonkeyBar", meta=(Units="Seconds"))
+	float MonkeyBarCatchTime = 0.1f;
+
+	/** You let go on your own after hanging this long. Pressing slide also lets go. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|MonkeyBar", meta=(Units="Seconds"))
+	float MonkeyBarMaxHangTime = 2.f;
+
+	/** Jumping off a bar thrusts you up at this speed (a normal jump is 520). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|MonkeyBar", meta=(Units="CentimetersPerSecond"))
+	float MonkeyBarLaunchUpSpeed = 1100.f;
+
+	/** ...and gently forward (where you're looking) at this speed. The speed you grabbed the bar with
+	 *  is not kept: the launch is a thrust upward. Not affected by the speed scale. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|MonkeyBar", meta=(Units="CentimetersPerSecond"))
+	float MonkeyBarLaunchForwardSpeed = 150.f;
+
+	/** After letting go, bars can't be grabbed again for this long (so you don't re-catch the same bar). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|MonkeyBar", meta=(Units="Seconds"))
+	float MonkeyBarRegrabDelay = 0.35f;
 
 	// ---------------------------------------------------------------- input (set by the character)
 
@@ -264,14 +321,30 @@ public:
 	const FMantleState& GetMantleState() const { return Mantle; }
 	void SetMantleState(const FMantleState& In) { Mantle = In; }
 
+	struct FMonkeyBarState
+	{
+		FVector Start = FVector::ZeroVector;         // where you were when you grabbed
+		FVector HangLocation = FVector::ZeroVector;  // capsule centre while hanging
+		float Elapsed = 0.f;
+		float RegrabCooldown = 0.f;
+	};
+	const FMonkeyBarState& GetMonkeyBarState() const { return Bar; }
+	void SetMonkeyBarState(const FMonkeyBarState& In) { Bar = In; }
+
+	float GetSlideElapsed() const { return SlideElapsed; }
+	void SetSlideElapsed(float In) { SlideElapsed = In; }
+
 	// ---------------------------------------------------------------- state queries
 
 	UFUNCTION(BlueprintPure, Category="Pressure") bool IsSliding() const;
 	UFUNCTION(BlueprintPure, Category="Pressure") bool IsWallRunning() const;
 	UFUNCTION(BlueprintPure, Category="Pressure") bool IsMantling() const;
+	UFUNCTION(BlueprintPure, Category="Pressure") bool IsOnMonkeyBar() const;
 	/** True while wall running on a wall to the right (for camera tilt). */
 	UFUNCTION(BlueprintPure, Category="Pressure") bool IsWallOnRight() const { return bWallRunIsRight; }
-	/** Seconds until the dash is ready (0 = ready). */
+	/** Stamina: dash charges stored, the refilling one as a fraction (1.4 = one ready, the next 40% full). */
+	UFUNCTION(BlueprintPure, Category="Pressure") float GetDashCharges() const;
+	/** Seconds until at least one dash is ready (0 = ready). */
 	UFUNCTION(BlueprintPure, Category="Pressure") float GetDashCooldownRemaining() const;
 	/** True during a dash's no-friction window. */
 	UFUNCTION(BlueprintPure, Category="Pressure") bool IsDashing() const { return DashTimeRemaining > 0.f; }
@@ -313,6 +386,10 @@ private:
 	bool TryMantle();
 	void PhysMantle(float deltaTime, int32 Iterations);
 
+	bool TryMonkeyBar(float DeltaSeconds);
+	void PhysMonkeyBar(float deltaTime, int32 Iterations);
+	void ReleaseMonkeyBar();
+
 	bool TryWallRun();
 	void PhysWallRun(float deltaTime, int32 Iterations);
 	/** Traces left and right for a runnable wall. */
@@ -339,12 +416,16 @@ private:
 
 	FGrappleState Grapple;
 	FMantleState Mantle;
+	FMonkeyBarState Bar;
 
 	// Derived state (not sent; recomputed every tick on both client and server).
 	bool bWallRunIsRight = false;
-	float DashStartTime = -1000.f;
+	/** World time at which every dash charge is full again; each dash pushes it DashCooldown later.
+	 *  Like the old single-dash timer, replays don't change it. */
+	float DashChargesFullTime = -1000.f;
 
 	// Timed movement state: saved in each move and restored on replay (see FSavedMove_Pressure).
 	float DashTimeRemaining = 0.f;
 	float SlideBoostCooldownRemaining = 0.f;
+	float SlideElapsed = 0.f;
 };

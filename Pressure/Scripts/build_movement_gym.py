@@ -10,13 +10,16 @@ Layout (players spawn at the west end facing +X; +Y is to your right):
   centre     spawn area, strafe pillars, grapple tower, jump pad, grapple-only deck
   north-mid  slide deck and ramps, crawl tunnel
   north      wall-run corridor, wall-jump shaft, shaft deck
+  east       monkey-bar tower (three bars climbing to a 12.5 m platform)
   Route A    numbered markers A1..A8: mantles, jumps, grapple, dash-jump, wall run, slide, tunnel
   Route B    speed loop around the perimeter walls (bhop + wall run), markers B1..B4
 
-Sizes come from UPressureMovementComponent (speeds halved 2026-11-23, jumps unchanged):
-  walk 325, JumpZ 520, gravity 1372: single jump ~98 cm high / ~2.5 m long at walk,
-  double ~197 cm / ~4.2 m; mantle reaches 2 m above your feet; crouch/slide capsule 68 cm tall;
-  dash 750; grapple range 18 m.
+Sizes come from UPressureMovementComponent. NOTE: the stations below were laid out for the
+2026-11-23 numbers (walk 325, JumpZ 520, gravity 1372: single jump ~98 cm high / ~2.5 m long at
+walk, double ~197 cm / ~4.2 m; dash 750). On 2026-12-09 walk went to 1500 (every horizontal speed
+x4.6) and gravity to 980, so jumps are now ~138 cm high and much longer: the gaps are easy now.
+Unchanged: mantle reaches 2 m above your feet; crouch/slide capsule 68 cm tall; grapple range 18 m.
+Monkey bars: launching off a bar rises ~6 m (1100 cm/s up at gravity 980).
 """
 import unreal
 
@@ -228,6 +231,30 @@ def build_wallrun():
     box(2500, 1050, 0, 500, 500, 500, "ShaftDeck_500cm", f)
 
 
+def monkey_bar(x, y, z, length, label, folder):
+    """A bar centred at (x, y, z) running along Y, with thin posts under each end."""
+    bar = actors.spawn_actor_from_class(unreal.PressureMonkeyBar, unreal.Vector(x, y, z), unreal.Rotator(0, 0, 0))
+    bar.set_editor_property("length", length)
+    bar.set_actor_label(label)
+    bar.set_folder_path(folder)
+    for end in (-1, 1):
+        pillar(x, y + end * length / 2.0, 6, z, label + "_Post{}".format("L" if end < 0 else "R"), folder)
+    return bar
+
+
+def build_monkey_bars():
+    """A tower of bars: jump up to the first, then jump off each bar to launch up to the next one,
+    and from the last one onto the 12.5 m platform. Each bar is 4.5 m above the one before (a launch
+    rises ~6 m) and a little further east, the way the launch carries you."""
+    f = "Stations/MonkeyBars"
+    y, width = 750, 400
+    sign("MONKEY BARS: jump up to the bar\nthen press jump to launch up", 2950, y, 300, f, size=26)
+    for i, (x, z) in enumerate(((3100, 300), (3180, 750), (3260, 1200))):
+        monkey_bar(x, y, z, width, "MonkeyBar_{}cm".format(z), f)
+        sign("{} m".format(z / 100.0), x - 60, y, z + 40, f, size=22, color=WHITE)
+    box(3330, 500, 0, 270, 500, 1250, "MonkeyBarPlatform_1250cm", f)
+
+
 # ---------------------------------------------------------------- routes
 
 def build_route_a():
@@ -272,6 +299,7 @@ def main():
     build_grapple_and_pad()
     build_slide()
     build_wallrun()
+    build_monkey_bars()
     build_route_a()
     build_route_b()
 

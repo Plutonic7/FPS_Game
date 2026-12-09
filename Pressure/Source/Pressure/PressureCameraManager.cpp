@@ -8,8 +8,8 @@
 
 APressureCameraManager::APressureCameraManager()
 {
-	// set the min/max pitch
-	ViewPitchMin = -70.0f;
+	// set the min/max pitch (you can look almost straight down, to see your legs)
+	ViewPitchMin = -85.0f;
 	ViewPitchMax = 80.0f;
 }
 
