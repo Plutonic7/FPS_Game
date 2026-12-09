@@ -171,7 +171,7 @@ UPressureMovementComponent::UPressureMovementComponent()
 	MaxWalkSpeed = 325.f;
 	MaxAcceleration = 1024.f;
 	JumpZVelocity = 520.f;
-	GravityScale = 1.0f;              // lowered from 1.4 on 2026-12-09: floatier, higher jumps
+	GravityScale = 0.65f;             // 1.4 -> 1.0 -> 0.65 (2026-12-09): floaty, low-gravity jumps
 
 	// Air: keep momentum. Air strafing needs AirControl > 0 because the engine scales the
 	// input acceleration by it before CalcVelocity sees it; we only use its direction.
@@ -190,7 +190,7 @@ UPressureMovementComponent::UPressureMovementComponent()
 
 	// ---- speed scale (see the class comment). Change TargetWalkSpeed to retune everything at once.
 	constexpr float BaseWalkSpeed = 325.f;
-	constexpr float TargetWalkSpeed = 1500.f;
+	constexpr float TargetWalkSpeed = 650.f; // 1500 felt far too fast (2026-12-09)
 	constexpr float SpeedScale = TargetWalkSpeed / BaseWalkSpeed;
 	for (float* Value : {
 		&MaxWalkSpeed, &MaxAcceleration, &BrakingDecelerationWalking, &MaxWalkSpeedCrouched,
@@ -400,7 +400,10 @@ void UPressureMovementComponent::CalcVelocity(float DeltaTime, float Friction, b
 		// Downhill pull: the horizontal part of the floor normal points downhill (zero on flat ground).
 		FVector SlopePull = CurrentFloor.HitResult.ImpactNormal;
 		SlopePull.Z = 0.f;
+		// Speed gains (slope and strafing) shrink as you near MaxSlideSpeed, so top speed takes skill.
+		const FVector BeforePull = Velocity;
 		Velocity += SlopePull * SlideGravityForce * DeltaTime;
+		Velocity = ApplySoftCap(BeforePull, Velocity, MaxSlideSpeed);
 
 		// Friction: for the first SlideGlideTime seconds you lose only a small fraction of your speed
 		// plus a small constant each second, so momentum carries. After that the friction ramps up to
@@ -422,9 +425,11 @@ void UPressureMovementComponent::CalcVelocity(float DeltaTime, float Friction, b
 		const FVector WishDir = Acceleration.GetSafeNormal2D();
 		if (!WishDir.IsNearlyZero())
 		{
+			const FVector BeforeSteer = Velocity;
 			ApplyQuakeAcceleration(WishDir, SlideWishSpeedCap, SlideAccelerate, DeltaTime);
+			Velocity = ApplySoftCap(BeforeSteer, Velocity, MaxSlideSpeed);
 		}
-		Velocity = Velocity.GetClampedToMaxSize(MaxSlideSpeed);
+		Velocity = Velocity.GetClampedToMaxSize(MaxSlideSpeed); // backstop
 		return;
 	}
 
@@ -466,6 +471,15 @@ FVector UPressureMovementComponent::ApplySoftCap(const FVector& VelocityBefore, 
 	const double NewSpeed = SpeedBefore + (SpeedAfter - SpeedBefore) * Factor;
 	FVector Result = VelocityAfter.GetSafeNormal2D() * NewSpeed;
 	Result.Z = VelocityAfter.Z;
+	return Result;
+}
+
+FVector UPressureMovementComponent::RedirectAlongWall(const FVector& Velocity, const FVector& WallNormal)
+{
+	const FVector AlongWall = FVector::VectorPlaneProject(Velocity, WallNormal);
+	const FVector Dir = AlongWall.GetSafeNormal2D();
+	FVector Result = Dir * Velocity.Size2D(); // zero when heading straight into the wall
+	Result.Z = Velocity.Z;
 	return Result;
 }
 
@@ -825,7 +839,7 @@ bool UPressureMovementComponent::TryWallRun()
 		return false;
 	}
 
-	Velocity = AlongWall;
+	Velocity = RedirectAlongWall(Velocity, WallNormal); // keep your full speed, turned along the wall
 	Velocity.Z = FMath::Clamp(Velocity.Z, 0.f, MaxVerticalWallRunSpeed);
 	bWallRunIsRight = bRight;
 	SetMovementMode(MOVE_Custom, static_cast<uint8>(EPressureMovementMode::WallRun));
@@ -879,7 +893,9 @@ void UPressureMovementComponent::PhysWallRun(float deltaTime, int32 Iterations)
 		// Input only acts along the wall.
 		Acceleration = FVector::VectorPlaneProject(Acceleration, WallNormal);
 		Acceleration.Z = 0.f;
+		const FVector BeforeInput = Velocity;
 		CalcVelocity(TimeTick, 0.f, false, GetMaxBrakingDeceleration());
+		Velocity = ApplySoftCap(BeforeInput, Velocity, MaxWallRunSpeed); // input gains taper toward the cap
 		Velocity = FVector::VectorPlaneProject(Velocity, WallNormal);
 
 		// Gravity: full while still rising, light while pushing along the wall, medium otherwise.

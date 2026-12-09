@@ -38,6 +38,8 @@ enum class EPressureMovementMode : uint8
  *  walk speed went to 1500 and every horizontal speed was scaled up by the same ratio (SpeedScale in
  *  the .cpp), so the header values below are the old base values before that scaling. Gravity was
  *  lowered (GravityScale 1.4 -> 1.0); jump speeds were kept, so jumps are higher and floatier.
+ *  Later on 2026-12-09 (feel pass): walk 650, GravityScale 0.65, wall runs keep your full speed on
+ *  entry, longer slide glide, and slide/wall-run speed gains taper near the cap (ApplySoftCap).
  *
  *  Inputs that change movement travel to the server as custom saved-move flags (all four spare
  *  bits are used: hop, slide, dash, grapple). Timed state is saved in each move and restored on
@@ -97,7 +99,7 @@ public:
 
 	/** Slide friction during the glide: fraction of speed lost per second (low, so momentum carries). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide")
-	float SlideFriction = 0.1f;
+	float SlideFriction = 0.06f;
 
 	/** Constant slowdown while sliding (cm/s^2), on top of SlideFriction. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide")
@@ -105,7 +107,7 @@ public:
 
 	/** How long a slide glides with the low friction above before it starts to die off. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide", meta=(Units="Seconds"))
-	float SlideGlideTime = 2.f;
+	float SlideGlideTime = 3.f;
 
 	/** After the glide, friction ramps up to these over SlideDecayRampTime, so the slide ends quickly. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide")
@@ -113,7 +115,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide")
 	float BrakingDecelerationSlidingLate = 250.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide", meta=(Units="Seconds"))
-	float SlideDecayRampTime = 0.4f;
+	float SlideDecayRampTime = 1.f;
 
 	/** Strafe-steering while sliding: speed cap and acceleration, like air strafing. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Slide", meta=(Units="CentimetersPerSecond"))
@@ -383,6 +385,13 @@ public:
 	 *  losses, keeps After's direction (steering still works at the cap) and After's Z. Cap <= 0: no-op.
 	 */
 	static FVector ApplySoftCap(const FVector& VelocityBefore, const FVector& VelocityAfter, float Cap);
+
+	/**
+	 *  Wall-run entry: turns your full horizontal speed along the wall (the way you were already heading
+	 *  along it) instead of dropping the part that went into the wall. Z is passed through. Straight
+	 *  into the wall (no along-wall direction) gives zero horizontal speed.
+	 */
+	static FVector RedirectAlongWall(const FVector& Velocity, const FVector& WallNormal);
 
 private:
 	bool IsCustomMode(EPressureMovementMode Mode) const;
