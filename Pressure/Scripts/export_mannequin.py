@@ -45,5 +45,5 @@ for n, p in ASSETS.items():
     export(n, p)
 
 # When run in a full (offscreen) editor via -ExecutePythonScript, close it afterwards.
-if not unreal.SystemLibrary.is_unattended() or "-ExecutePythonScript" in unreal.SystemLibrary.get_command_line():
+if "-executepythonscript" in unreal.SystemLibrary.get_command_line().lower():  # never from the Python console
     unreal.SystemLibrary.quit_editor()

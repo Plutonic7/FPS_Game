@@ -276,8 +276,8 @@ public:
 	// ---------------------------------------------------------------- items + inspect (PressureCharacterItems.cpp)
 
 	/**
-	 *  The one hook the shop / Weapon Fusion calls when an item is upgraded or modified. Server-authoritative
-	 *  (clients forward it). The owner sees the new model and plays the inspect animation once.
+	 *  The one hook the shop / Weapon Fusion calls (on the server) when an item is upgraded or modified.
+	 *  Ignored on clients. The owner sees the new model and plays the inspect animation once.
 	 *  Level 0 = not owned, 1..3 = owned at that level.
 	 */
 	UFUNCTION(BlueprintCallable, Category="Pressure|Items")
@@ -313,8 +313,8 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Pressure|Items")
 	float InspectCameraReturnTime = 0.15f;
 
-	UFUNCTION(Server, Reliable)
-	void ServerApplyItemUpgrade(EPressureItem Item, int32 NewLevel);
+	UFUNCTION(Server, Reliable) // F6/F7 test keys only (does nothing in shipping builds)
+	void ServerDebugSetItemLevel(EPressureItem Item, int32 NewLevel);
 
 	UFUNCTION()
 	void OnRep_ItemLevels(const TArray<uint8>& OldLevels);
@@ -334,6 +334,9 @@ private:
 
 	float InspectEndTime = -1.f;
 	bool bArmsShown = false;
+	bool bCameraReturnPending = false;
+	/** Item level each device mesh was last loaded for (-1 = never), so looking down never reloads. */
+	TArray<int32> ShownMeshLevels;
 	FTransform CameraRestRelative;
 	float CameraReturnAlpha = 1.f;
 	FVector CameraReturnFrom = FVector::ZeroVector;
@@ -346,6 +349,7 @@ private:
 	void RefreshItemMeshes();
 	void PlayInspect(EPressureHand Hand);
 	void StopInspect();
+	void ReturnCameraToHead();
 	UStaticMeshComponent* DeviceFor(EPressureItem Item) const;
 	void DebugUpgradeGrapple();
 	void DebugUpgradeYoyo();

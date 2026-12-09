@@ -27,9 +27,9 @@ EPressureHand FPressureItemRules::InspectHand(EPressureItem Item)
 	return Item == EPressureItem::Grapple ? EPressureHand::Left : EPressureHand::Right;
 }
 
-bool FPressureItemRules::ShouldInspect(int32 OldLevel, int32 NewLevel)
+bool FPressureItemRules::ShouldInspect(int32 OldLevel, int32 NewLevel, bool bReady)
 {
-	return NewLevel > 0 && NewLevel != OldLevel;
+	return bReady && NewLevel > 0 && NewLevel != OldLevel;
 }
 
 FString FPressureItemRules::MeshPath(EPressureItem Item, int32 Level)

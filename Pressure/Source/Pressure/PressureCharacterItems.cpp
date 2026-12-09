@@ -74,7 +74,10 @@ void APressureCharacter::BeginPlayItems()
 	}
 
 	CameraRestRelative = GetFirstPersonCameraComponent()->GetRelativeTransform();
-	RefreshItemMeshes();
+	if (IsLocallyControlled())
+	{
+		RefreshItemMeshes();
+	}
 }
 
 int32 APressureCharacter::GetItemLevel(EPressureItem Item) const
@@ -85,9 +88,10 @@ int32 APressureCharacter::GetItemLevel(EPressureItem Item) const
 
 void APressureCharacter::ApplyItemUpgrade(EPressureItem Item, int32 NewLevel)
 {
+	// Server only: the shop / Weapon Fusion decide levels. Clients can't grant themselves items.
 	if (!HasAuthority())
 	{
-		ServerApplyItemUpgrade(Item, NewLevel);
+		UE_LOG(LogPressure, Warning, TEXT("ApplyItemUpgrade ignored on a client (server-authoritative)"));
 		return;
 	}
 	const int32 Index = static_cast<int32>(Item);
@@ -102,29 +106,36 @@ void APressureCharacter::ApplyItemUpgrade(EPressureItem Item, int32 NewLevel)
 	HandleItemLevelChanged(Item, Old, New);
 }
 
-void APressureCharacter::ServerApplyItemUpgrade_Implementation(EPressureItem Item, int32 NewLevel)
+void APressureCharacter::ServerDebugSetItemLevel_Implementation(EPressureItem Item, int32 NewLevel)
 {
-	ApplyItemUpgrade(Item, NewLevel);
+#if !UE_BUILD_SHIPPING
+	ApplyItemUpgrade(Item, NewLevel); // F6 / F7 test keys only; does nothing in shipping builds
+#endif
 }
 
 void APressureCharacter::OnRep_ItemLevels(const TArray<uint8>& OldLevels)
 {
 	for (int32 i = 0; i < ItemLevels.Num(); ++i)
 	{
-		// The first replication has no old values: treat them as unchanged (no inspect on spawn).
+		// OldLevels is this machine's value before the update (the constructor defaults on a fresh pawn).
 		const int32 Old = OldLevels.IsValidIndex(i) ? OldLevels[i] : ItemLevels[i];
 		if (Old != ItemLevels[i])
 		{
 			HandleItemLevelChanged(static_cast<EPressureItem>(i), Old, ItemLevels[i]);
 		}
 	}
-	RefreshItemMeshes();
 }
 
 void APressureCharacter::HandleItemLevelChanged(EPressureItem Item, int32 OldLevel, int32 NewLevel)
 {
+	// Item models, arms and the inspect are the owner's view only; other machines skip the mesh loads.
+	if (!IsLocallyControlled())
+	{
+		return;
+	}
 	RefreshItemMeshes();
-	if (IsLocallyControlled() && FPressureItemRules::ShouldInspect(OldLevel, NewLevel))
+	// Levels restored right after spawn (respawn, saved loadout) don't play an inspect.
+	if (FPressureItemRules::ShouldInspect(OldLevel, NewLevel, HasActorBegunPlay()))
 	{
 		PlayInspect(FPressureItemRules::InspectHand(Item)); // restarts if one is already playing
 	}
@@ -142,6 +153,7 @@ UStaticMeshComponent* APressureCharacter::DeviceFor(EPressureItem Item) const
 
 void APressureCharacter::RefreshItemMeshes()
 {
+	ShownMeshLevels.SetNum(static_cast<int32>(EPressureItem::Count));
 	for (int32 i = 0; i < static_cast<int32>(EPressureItem::Count); ++i)
 	{
 		const EPressureItem Item = static_cast<EPressureItem>(i);
@@ -150,14 +162,20 @@ void APressureCharacter::RefreshItemMeshes()
 		{
 			continue;
 		}
-		const FString Path = FPressureItemRules::MeshPath(Item, GetItemLevel(Item));
-		UStaticMesh* ItemMesh = nullptr;
-		if (!Path.IsEmpty() && FPackageName::DoesPackageExist(FSoftObjectPath(Path).GetLongPackageName()))
+		// Load only when the level actually changed (looking down just toggles visibility).
+		const int32 Level = GetItemLevel(Item);
+		if (ShownMeshLevels[i] != Level)
 		{
-			ItemMesh = LoadObject<UStaticMesh>(nullptr, *Path);
+			const FString Path = FPressureItemRules::MeshPath(Item, Level);
+			UStaticMesh* ItemMesh = nullptr;
+			if (!Path.IsEmpty() && FPackageName::DoesPackageExist(FSoftObjectPath(Path).GetLongPackageName()))
+			{
+				ItemMesh = LoadObject<UStaticMesh>(nullptr, *Path);
+			}
+			Device->SetStaticMesh(ItemMesh);
+			ShownMeshLevels[i] = Level;
 		}
-		Device->SetStaticMesh(ItemMesh);
-		Device->SetHiddenInGame(!bArmsShown || ItemMesh == nullptr);
+		Device->SetHiddenInGame(!bArmsShown || Device->GetStaticMesh() == nullptr);
 	}
 }
 
@@ -170,12 +188,14 @@ void APressureCharacter::PlayInspect(EPressureHand Hand)
 		UE_LOG(LogPressure, Warning, TEXT("Inspect: clip for the %s hand is missing"), Hand == EPressureHand::Left ? TEXT("left") : TEXT("right"));
 		return;
 	}
-	// Hold the camera where it is for the whole clip (keeps world placement, stops following the head bone).
+	// Hold the camera on the body mesh for the whole clip: it stops following the head bone (the clip's
+	// idle pose would jump it) but still gets the smoothed crouch/slide view drop, like the arms do.
 	UCameraComponent* Camera = GetFirstPersonCameraComponent();
-	if (!IsInspecting())
+	if (!IsInspecting() && !bCameraReturnPending)
 	{
-		Camera->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::KeepWorldTransform);
+		Camera->AttachToComponent(GetMesh(), FAttachmentTransformRules::KeepWorldTransform);
 	}
+	bCameraReturnPending = false;
 	GetFirstPersonMesh()->PlayAnimation(Clip, false);
 	InspectEndTime = World->GetTimeSeconds() + Clip->GetPlayLength();
 	CameraReturnAlpha = 1.f;
@@ -189,8 +209,14 @@ void APressureCharacter::StopInspect()
 	}
 	InspectEndTime = -1.f;
 	GetFirstPersonMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+	// Switching back doesn't re-evaluate the pose this frame, so the head bone still holds the clip's
+	// last pose. Keep the camera held one more tick and re-attach once the anim blueprint has run.
+	bCameraReturnPending = true;
+}
 
-	// Back onto the head bone, easing from where the camera was held.
+void APressureCharacter::ReturnCameraToHead()
+{
+	bCameraReturnPending = false;
 	UCameraComponent* Camera = GetFirstPersonCameraComponent();
 	const FVector HeldWorld = Camera->GetComponentLocation();
 	Camera->AttachToComponent(GetFirstPersonMesh(), FAttachmentTransformRules::KeepRelativeTransform, TEXT("head"));
@@ -207,6 +233,10 @@ void APressureCharacter::TickItems(float DeltaSeconds)
 		return;
 	}
 	const UWorld* World = GetWorld();
+	if (bCameraReturnPending)
+	{
+		ReturnCameraToHead();
+	}
 	if (IsInspecting())
 	{
 		// Firing the grapple, dashing or mantling cancels the inspect; you're never locked out.
@@ -218,16 +248,15 @@ void APressureCharacter::TickItems(float DeltaSeconds)
 		}
 	}
 
-	// Ease the camera back onto the head bone after an inspect.
+	// Ease the camera back onto the head bone after an inspect (ease-out).
 	if (CameraReturnAlpha < 1.f)
 	{
 		const float Step = InspectCameraReturnTime > 0.f ? DeltaSeconds / InspectCameraReturnTime : 1.f;
-		const float NewAlpha = FMath::Min(1.f, CameraReturnAlpha + Step);
+		CameraReturnAlpha = FMath::Min(1.f, CameraReturnAlpha + Step);
+		const float Eased = 1.f - FMath::Square(1.f - CameraReturnAlpha);
 		UCameraComponent* Camera = GetFirstPersonCameraComponent();
-		const FVector Remaining = CameraReturnFrom * (1.f - NewAlpha);
 		Camera->SetRelativeTransform(CameraRestRelative);
-		Camera->AddLocalOffset(Remaining);
-		CameraReturnAlpha = NewAlpha;
+		Camera->AddLocalOffset(CameraReturnFrom * (1.f - Eased));
 	}
 
 	const float Pitch = GetControlRotation().Pitch;
@@ -236,7 +265,7 @@ void APressureCharacter::TickItems(float DeltaSeconds)
 	{
 		bArmsShown = bShow;
 		GetFirstPersonMesh()->SetHiddenInGame(!bShow);
-		RefreshItemMeshes();
+		RefreshItemMeshes(); // visibility only, unless the level changed
 	}
 }
 
@@ -251,10 +280,10 @@ void APressureCharacter::BindDebugItemKeys(UInputComponent* PlayerInputComponent
 
 void APressureCharacter::DebugUpgradeGrapple()
 {
-	ApplyItemUpgrade(EPressureItem::Grapple, FPressureItemRules::NextDebugLevel(GetItemLevel(EPressureItem::Grapple)));
+	ServerDebugSetItemLevel(EPressureItem::Grapple, FPressureItemRules::NextDebugLevel(GetItemLevel(EPressureItem::Grapple)));
 }
 
 void APressureCharacter::DebugUpgradeYoyo()
 {
-	ApplyItemUpgrade(EPressureItem::Yoyo, FPressureItemRules::NextDebugLevel(GetItemLevel(EPressureItem::Yoyo)));
+	ServerDebugSetItemLevel(EPressureItem::Yoyo, FPressureItemRules::NextDebugLevel(GetItemLevel(EPressureItem::Yoyo)));
 }

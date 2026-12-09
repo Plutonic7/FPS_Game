@@ -2,6 +2,7 @@
 // Run: UnrealEditor-Cmd Pressure.uproject -ExecCmds="Automation RunTests Pressure.Items;Quit" -unattended -nullrhi
 
 #include "Misc/AutomationTest.h"
+#include "Misc/ConfigCacheIni.h"
 #include "PressureItems.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -70,6 +71,26 @@ bool FItemsShouldInspect::RunTest(const FString&)
 	TestTrue(TEXT("debug wrap 3 -> 1 is a modification"), FPressureItemRules::ShouldInspect(3, 1));
 	TestFalse(TEXT("same level (e.g. initial replication)"), FPressureItemRules::ShouldInspect(2, 2));
 	TestFalse(TEXT("removed (-> 0): nothing to show"), FPressureItemRules::ShouldInspect(2, 0));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FItemsNoInspectBeforePlay, "Pressure.Items.Inspect.NotBeforeBeginPlay", ItemFlags)
+bool FItemsNoInspectBeforePlay::RunTest(const FString&)
+{
+	// Levels restored right after spawn (shop, respawn) replicate before the pawn is ready: no inspect.
+	TestFalse(TEXT("not ready: upgrade does not inspect"), FPressureItemRules::ShouldInspect(1, 3, false));
+	TestTrue(TEXT("ready: upgrade inspects"), FPressureItemRules::ShouldInspect(1, 3, true));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FItemsWeaponsAlwaysCooked, "Pressure.Items.WeaponsAlwaysCooked", ItemFlags)
+bool FItemsWeaponsAlwaysCooked::RunTest(const FString&)
+{
+	// Meshes are loaded by path at runtime (nothing hard-references them), so packaging must cook the folder.
+	TArray<FString> Dirs;
+	GConfig->GetArray(TEXT("/Script/UnrealEd.ProjectPackagingSettings"), TEXT("DirectoriesToAlwaysCook"), Dirs, GGameIni);
+	const bool bFound = Dirs.ContainsByPredicate([](const FString& D) { return D.Contains(TEXT("/Game/Pressure/Weapons")); });
+	TestTrue(TEXT("/Game/Pressure/Weapons is in DirectoriesToAlwaysCook"), bFound);
 	return true;
 }
 

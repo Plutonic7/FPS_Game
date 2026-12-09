@@ -42,6 +42,8 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	// (the camera is attached to their head bone), they just never draw.
 	FirstPersonMesh->SetHiddenInGame(true);
 	FirstPersonMesh->SetCastShadow(false);
+	// Must stay AlwaysTickPoseAndRefreshBones: the camera rides the (hidden) head bone, and hidden bones only
+	// keep updating with this option.
 	FirstPersonMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 
 	// Create the Camera Component

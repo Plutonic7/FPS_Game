@@ -39,8 +39,9 @@ struct PRESSURE_API FPressureItemRules
 
 	static EPressureHand InspectHand(EPressureItem Item);
 
-	/** An inspect plays when the item ends up owned at a different level than before. */
-	static bool ShouldInspect(int32 OldLevel, int32 NewLevel);
+	/** An inspect plays when the item ends up owned at a different level than before, once the pawn is
+	 *  ready (begun play). Levels restored right after spawn never play one. */
+	static bool ShouldInspect(int32 OldLevel, int32 NewLevel, bool bReady = true);
 
 	/** Object path of the item's mesh at Level, or empty when Level is 0 (not owned). */
 	static FString MeshPath(EPressureItem Item, int32 Level);
