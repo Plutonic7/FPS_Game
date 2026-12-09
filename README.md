@@ -21,7 +21,7 @@ Hosting works on the same network, or over a VPN like Tailscale or ZeroTier. Pla
 
 | Station | Tests |
 |---|---|
-| Jump heights | Blocks at 50 / 90 / 150 / 190 cm (laid out for the old jump: ≈ 98 cm single, ≈ 197 cm double; with the lower gravity jumps are now ≈ 138 / 276 cm) |
+| Jump heights | Blocks at 50 / 90 / 150 / 190 cm (laid out for the old jump: ≈ 98 cm single, ≈ 197 cm double; with gravity at 0.65× (2026-12-09) jumps are now ≈ 212 / 424 cm; walk speed 650 cm/s) |
 | Mantle | Blocks at 120 / 170 / 220 / 280 / 350 cm: jump at the ledge and keep pushing forward |
 | Gaps | Raised walkway with 1.5 / 2.5 / 4 / 5.5 m gaps (walk, jump, double jump, dash or bhop) |
 | Strafe pillars | Around the spawn: air-strafe between them |
