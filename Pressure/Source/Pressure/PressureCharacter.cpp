@@ -2,6 +2,8 @@
 
 #include "PressureCharacter.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimSequenceBase.h"
+#include "Misc/PackageName.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -12,6 +14,16 @@
 #include "PressureGameUserSettings.h"
 #include "PressureMovementComponent.h"
 #include "PressurePlayerController.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Net/UnrealNetwork.h"
+#include "UObject/ConstructorHelpers.h"
+#include "Components/AudioComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
+#include "Engine/DamageEvents.h"
+#include "GameFramework/DamageType.h"
+#include "Materials/MaterialInterface.h"
 
 APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UPressureMovementComponent>(ACharacter::CharacterMovementComponentName))
@@ -26,8 +38,13 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	FirstPersonMesh->SetOnlyOwnerSee(true);
 	FirstPersonMesh->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
 	FirstPersonMesh->SetCollisionProfileName(FName("NoCollision"));
+	// You can't see your own character: the first-person arms are hidden too. They keep animating
+	// (the camera is attached to their head bone), they just never draw.
+	FirstPersonMesh->SetHiddenInGame(true);
+	FirstPersonMesh->SetCastShadow(false);
+	FirstPersonMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 
-	// Create the Camera Component	
+	// Create the Camera Component
 	FirstPersonCameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("First Person Camera"));
 	FirstPersonCameraComponent->SetupAttachment(FirstPersonMesh, FName("head"));
 	FirstPersonCameraComponent->SetRelativeLocationAndRotation(FVector(-2.8f, 5.89f, 0.0f), FRotator(0.0f, 90.0f, -90.0f));
@@ -41,10 +58,38 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	GetMesh()->SetOwnerNoSee(true);
 	GetMesh()->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::WorldSpaceRepresentation;
 
+	// Your own legs (see LegsMesh). The body mesh and its Anim Blueprint are set in the character
+	// Blueprint, so UpdateLegs copies them over the first time you take control.
+	LegsMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Legs Mesh"));
+	LegsMesh->SetupAttachment(GetCapsuleComponent());
+	LegsMesh->SetOnlyOwnerSee(true);
+	LegsMesh->SetCollisionProfileName(FName("NoCollision"));
+	LegsMesh->SetCastShadow(false); // the full body already casts your shadow
+	LegsMesh->SetHiddenInGame(true);
+	LegsMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+
 	GetCapsuleComponent()->SetCapsuleSize(34.0f, 96.0f);
 
 	// Movement tuning lives in UPressureMovementComponent. Only jump count is an ACharacter setting.
 	JumpMaxCount = 2; // double jump
+
+	// Imported by Scripts/import_body_animations.py into /Game/Pressure/Animations (always cooked).
+	SlideAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Pressure/Animations/A_Slide.A_Slide")));
+	CrouchIdleAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Pressure/Animations/A_CrouchIdle.A_CrouchIdle")));
+	CrouchWalkAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Pressure/Animations/A_CrouchWalkFwd.A_CrouchWalkFwd")));
+	MantleAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Pressure/Animations/A_Mantle.A_Mantle")));
+
+	// Grapple rope: the engine's basic cylinder (100 cm tall, centred), stretched between you and the hook.
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> RopeMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	GrappleRope = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Grapple Rope"));
+	GrappleRope->SetupAttachment(GetCapsuleComponent());
+	GrappleRope->SetStaticMesh(RopeMesh.Object);
+	GrappleRope->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	GrappleRope->SetCastShadow(false);
+	GrappleRope->SetUsingAbsoluteLocation(true);
+	GrappleRope->SetUsingAbsoluteRotation(true);
+	GrappleRope->SetUsingAbsoluteScale(true);
+	GrappleRope->SetHiddenInGame(true);
 }
 
 UPressureMovementComponent* APressureCharacter::GetPressureMovement() const
@@ -74,6 +119,7 @@ void APressureCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			EnhancedInputComponent->BindAction(PC->GetSlideAction(), ETriggerEvent::Started, this, &APressureCharacter::SlidePressed);
 			EnhancedInputComponent->BindAction(PC->GetSlideAction(), ETriggerEvent::Completed, this, &APressureCharacter::SlideReleased);
 			EnhancedInputComponent->BindAction(PC->GetDashAction(), ETriggerEvent::Started, this, &APressureCharacter::DashPressed);
+			EnhancedInputComponent->BindAction(PC->GetGrappleAction(), ETriggerEvent::Started, this, &APressureCharacter::GrapplePressed);
 		}
 	}
 	else
@@ -157,6 +203,224 @@ void APressureCharacter::DashPressed()
 	}
 }
 
+const TCHAR* APressureCharacter::SfxAssetName(ESfx Sfx)
+{
+	switch (Sfx)
+	{
+	case ESfx::Jump:           return TEXT("S_Jump");
+	case ESfx::Land:           return TEXT("S_Land");
+	case ESfx::Slide:          return TEXT("S_SlideLoop");
+	case ESfx::Dash:           return TEXT("S_Dash");
+	case ESfx::WallRun:        return TEXT("S_WallRun");
+	case ESfx::Mantle:         return TEXT("S_Mantle");
+	case ESfx::GrappleFire:    return TEXT("S_GrappleFire");
+	case ESfx::GrappleRelease: return TEXT("S_GrappleRelease");
+	case ESfx::WallRunLoop:    return TEXT("S_WallRunLoop");
+	case ESfx::JumpVoice:      return TEXT("S_JumpVoice");
+	case ESfx::BarGrab:        return TEXT("S_BarGrab");
+	default:                   return TEXT("");
+	}
+}
+
+void APressureCharacter::PlaySfx(ESfx Sfx, float Volume, float Pitch)
+{
+	const int32 Index = static_cast<int32>(Sfx);
+	if (LoadedSounds.IsValidIndex(Index) && LoadedSounds[Index])
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, LoadedSounds[Index], GetActorLocation(), Volume, Pitch);
+	}
+}
+
+void APressureCharacter::OnJumped_Implementation()
+{
+	Super::OnJumped_Implementation();
+	PlaySfx(ESfx::Jump, 0.7f, FMath::FRandRange(0.95f, 1.05f));
+
+	// The "huh" of effort. A jump right after another (a quick double jump) skips it so it doesn't stutter.
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	if (Now - LastJumpVoiceTime > 0.25f)
+	{
+		PlaySfx(ESfx::JumpVoice, 0.9f, FMath::FRandRange(0.92f, 1.08f));
+		LastJumpVoiceTime = Now;
+	}
+}
+
+float APressureCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+{
+	const float Actual = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	if (HasAuthority() && Actual > 0.f)
+	{
+		Health = FMath::Clamp(Health - Actual, 0.f, MaxHealth);
+	}
+	return Actual;
+}
+
+void APressureCharacter::PressureDamage(float Amount)
+{
+	ServerPressureDamage(Amount);
+}
+
+void APressureCharacter::ServerPressureDamage_Implementation(float Amount)
+{
+	if (Amount >= 0.f)
+	{
+		UGameplayStatics::ApplyDamage(this, Amount, GetController(), this, UDamageType::StaticClass());
+	}
+	else
+	{
+		Health = FMath::Clamp(Health - Amount, 0.f, MaxHealth); // negative = heal
+	}
+}
+
+void APressureCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	// Louder for harder landings.
+	const float Impact = FMath::Clamp(-GetVelocity().Z / 1000.f, 0.25f, 1.f);
+	PlaySfx(ESfx::Land, Impact, FMath::FRandRange(0.9f, 1.1f));
+}
+
+bool APressureCharacter::IsGrapplingForEffects() const
+{
+	if (GetLocalRole() == ROLE_SimulatedProxy)
+	{
+		return bRepGrappling;
+	}
+	const UPressureMovementComponent* PressureMovement = GetPressureMovement();
+	return PressureMovement && PressureMovement->IsGrappling();
+}
+
+void APressureCharacter::UpdateMovementSounds()
+{
+	const UPressureMovementComponent* PressureMovement = GetPressureMovement();
+	if (!PressureMovement)
+	{
+		return;
+	}
+	// Movement modes replicate to every machine, so these play for other players too.
+	const bool bSliding = PressureMovement->IsSliding();
+	const bool bWallRunning = PressureMovement->IsWallRunning();
+	const bool bMantling = PressureMovement->IsMantling();
+	const bool bOnBar = PressureMovement->IsOnMonkeyBar();
+	const bool bDashing = PressureMovement->IsDashing(); // only known to you and the server
+	const bool bGrappling = IsGrapplingForEffects();
+
+	// Slide: a looping scrape while it lasts.
+	if (bSliding && !bWasSliding)
+	{
+		const int32 Index = static_cast<int32>(ESfx::Slide);
+		if (LoadedSounds.IsValidIndex(Index) && LoadedSounds[Index])
+		{
+			SlideAudio = UGameplayStatics::SpawnSoundAttached(LoadedSounds[Index], GetRootComponent(), NAME_None,
+				FVector(0.f, 0.f, -40.f), EAttachLocation::KeepRelativeOffset, true, 0.6f);
+		}
+	}
+	else if (!bSliding && bWasSliding && SlideAudio)
+	{
+		SlideAudio->FadeOut(0.15f, 0.f);
+		SlideAudio = nullptr;
+	}
+
+	// Wall run: a scrape as you hit the wall, then a looping run along it while it lasts.
+	if (bWallRunning && !bWasWallRunning)
+	{
+		PlaySfx(ESfx::WallRun, 0.7f);
+		const int32 Index = static_cast<int32>(ESfx::WallRunLoop);
+		if (LoadedSounds.IsValidIndex(Index) && LoadedSounds[Index])
+		{
+			WallRunAudio = UGameplayStatics::SpawnSoundAttached(LoadedSounds[Index], GetRootComponent(), NAME_None,
+				FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, true, 0.55f);
+		}
+	}
+	else if (!bWallRunning && bWasWallRunning && WallRunAudio)
+	{
+		WallRunAudio->FadeOut(0.15f, 0.f);
+		WallRunAudio = nullptr;
+	}
+	if (WallRunAudio)
+	{
+		// Faster runs sound a little higher.
+		WallRunAudio->SetPitchMultiplier(FMath::GetMappedRangeValueClamped(FVector2D(800.f, 3000.f), FVector2D(0.9f, 1.2f), GetVelocity().Size2D()));
+	}
+
+	if (bMantling && !bWasMantling)       { PlaySfx(ESfx::Mantle, 0.8f); }
+	if (bOnBar && !bWasOnBar)             { PlaySfx(ESfx::BarGrab, 0.8f, FMath::FRandRange(0.95f, 1.05f)); }
+	if (bDashing && !bWasDashing)         { PlaySfx(ESfx::Dash, 0.8f); }
+	if (bGrappling && !bWasGrappling)     { PlaySfx(ESfx::GrappleFire, 0.8f); }
+	if (!bGrappling && bWasGrappling)     { PlaySfx(ESfx::GrappleRelease, 0.6f); }
+
+	bWasSliding = bSliding;
+	bWasWallRunning = bWallRunning;
+	bWasMantling = bMantling;
+	bWasOnBar = bOnBar;
+	bWasDashing = bDashing;
+	bWasGrappling = bGrappling;
+}
+
+void APressureCharacter::GrapplePressed()
+{
+	if (UPressureMovementComponent* PressureMovement = GetPressureMovement())
+	{
+		PressureMovement->RequestGrapple();
+	}
+}
+
+void APressureCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	// The owner already knows (it predicts its own grapple), so only send it to everyone else.
+	DOREPLIFETIME_CONDITION(APressureCharacter, bRepGrappling, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(APressureCharacter, RepGrappleAnchor, COND_SkipOwner);
+	DOREPLIFETIME(APressureCharacter, Health);
+}
+
+void APressureCharacter::UpdateGrappleRope()
+{
+	const UPressureMovementComponent* PressureMovement = GetPressureMovement();
+	if (!GrappleRope || !PressureMovement)
+	{
+		return;
+	}
+
+	// The server publishes the hook state for other players' machines.
+	if (HasAuthority())
+	{
+		bRepGrappling = PressureMovement->IsGrappling();
+		RepGrappleAnchor = PressureMovement->GetGrappleAnchor();
+	}
+
+	// Simulated proxies (other players on your screen) use the replicated copy; everyone else has the real state.
+	const bool bUseReplicated = GetLocalRole() == ROLE_SimulatedProxy;
+	const bool bGrappling = bUseReplicated ? bRepGrappling : PressureMovement->IsGrappling();
+	const FVector Anchor = bUseReplicated ? FVector(RepGrappleAnchor) : PressureMovement->GetGrappleAnchor();
+	if (!bGrappling)
+	{
+		GrappleRope->SetHiddenInGame(true);
+		return;
+	}
+
+	// Your own rope leaves from just below and left of your view so you can see it; other players'
+	// ropes leave from the chest.
+	FVector Start = GetActorLocation() + FVector(0.f, 0.f, 40.f);
+	if (IsLocallyControlled())
+	{
+		const FTransform View = FirstPersonCameraComponent->GetComponentTransform();
+		Start = View.GetLocation() + View.GetRotation().GetForwardVector() * 40.f
+			- View.GetRotation().GetRightVector() * 18.f - View.GetRotation().GetUpVector() * 22.f;
+	}
+
+	const FVector Span = Anchor - Start;
+	const float Length = Span.Size();
+	if (Length < 1.f)
+	{
+		GrappleRope->SetHiddenInGame(true);
+		return;
+	}
+	GrappleRope->SetWorldLocationAndRotation(Start + Span * 0.5f, FRotationMatrix::MakeFromZ(Span / Length).Rotator());
+	GrappleRope->SetWorldScale3D(FVector(GrappleRopeThickness / 100.f, GrappleRopeThickness / 100.f, Length / 100.f));
+	GrappleRope->SetHiddenInGame(false);
+}
+
 bool APressureCharacter::CanJumpInternal_Implementation() const
 {
 	// The engine forbids jumping while crouched; the slide key crouches, and jumping out of a
@@ -175,6 +439,33 @@ bool APressureCharacter::CanJumpInternal_Implementation() const
 void APressureCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Optional: until the animation pack is imported these are missing and the fallback pose is used.
+	auto LoadIfPresent = [](const TSoftObjectPtr<UAnimSequenceBase>& Soft) -> UAnimSequenceBase*
+	{
+		return FPackageName::DoesPackageExist(Soft.ToSoftObjectPath().GetLongPackageName()) ? Soft.LoadSynchronous() : nullptr;
+	};
+	LoadedSlideAnim = LoadIfPresent(SlideAnimation);
+	LoadedCrouchIdleAnim = LoadIfPresent(CrouchIdleAnimation);
+	LoadedCrouchWalkAnim = LoadIfPresent(CrouchWalkAnimation);
+	LoadedMantleAnim = LoadIfPresent(MantleAnimation);
+
+	// Sounds are optional too (generated by Scripts/generate_movement_sounds.py).
+	LoadedSounds.SetNum(static_cast<int32>(ESfx::Count));
+	for (int32 i = 0; i < LoadedSounds.Num(); ++i)
+	{
+		const FString Package = FString::Printf(TEXT("/Game/Pressure/Audio/%s"), SfxAssetName(static_cast<ESfx>(i)));
+		if (FPackageName::DoesPackageExist(Package))
+		{
+			LoadedSounds[i] = LoadObject<USoundBase>(nullptr, *Package);
+		}
+	}
+
+	if (HasAuthority())
+	{
+		Health = MaxHealth;
+	}
+
 	ApplyUserSettings();
 }
 
@@ -188,6 +479,154 @@ void APressureCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UpdateBodyPose(DeltaSeconds);
+	UpdateLegs();
+	UpdateBodyAnimation();
+	UpdateGrappleRope();
+	UpdateMovementSounds();
+
+	// Apex-style speed feel: a few extra degrees of FOV while sliding (your own camera only).
+	if (IsLocallyControlled())
+	{
+		const UPressureMovementComponent* PressureMovement = GetPressureMovement();
+		const bool bSliding = PressureMovement && PressureMovement->IsSliding();
+		CurrentFOVKick = FMath::FInterpTo(CurrentFOVKick, bSliding ? SlideFOVKick : 0.f, DeltaSeconds, 8.f);
+		const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+		FirstPersonCameraComponent->SetFieldOfView((Settings ? Settings->FieldOfView : 90.f) + CurrentFOVKick);
+	}
+}
+
+void APressureCharacter::UpdateBodyAnimation()
+{
+	USkeletalMeshComponent* Body = GetMesh();
+	const UPressureMovementComponent* PressureMovement = GetPressureMovement();
+	if (!Body || !PressureMovement)
+	{
+		return;
+	}
+
+	// Your own full body is hidden and stays on its normal Anim Blueprint (your first-person arms copy
+	// its pose, and the camera rides on them). Other players' bodies, and your own legs, play these.
+	// Each machine picks the animation from replicated state (movement mode and crouch), so nothing
+	// extra is sent over the network.
+	if (!IsLocallyControlled())
+	{
+		ApplyBodyAnim(Body, ChooseBodyAnim(CurrentBodyAnim, BodyMantleAnimEndTime), CurrentBodyAnim, BodyMantleAnimEndTime);
+	}
+	else if (CurrentBodyAnim != EBodyAnim::Default)
+	{
+		ApplyBodyAnim(Body, EBodyAnim::Default, CurrentBodyAnim, BodyMantleAnimEndTime);
+	}
+
+	if (bLegsSetUp && IsLocallyControlled())
+	{
+		ApplyBodyAnim(LegsMesh, ChooseBodyAnim(CurrentLegsAnim, LegsMantleAnimEndTime), CurrentLegsAnim, LegsMantleAnimEndTime);
+	}
+}
+
+APressureCharacter::EBodyAnim APressureCharacter::ChooseBodyAnim(EBodyAnim Current, float MantleAnimEndTime) const
+{
+	const UPressureMovementComponent* PressureMovement = GetPressureMovement();
+	if (PressureMovement->IsMantling() && LoadedMantleAnim)
+	{
+		return EBodyAnim::Mantle;
+	}
+	if (PressureMovement->IsSliding())
+	{
+		return LoadedSlideAnim ? EBodyAnim::Slide : EBodyAnim::Default;
+	}
+	if (bIsCrouched && LoadedCrouchIdleAnim)
+	{
+		return (LoadedCrouchWalkAnim && GetVelocity().Size2D() > 40.f) ? EBodyAnim::CrouchWalk : EBodyAnim::CrouchIdle;
+	}
+	// The mantle clip ends with a recovery after the climb itself is over. Let it finish (it used to
+	// be cut off half way, the moment the climb ended), unless you've already left the ledge.
+	if (Current == EBodyAnim::Mantle && GetWorld() && GetWorld()->GetTimeSeconds() < MantleAnimEndTime && !PressureMovement->IsFalling())
+	{
+		return EBodyAnim::Mantle;
+	}
+	return EBodyAnim::Default;
+}
+
+void APressureCharacter::ApplyBodyAnim(USkeletalMeshComponent* Target, EBodyAnim Desired, EBodyAnim& Current, float& MantleAnimEndTime)
+{
+	if (!Target)
+	{
+		return;
+	}
+	if (Desired != Current)
+	{
+		switch (Desired)
+		{
+		case EBodyAnim::Slide:      Target->PlayAnimation(LoadedSlideAnim, true); break;
+		case EBodyAnim::CrouchIdle: Target->PlayAnimation(LoadedCrouchIdleAnim, true); break;
+		case EBodyAnim::CrouchWalk: Target->PlayAnimation(LoadedCrouchWalkAnim, true); break;
+		case EBodyAnim::Mantle:
+		{
+			// The clip has a climb and a recovery. Play all of it: the climb lines up with the mantle
+			// movement, the recovery plays out just after you're on the ledge.
+			const UPressureMovementComponent* PressureMovement = GetPressureMovement();
+			const float Total = FMath::Max(0.1f, PressureMovement->MantleDuration + MantleAnimRecoveryTime);
+			Target->PlayAnimation(LoadedMantleAnim, false);
+			Target->SetPlayRate(LoadedMantleAnim->GetPlayLength() / Total);
+			MantleAnimEndTime = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f) + Total;
+			break;
+		}
+		default:                    Target->SetAnimationMode(EAnimationMode::AnimationBlueprint); break; // back to the normal Anim Blueprint
+		}
+		Current = Desired;
+	}
+
+	if (Current == EBodyAnim::CrouchWalk)
+	{
+		Target->SetPlayRate(FMath::Clamp(GetVelocity().Size2D() / CrouchWalkAnimSpeed, 0.5f, 2.f));
+	}
+}
+
+void APressureCharacter::UpdateLegs()
+{
+	const bool bShow = IsLocallyControlled() && IsPlayerControlled();
+	USkeletalMeshComponent* Body = GetMesh();
+	if (!LegsMesh || !Body)
+	{
+		return;
+	}
+
+	// First time you control this character: copy the body mesh, its Anim Blueprint and materials,
+	// then hide everything from the chest up.
+	if (bShow && !bLegsSetUp && Body->GetSkeletalMeshAsset())
+	{
+		LegsMesh->SetSkeletalMeshAsset(Body->GetSkeletalMeshAsset());
+		LegsMesh->SetAnimInstanceClass(Body->GetAnimClass());
+		for (int32 i = 0; i < Body->GetNumMaterials(); ++i)
+		{
+			LegsMesh->SetMaterial(i, Body->GetMaterial(i));
+		}
+		if (LegsMesh->GetBoneIndex(LegsHiddenFromBone) != INDEX_NONE)
+		{
+			LegsMesh->HideBoneByName(LegsHiddenFromBone, EPhysBodyOp::PBO_None);
+		}
+		else
+		{
+			UE_LOG(LogPressure, Warning, TEXT("Legs mesh: bone '%s' not found, showing the whole body"), *LegsHiddenFromBone.ToString());
+		}
+		bLegsSetUp = true;
+	}
+	LegsMesh->SetHiddenInGame(!(bShow && bLegsSetUp));
+	if (!bShow || !bLegsSetUp)
+	{
+		return;
+	}
+
+	// Feet on the floor for the current capsule size, like the body, but without the view drop (the
+	// body mesh drops when you crouch so the camera goes down; your legs shouldn't sink into the floor).
+	// Pulled back a little so looking down shows legs, not the inside of your hips.
+	const ACharacter* Defaults = GetClass()->GetDefaultObject<ACharacter>();
+	const float CapsuleShrink = Defaults->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()
+		- GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+	FVector Location = Defaults->GetMesh()->GetRelativeLocation();
+	Location.Z += CapsuleShrink;
+	Location.X -= LegsBackOffset;
+	LegsMesh->SetRelativeLocationAndRotation(Location, Defaults->GetMesh()->GetRelativeRotation());
 }
 
 void APressureCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
@@ -216,9 +655,21 @@ void APressureCharacter::UpdateBodyPose(float DeltaSeconds)
 
 	const UPressureMovementComponent* PressureMovement = GetPressureMovement();
 	const bool bSliding = PressureMovement && PressureMovement->IsSliding();
-	const float TargetDrop = bSliding ? SlideViewDrop : (bIsCrouched ? CrouchViewDrop : 0.f);
-	// Leaning would also tilt your own first-person arms, so only other players see it.
-	const float TargetLean = (bSliding && !IsLocallyControlled()) ? SlideLeanBack : 0.f;
+	const bool bLocal = IsLocallyControlled();
+	const float LowDrop = bSliding ? SlideViewDrop : (bIsCrouched ? CrouchViewDrop : 0.f);
+
+	// Your own view: the whole body (and so the arms and camera) drops the full amount.
+	// Other players: with animations, the body stays on the floor and the animation shows the pose;
+	// without them (pack not imported yet), a half drop plus a lean back is the fallback.
+	float TargetDrop = LowDrop;
+	float TargetLean = 0.f;
+	if (!bLocal)
+	{
+		const bool bAnimated = bSliding ? LoadedSlideAnim != nullptr : (bIsCrouched && LoadedCrouchIdleAnim != nullptr);
+		TargetDrop = bAnimated ? 0.f : LowDrop * 0.5f;
+		// Leaning would also tilt your own first-person arms, so only other players see it.
+		TargetLean = (bSliding && !bAnimated) ? SlideLeanBack : 0.f;
+	}
 	if (DeltaSeconds > 0.f)
 	{
 		CurrentViewDrop = FMath::FInterpTo(CurrentViewDrop, TargetDrop, DeltaSeconds, BodyHeightInterpSpeed);

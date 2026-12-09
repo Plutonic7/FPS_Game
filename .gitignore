@@ -25,3 +25,6 @@ Plugins/**/Intermediate/
 # Packaged game output
 Builds/
 FileOpenOrder/
+
+# Raw third-party downloads (only the imported .uasset files are committed)
+ExternalAssets/

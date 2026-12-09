@@ -1,20 +1,25 @@
 """
-Generates /Game/Maps/Lvl_MovementGym: a graybox map with one station per movement ability.
-
-Re-run it any time to rebuild the map from scratch (the map is generated, so edit this
-script, not the map):
+Generates /Game/Maps/Lvl_MovementGym: a compact graybox map with one station per movement ability
+and two parkour routes. Edit this script, not the map, and re-run it to rebuild:
 
   UnrealEditor-Cmd.exe Pressure.uproject -run=pythonscript -script=<path to this file> -unattended -nullrhi
 
-Layout: players spawn at the origin facing +X. Every station is a lane running along +X;
-lanes sit side by side along Y. The floor uses a 1 m grid material, so distances can be read
-off the ground.
+Layout (players spawn at the west end facing +X; +Y is to your right):
+  south      jump-height blocks, mantle blocks (they double as the start of Route A)
+  south-mid  raised walkway with gaps
+  centre     spawn area, strafe pillars, grapple tower, jump pad, grapple-only deck
+  north-mid  slide deck and ramps, crawl tunnel
+  north      wall-run corridor, wall-jump shaft, shaft deck
+  east       monkey-bar tower (three bars climbing to a 12.5 m platform)
+  Route A    numbered markers A1..A8: mantles, jumps, grapple, dash-jump, wall run, slide, tunnel
+  Route B    speed loop around the perimeter walls (bhop + wall run), markers B1..B4
 
-Station sizes come from UPressureMovementComponent's numbers (keep them in sync):
-  JumpZVelocity 520, gravity 980 * 1.4 = 1372, MaxWalkSpeed 650
-  single jump apex  ~98 cm    double jump apex ~197 cm
-  single jump air   0.76 s -> ~490 cm at walk speed
-  double jump air   1.29 s -> ~840 cm at walk speed
+Sizes come from UPressureMovementComponent. NOTE: the stations below were laid out for the
+2026-11-23 numbers (walk 325, JumpZ 520, gravity 1372: single jump ~98 cm high / ~2.5 m long at
+walk, double ~197 cm / ~4.2 m; dash 750). On 2026-12-09 walk went to 1500 (every horizontal speed
+x4.6) and gravity to 980, so jumps are now ~138 cm high and much longer: the gaps are easy now.
+Unchanged: mantle reaches 2 m above your feet; crouch/slide capsule 68 cm tall; grapple range 18 m.
+Monkey bars: launching off a bar rises ~6 m (1100 cm/s up at gravity 980).
 """
 import unreal
 
@@ -30,6 +35,11 @@ GAME_MODE = unreal.load_asset("/Game/FirstPerson/Blueprints/BP_FirstPersonGameMo
 MAT_FLOOR = unreal.load_asset("/Game/LevelPrototyping/Materials/MI_PrototypeGrid_Gray")
 MAT_BLOCK = unreal.load_asset("/Game/LevelPrototyping/Materials/MI_PrototypeGrid_Gray_02")
 MAT_DARK = unreal.load_asset("/Game/LevelPrototyping/Materials/MI_PrototypeGrid_TopDark")
+
+YELLOW = unreal.Color(255, 200, 40, 255)
+WHITE = unreal.Color(230, 230, 230, 255)
+ROUTE_A = unreal.Color(60, 220, 255, 255)
+ROUTE_B = unreal.Color(255, 110, 200, 255)
 
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 
@@ -72,14 +82,8 @@ def pillar(x, y, radius, height, label, folder):
                        unreal.Vector(radius / 50.0, radius / 50.0, height / 100.0), MAT_BLOCK, label, folder)
 
 
-def stripe(x, y_min, y_max, folder, label):
-    """Dark line painted across a lane (no collision), used as a distance marker."""
-    return _mesh_actor(PLANE, unreal.Vector(x, (y_min + y_max) / 2.0, 0.5), unreal.Rotator(0, 0, 0),
-                       unreal.Vector(0.2, (y_max - y_min) / 100.0, 1), MAT_DARK, label, folder, collision=False)
-
-
-def sign(text, x, y, z, folder, size=60.0, color=unreal.Color(255, 200, 40, 255)):
-    """Floating text readable from spawn (players look toward +X, so the text faces -X)."""
+def sign(text, x, y, z, folder, size=40.0, color=YELLOW):
+    """Floating text readable from the west (players look toward +X, so the text faces -X)."""
     actor = actors.spawn_actor_from_class(unreal.TextRenderActor, unreal.Vector(x, y, z), unreal.Rotator(0, 0, 180))
     tr = actor.text_render
     tr.set_text(text)
@@ -93,6 +97,14 @@ def sign(text, x, y, z, folder, size=60.0, color=unreal.Color(255, 200, 40, 255)
     return actor
 
 
+def marker(route, number, text, x, y, z, color):
+    """A big route number with a hint under it."""
+    f = "Routes/" + route
+    sign("{}{}".format(route, number), x, y, z + 70, f, size=60, color=color)
+    if text:
+        sign(text, x, y, z + 25, f, size=24, color=WHITE)
+
+
 def jump_pad(x, y, z, up_velocity, label, folder):
     pad = actors.spawn_actor_from_class(JUMP_PAD, unreal.Vector(x, y, z), unreal.Rotator(0, 0, 0))
     pad.set_editor_property("Velocity", unreal.Vector(0, 0, up_velocity))
@@ -101,22 +113,19 @@ def jump_pad(x, y, z, up_velocity, label, folder):
     return pad
 
 
-# ---------------------------------------------------------------- stations
-# Lane centres along Y (each lane is about 1000 wide).
-LANE_HEIGHTS, LANE_GAPS, LANE_RUNWAY, LANE_SPAWN, LANE_SLIDE, LANE_WALLRUN, LANE_TRAVERSAL = (
-    -4500, -3000, -1500, 0, 1500, 3000, 4500)
-START_X = 1000
+# ---------------------------------------------------------------- arena 40 m x 32 m
+
+X0, X1, Y0, Y1 = -400, 3600, -1600, 1600
 
 
 def build_environment():
     f = "Environment"
-    # Floor 145 m x 110 m, top surface at z = 0.
-    box(-1500, -5500, -100, 14500, 11000, 100, "Floor", f, MAT_FLOOR)
-    # Perimeter walls, 4 m tall.
-    box(-1600, -5600, 0, 14700, 100, 400, "Wall_South", f)
-    box(-1600, 5500, 0, 14700, 100, 400, "Wall_North", f)
-    box(-1600, -5500, 0, 100, 11000, 400, "Wall_West", f)
-    box(13000, -5500, 0, 100, 11000, 400, "Wall_East", f)
+    box(X0, Y0, -100, X1 - X0, Y1 - Y0, 100, "Floor", f, MAT_FLOOR)
+    # Perimeter walls, 5 m tall: also wall-runnable (Route B).
+    box(X0 - 100, Y0 - 100, 0, X1 - X0 + 200, 100, 500, "Wall_South", f)
+    box(X0 - 100, Y1, 0, X1 - X0 + 200, 100, 500, "Wall_North", f)
+    box(X0 - 100, Y0, 0, 100, Y1 - Y0, 500, "Wall_West", f)
+    box(X1, Y0, 0, 100, Y1 - Y0, 500, "Wall_East", f)
 
     sun = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 1000), unreal.Rotator(roll=0, pitch=-50, yaw=35))
     sun.light_component.set_editor_property("atmosphere_sun_light", True)
@@ -132,116 +141,146 @@ def build_environment():
 
 def build_spawn():
     f = "Spawn"
-    for i, y in enumerate((-300, -100, 100, 300)):
-        start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(0, y, 100), unreal.Rotator(0, 0, 0))
+    for i, y in enumerate((-150, -50, 50, 150)):
+        start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(-250, y, 100), unreal.Rotator(0, 0, 0))
         start.set_actor_label("PlayerStart_{}".format(i + 1))
         start.set_folder_path(f)
-    sign("PRESSURE  MOVEMENT GYM", 900, 0, 520, f, size=110)
-    sign("console:  pressure.MovementDebug 1", 900, 0, 420, f, size=45, color=unreal.Color(200, 200, 200, 255))
+    sign("PRESSURE  MOVEMENT GYM", 150, 0, 380, f, size=60)
+    sign("Route A: cyan markers    Route B: pink markers", 150, 0, 320, f, size=26, color=WHITE)
+    sign("console: pressure.MovementDebug 1", 150, 0, 285, f, size=22, color=WHITE)
+    # Strafe pillars around the spawn area.
+    for i, (x, y) in enumerate(((450, -300), (450, 300), (800, 0), (1050, -300), (1050, 300))):
+        pillar(x, y, 35, 300, "StrafePillar_{}".format(i), "Stations/Strafe")
 
+
+# ---------------------------------------------------------------- stations
 
 def build_jump_heights():
-    """Platforms of rising height: what single and double jump can reach."""
-    f = "Stations/1_JumpHeights"
-    y = LANE_HEIGHTS - 300
-    sign("JUMP HEIGHTS", START_X - 100, LANE_HEIGHTS, 450, f, size=90)
-    heights = [(50, "50 cm\ntoo tall to step up"), (90, "90 cm\nsingle jump"), (150, "150 cm\ndouble jump"),
-               (190, "190 cm\ndouble jump, at apex"), (300, "300 cm\njump pad / wall jump")]
-    for i, (h, text) in enumerate(heights):
-        x = START_X + 200 + i * 900
-        box(x, y, 0, 500, 600, h, "Height_{}cm".format(h), f)
-        sign(text, x - 20, LANE_HEIGHTS, h + 120, f, size=45)
+    f = "Stations/JumpHeights"
+    sign("JUMP HEIGHTS", 0, -1350, 330, f)
+    for i, (h, text) in enumerate(((50, "50 cm\nhop"), (90, "90 cm\njump"), (150, "150 cm\ndouble jump"), (190, "190 cm\ndouble, at apex"))):
+        x = 50 + i * 250
+        box(x, -1500, 0, 180, 300, h, "Height_{}cm".format(h), f)
+        sign(text, x + 90, -1350, h + 70, f, size=24, color=WHITE)
+
+
+def build_mantle():
+    """Blocks to climb by pushing into the ledge mid-air. Also the first steps of Route A."""
+    f = "Stations/Mantle"
+    sign("MANTLE: jump at a ledge and keep pushing forward\nhold Ctrl as you climb over = speed boost", 1950, -1330, 470, f, size=26)
+    for i, h in enumerate((120, 170, 220, 280, 350)):
+        x = 1200 + i * 320
+        box(x, -1500, 0, 250, 350, h, "Mantle_{}cm".format(h), f)
+        sign("{} cm".format(h), x + 125, -1325, h + 50, f, size=24, color=WHITE)
 
 
 def build_gaps():
-    """Raised walkway with gaps of increasing width. Falling in just drops you to the floor."""
-    f = "Stations/2_Gaps"
-    y, w, h = LANE_GAPS - 400, 800, 150
-    sign("GAPS  (fall = walk back to the ramp)", START_X - 100, LANE_GAPS, 450, f, size=70)
-    ramp(START_X, y, 0, 600, w, h, True, "Gaps_RampUp", f)
-    x = START_X + 600
-    box(x, y, 0, 1200, w, h, "Gaps_Start", f)   # long run-up
-    x += 1200
-    gaps = [(300, "300 cm\nwalk + jump"), (450, "450 cm\nsingle jump"), (700, "700 cm\ndouble jump"),
-            (1000, "1000 cm\nbhop / strafe speed"), (1300, "1300 cm\nfast bhop + double jump"),
-            (1600, "1600 cm\nbhop + dash")]
-    for gap, text in gaps:
+    f = "Stations/Gaps"
+    y, w, h = -900, 350, 120
+    sign("GAPS", 0, y + w / 2.0, 330, f)
+    ramp(0, y, 0, 300, w, h, True, "Gaps_RampUp", f)
+    box(300, y, 0, 300, w, h, "Gaps_Start", f)
+    x = 600
+    for gap, text in ((150, "1.5 m: walk off + jump"), (250, "2.5 m: jump"), (400, "4 m: double jump"), (550, "5.5 m: dash or bhop speed")):
         x += gap
-        box(x, y, 0, 600, w, h, "Gaps_Landing_{}".format(gap), f)
-        sign(text, x - 20, LANE_GAPS, h + 160, f, size=45)
-        x += 600
+        box(x, y, 0, 200, w, h, "Gaps_Landing_{}".format(gap), f)
+        sign(text, x + 100, y + w / 2.0, h + 70, f, size=22, color=WHITE)
+        x += 200
 
 
-def build_runway():
-    """Long flat strip with a stripe every 10 m: bunny hop and air-strafe speed tests."""
-    f = "Stations/3_Runway"
-    y_min, y_max = LANE_RUNWAY - 500, LANE_RUNWAY + 500
-    sign("BHOP RUNWAY\nhold Space, strafe + turn, Shift to dash", START_X - 100, LANE_RUNWAY, 450, f, size=70)
-    for metres in range(0, 120, 10):
-        x = START_X + metres * 100
-        stripe(x, y_min, y_max, f, "Stripe_{}m".format(metres))
-        sign("{} m".format(metres), x, y_max - 60, 60, f, size=50, color=unreal.Color(230, 230, 230, 255))
-
-
-def build_strafe_field():
-    """Pillar field in front of spawn: practise air-strafing around obstacles."""
-    f = "Stations/4_StrafeField"
-    sign("STRAFE FIELD", 2400, LANE_SPAWN, 450, f, size=90)
-    for ix in range(6):
-        for iy in range(-1, 2):
-            x = 3000 + ix * 1200
-            y = LANE_SPAWN + iy * 350 + (175 if ix % 2 else 0)
-            pillar(x, y, 60, 500, "Pillar_{}_{}".format(ix, iy + 1), f)
+def build_grapple_and_pad():
+    """Grapple tower, a jump pad to a 4 m ledge, and a 9 m deck only the grapple reaches."""
+    f = "Stations/Grapple"
+    pillar(1450, 0, 60, 900, "GrappleTower", f)
+    sign("GRAPPLE (Q): aim at the tower top\njump or Q to let go", 1450, 0, 990, f, size=26)
+    jump_pad(2150, 0, 0, 950, "JumpPad", f)
+    box(2300, -300, 0, 300, 600, 400, "PadLedge_400cm", f)
+    sign("jump pad + double jump", 2150, 0, 470, f, size=22, color=WHITE)
+    box(2900, -400, 0, 600, 800, 900, "GrappleDeck_900cm", f)
+    sign("9 m deck: grapple only", 2880, 0, 960, f, size=26)
 
 
 def build_slide():
-    """Ramp up to a 5 m deck, then three descending ramps of 10, 20 and 30 degrees."""
-    f = "Stations/5_Slide"
-    y, w, h = LANE_SLIDE - 500, 1000, 500
-    sign("SLIDE RAMPS  hold Ctrl at speed\n10 / 20 / 30 degrees", START_X - 100, LANE_SLIDE, 450, f, size=60)
-    ramp(START_X, y, 0, 1866, w, h, True, "Slide_RampUp_15deg", f)  # 500 / tan(15)
-    deck_x = START_X + 1866
-    box(deck_x, y, 0, 800, w, h, "Slide_Deck", f)
-    x = deck_x + 800
-    lane_w = w / 3.0
-    for i, (deg, length) in enumerate(((10, 2836), (20, 1374), (30, 866))):   # 500 / tan(deg)
-        ramp(x, y + i * lane_w, 0, length, lane_w, h, False, "Slide_Down_{}deg".format(deg), f)
-        sign("{} deg".format(deg), x + 50, y + i * lane_w + lane_w / 2.0, h + 120, f, size=50)
+    """A 2 m deck with 20 and 30 degree down-ramps, then a crawl tunnel."""
+    f = "Stations/Slide"
+    y = 550
+    sign("SLIDE: hold Ctrl at speed\nsteer by strafing", 0, 775, 330, f, size=26)
+    ramp(0, y, 0, 429, 450, 200, True, "Slide_RampUp", f)              # 25 degrees up
+    box(429, y, 0, 300, 450, 200, "Slide_Deck", f)
+    ramp(729, y, 0, 550, 200, 200, False, "Slide_Down_20deg", f)       # 200 / tan(20)
+    ramp(729, y + 250, 0, 346, 200, 200, False, "Slide_Down_30deg", f) # 200 / tan(30)
+    sign("20 deg", 760, y + 100, 270, f, size=22, color=WHITE)
+    sign("30 deg", 760, y + 350, 270, f, size=22, color=WHITE)
+    # Crawl tunnel: 80 cm clearance. Standing (192 cm) won't fit; the 68 cm crouch/slide capsule does.
+    tx, tl = 1600, 600
+    box(tx, y, 0, tl, 50, 250, "Tunnel_WallSouth", f)
+    box(tx, y + 400, 0, tl, 50, 250, "Tunnel_WallNorth", f)
+    box(tx, y + 50, 80, tl, 350, 170, "Tunnel_Roof_80cm", f)
+    sign("SLIDE UNDER: 80 cm", tx - 20, y + 225, 300, f, size=26)
 
 
 def build_wallrun():
-    """Alternating walls to wall-run across, a ledge to reach, and a shaft to wall-jump up."""
-    f = "Stations/6_WallRun"
-    sign("WALL RUN + WALL JUMP\njump at a wall while moving fast", START_X - 100, LANE_WALLRUN, 450, f, size=60)
-    # Facing +X, +Y is to your right. Wall A on the right, wall B on the left, 8 m apart.
-    box(2200, LANE_WALLRUN + 400, 0, 3000, 100, 600, "WallRun_A_Right", f)
-    box(5600, LANE_WALLRUN - 500, 0, 3000, 100, 600, "WallRun_B_Left", f)
-    sign("run the right wall,\njump across to the left one", 2300, LANE_WALLRUN, 380, f, size=40)
-    # Ledge at the end: reachable off the end of wall B or with a double jump.
-    box(8800, LANE_WALLRUN - 400, 0, 1000, 800, 200, "WallRun_EndLedge", f)
-    # Wall-jump shaft: two parallel walls 4 m apart; kick between them to climb to the 7 m deck.
-    box(10000, LANE_WALLRUN - 300, 0, 800, 100, 800, "Shaft_Wall_Left", f)
-    box(10000, LANE_WALLRUN + 200, 0, 800, 100, 800, "Shaft_Wall_Right", f)
-    box(10800, LANE_WALLRUN - 400, 0, 800, 800, 700, "Shaft_TopDeck_700cm", f)
-    sign("WALL-JUMP SHAFT\nkick between the walls", 9950, LANE_WALLRUN, 950, f, size=45)
+    """A wall-run corridor, a wall-jump shaft, and the deck at the top of the shaft."""
+    f = "Stations/WallRun"
+    sign("WALL RUN: jump at a wall while moving fast", 200, 1300, 470, f, size=26)
+    box(200, 1100, 0, 1600, 50, 400, "Corridor_WallSouth", f)
+    box(200, 1450, 0, 1600, 50, 400, "Corridor_WallNorth", f)
+    sign("WALL-JUMP SHAFT: kick between the walls", 2080, 1250, 720, f, size=24)
+    box(2100, 1100, 0, 400, 50, 600, "Shaft_WallSouth", f)
+    box(2100, 1350, 0, 400, 50, 600, "Shaft_WallNorth", f)
+    box(2500, 1050, 0, 500, 500, 500, "ShaftDeck_500cm", f)
 
 
-def build_traversal():
-    """Jump pads next to high platforms, plus tall anchors for a future grapple/zipline."""
-    f = "Stations/7_Traversal"
-    sign("TRAVERSAL\njump pads / grapple (soon)", START_X - 100, LANE_TRAVERSAL, 450, f, size=70)
-    # Pad 800 up: apex ~233 cm, plus double jump reaches the 300 cm ledge.
-    jump_pad(START_X + 600, LANE_TRAVERSAL - 200, 0, 800, "JumpPad_800", f)
-    box(START_X + 800, LANE_TRAVERSAL - 500, 0, 600, 600, 300, "Ledge_300cm", f)
-    sign("pad + double jump", START_X + 580, LANE_TRAVERSAL - 200, 420, f, size=40)
-    # Pad 1200 up: apex ~525 cm, onto the 500 cm ledge.
-    jump_pad(START_X + 2400, LANE_TRAVERSAL - 200, 0, 1200, "JumpPad_1200", f)
-    box(START_X + 2600, LANE_TRAVERSAL - 500, 0, 600, 600, 500, "Ledge_500cm", f)
-    sign("big pad", START_X + 2380, LANE_TRAVERSAL - 200, 620, f, size=40)
-    # Grapple anchors.
-    pillar(START_X + 5000, LANE_TRAVERSAL, 100, 1500, "GrappleAnchor_1", f)
-    pillar(START_X + 7500, LANE_TRAVERSAL, 100, 1500, "GrappleAnchor_2", f)
-    sign("grapple anchors (soon)", START_X + 4980, LANE_TRAVERSAL, 1650, f, size=50)
+def monkey_bar(x, y, z, length, label, folder):
+    """A bar centred at (x, y, z) running along Y, with thin posts under each end."""
+    bar = actors.spawn_actor_from_class(unreal.PressureMonkeyBar, unreal.Vector(x, y, z), unreal.Rotator(0, 0, 0))
+    bar.set_editor_property("length", length)
+    bar.set_actor_label(label)
+    bar.set_folder_path(folder)
+    for end in (-1, 1):
+        pillar(x, y + end * length / 2.0, 6, z, label + "_Post{}".format("L" if end < 0 else "R"), folder)
+    return bar
+
+
+def build_monkey_bars():
+    """A tower of bars: jump up to the first, then jump off each bar to launch up to the next one,
+    and from the last one onto the 12.5 m platform. Each bar is 4.5 m above the one before (a launch
+    rises ~6 m) and a little further east, the way the launch carries you."""
+    f = "Stations/MonkeyBars"
+    y, width = 750, 400
+    sign("MONKEY BARS: jump up to the bar\nthen press jump to launch up", 2950, y, 300, f, size=26)
+    for i, (x, z) in enumerate(((3100, 300), (3180, 750), (3260, 1200))):
+        monkey_bar(x, y, z, width, "MonkeyBar_{}cm".format(z), f)
+        sign("{} m".format(z / 100.0), x - 60, y, z + 40, f, size=22, color=WHITE)
+    box(3330, 500, 0, 270, 500, 1250, "MonkeyBarPlatform_1250cm", f)
+
+
+# ---------------------------------------------------------------- routes
+
+def build_route_a():
+    """Mantle up the blocks, hop the stepping stones, grapple to the 9 m deck, dash-jump to the shaft
+    deck, drop into the wall-run corridor heading west, slide down the ramps and through the tunnel."""
+    f = "Routes/A"
+    # Stepping stones from the top mantle block (350 cm, at x 2480..2730) toward the grapple deck.
+    box(2950, -1150, 0, 300, 250, 380, "RouteA_Stone1_380cm", f)
+    box(3050, -750, 0, 300, 250, 450, "RouteA_Stone2_450cm", f)
+    marker("A", 1, "mantle the 120 cm block", 1325, -1325, 120, ROUTE_A)
+    marker("A", 2, "mantle up to 350 cm", 2605, -1325, 350, ROUTE_A)
+    marker("A", 3, "jump to the stone", 3100, -1025, 380, ROUTE_A)
+    marker("A", 4, "grapple up to the 9 m deck", 3200, -625, 450, ROUTE_A)
+    marker("A", 5, "dash + jump north to the shaft deck", 3200, 300, 900, ROUTE_A)
+    marker("A", 6, "drop in, wall run west", 2750, 1300, 500, ROUTE_A)
+    marker("A", 7, "slide down a ramp", 580, 775, 200, ROUTE_A)
+    marker("A", 8, "slide through the tunnel", 1550, 775, 0, ROUTE_A)
+    sign("FINISH", 2300, 775, 120, f, size=50, color=ROUTE_A)
+
+
+def build_route_b():
+    """Speed loop around the outside: bhop the straights, wall run the perimeter walls at the corners."""
+    marker("B", 1, "bhop east along the south wall", -200, -1400, 0, ROUTE_B)
+    marker("B", 2, "wall run the east wall north", 3400, -1400, 0, ROUTE_B)
+    marker("B", 3, "bhop west along the north wall", 3400, 1400, 0, ROUTE_B)
+    marker("B", 4, "wall run the west wall home", -200, 1400, 0, ROUTE_B)
 
 
 # ---------------------------------------------------------------- main
@@ -255,12 +294,14 @@ def main():
     build_environment()
     build_spawn()
     build_jump_heights()
+    build_mantle()
     build_gaps()
-    build_runway()
-    build_strafe_field()
+    build_grapple_and_pad()
     build_slide()
     build_wallrun()
-    build_traversal()
+    build_monkey_bars()
+    build_route_a()
+    build_route_b()
 
     settings = world.get_world_settings() if hasattr(world, "get_world_settings") else world.k2_get_world_settings()
     settings.set_editor_property("default_game_mode", GAME_MODE)
