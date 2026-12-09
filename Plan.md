@@ -321,6 +321,34 @@ OR
 Payload can start in the middle (at 3) and bounce back and forth (if upper level team wins, payload will start rolling to the other team's side, if the other team wins it goes back to point 3, etc)
     The team that reaches 5 captures wins
 
+**Hearts & finisher requirements (proposed idea):**
+  Each player has 5 hearts. Ordinary combo confirmations still reduce health as usual, but bringing a player to zero health only removes a heart if the finishing combo meets that heart's finisher requirement. The requirements get harder as a player loses hearts, so their last heart is the hardest to take.
+
+  Example finisher ladder (placeholder values, to be tuned):
+    Heart 5: Any confirmed combo (C Rank or higher).
+    Heart 4: B Rank or higher.
+    Heart 3: A Rank or higher.
+    Heart 2: S Rank with a specific weapon category as the finisher.
+    Heart 1 (last heart): SS team combo with a specific weapon finisher (e.g. players on their last heart can only be killed by an SS combo with a yoyo finisher).
+
+  Why it fits PRESSURE:
+    Encourages exploration and crafting. The weapon you need to finish an opponent may not be in your starting loadout, so teams have to find weapons around the arena, bring them back to base and use weapon fusion to build loadouts that can take the next heart.
+    Makes combo rankings matter more than raw damage, especially the jump from S to SS team combos.
+    Gives the team economy, floor loot and crafting stations a clear purpose in both phases.
+    Creates comeback tension: a player on their last heart is hard to remove, so the defending team always has a chance.
+    Links naturally to the Phase 1 reactor reward "a limited extra-life advantage" (e.g. an extra heart).
+
+  HUD support:
+    Each enemy shows their remaining hearts and the finisher needed for their next heart (e.g. in the enemy scan card or above their head), so players know which weapon or combo to set up.
+
+  Open questions:
+    What happens when a player reaches zero health but the finisher requirement wasn't met? (Knocked down and respawn without losing a heart? Stay at 1 health and remain vulnerable? Become STAGGER-locked until a valid finisher lands?)
+    Are finisher requirements fixed for everyone, set per hero, or randomised and revealed during the match?
+    What happens when a player loses all 5 hearts? (Eliminated for the round, long respawn, or the enemy team earns payload/objective progress?)
+    How does this interact with the victory conditions? (Could removing all of a team's hearts be an alternative win condition?)
+    Stalemate safety: if no one on a team can meet a requirement, does it relax over time or after a checkpoint?
+    Should the Checkpoint 3 Reactor Event ("all PRESSURE limitations off") also ignore finisher requirements?
+
 Respawns:
   Players respawn through protected team-side bays.
   Respawn locations can vary between designated bays to prevent predictable spawn camping, but selection should remain controlled to avoid unfair or confusing respawns.
