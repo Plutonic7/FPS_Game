@@ -454,6 +454,21 @@ void UPressureMovementComponent::CalcVelocity(float DeltaTime, float Friction, b
 	}
 }
 
+FVector UPressureMovementComponent::ApplySoftCap(const FVector& VelocityBefore, const FVector& VelocityAfter, float Cap)
+{
+	const double SpeedBefore = VelocityBefore.Size2D();
+	const double SpeedAfter = VelocityAfter.Size2D();
+	if (Cap <= 0.f || SpeedAfter <= SpeedBefore || SpeedAfter < KINDA_SMALL_NUMBER)
+	{
+		return VelocityAfter; // no gain to soften (or no cap set)
+	}
+	const double Factor = FMath::Clamp(1.0 - FMath::Square(SpeedBefore / Cap), 0.0, 1.0);
+	const double NewSpeed = SpeedBefore + (SpeedAfter - SpeedBefore) * Factor;
+	FVector Result = VelocityAfter.GetSafeNormal2D() * NewSpeed;
+	Result.Z = VelocityAfter.Z;
+	return Result;
+}
+
 void UPressureMovementComponent::ApplyQuakeAcceleration(const FVector& WishDir, float WishSpeedCap, float Accelerate, float DeltaTime)
 {
 	// Quake's SV_AirAccelerate. Only the speed *along* WishDir is capped (WishSpeedCap), so

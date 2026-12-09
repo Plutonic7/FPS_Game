@@ -375,6 +375,15 @@ protected:
 	virtual void PhysCustom(float deltaTime, int32 Iterations) override;
 	virtual void OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode) override;
 
+public:
+	/**
+	 *  Soft speed cap. Given the velocity before and after this tick's speed *gains* (slope pull, strafing,
+	 *  input acceleration), shrinks the horizontal gain by 1 - (SpeedBefore/Cap)^2: full gains at rest,
+	 *  75% at half the cap, none at or above it. Never removes speed you already had, never touches
+	 *  losses, keeps After's direction (steering still works at the cap) and After's Z. Cap <= 0: no-op.
+	 */
+	static FVector ApplySoftCap(const FVector& VelocityBefore, const FVector& VelocityAfter, float Cap);
+
 private:
 	bool IsCustomMode(EPressureMovementMode Mode) const;
 	/** Quake's accelerate: only speed *along* WishDir is capped, so steering adds speed. */
