@@ -90,6 +90,8 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	GrappleRope->SetUsingAbsoluteRotation(true);
 	GrappleRope->SetUsingAbsoluteScale(true);
 	GrappleRope->SetHiddenInGame(true);
+
+	InitItemComponents(); // upgradable item models on the arms (PressureCharacterItems.cpp)
 }
 
 UPressureMovementComponent* APressureCharacter::GetPressureMovement() const
@@ -121,6 +123,7 @@ void APressureCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			EnhancedInputComponent->BindAction(PC->GetDashAction(), ETriggerEvent::Started, this, &APressureCharacter::DashPressed);
 			EnhancedInputComponent->BindAction(PC->GetGrappleAction(), ETriggerEvent::Started, this, &APressureCharacter::GrapplePressed);
 		}
+		BindDebugItemKeys(PlayerInputComponent); // F6 / F7 item upgrades (not in shipping builds)
 	}
 	else
 	{
@@ -388,6 +391,7 @@ void APressureCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME_CONDITION(APressureCharacter, bRepGrappling, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(APressureCharacter, RepGrappleAnchor, COND_SkipOwner);
 	DOREPLIFETIME(APressureCharacter, Health);
+	DOREPLIFETIME(APressureCharacter, ItemLevels);
 }
 
 void APressureCharacter::UpdateGrappleRope()
@@ -482,6 +486,7 @@ void APressureCharacter::BeginPlay()
 		Health = MaxHealth;
 	}
 
+	BeginPlayItems();
 	ApplyUserSettings();
 }
 
@@ -499,6 +504,7 @@ void APressureCharacter::Tick(float DeltaSeconds)
 	UpdateBodyAnimation();
 	UpdateGrappleRope();
 	UpdateMovementSounds();
+	TickItems(DeltaSeconds);
 
 	// Apex-style speed feel: a few extra degrees of FOV while sliding (your own camera only).
 	if (IsLocallyControlled())
