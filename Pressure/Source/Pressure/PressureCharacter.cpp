@@ -225,10 +225,26 @@ const TCHAR* APressureCharacter::SfxAssetName(ESfx Sfx)
 void APressureCharacter::PlaySfx(ESfx Sfx, float Volume, float Pitch)
 {
 	const int32 Index = static_cast<int32>(Sfx);
-	if (LoadedSounds.IsValidIndex(Index) && LoadedSounds[Index])
+	if (!LoadedSounds.IsValidIndex(Index) || !LoadedSounds[Index])
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, LoadedSounds[Index], GetActorLocation(), Volume, Pitch);
+		return;
 	}
+	// Clear and precise: the same sound never overlaps itself. A repeat restarts it.
+	if (OneShotAudio.Num() <= Index)
+	{
+		OneShotAudio.SetNum(static_cast<int32>(ESfx::Count));
+	}
+	TObjectPtr<UAudioComponent>& Audio = OneShotAudio[Index];
+	if (!Audio)
+	{
+		Audio = UGameplayStatics::SpawnSoundAttached(LoadedSounds[Index], GetRootComponent(), NAME_None,
+			FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, true, Volume, Pitch, 0.f, nullptr, nullptr, false);
+		return;
+	}
+	Audio->Stop();
+	Audio->SetVolumeMultiplier(Volume);
+	Audio->SetPitchMultiplier(Pitch);
+	Audio->Play();
 }
 
 void APressureCharacter::OnJumped_Implementation()
@@ -312,7 +328,7 @@ void APressureCharacter::UpdateMovementSounds()
 		if (LoadedSounds.IsValidIndex(Index) && LoadedSounds[Index])
 		{
 			SlideAudio = UGameplayStatics::SpawnSoundAttached(LoadedSounds[Index], GetRootComponent(), NAME_None,
-				FVector(0.f, 0.f, -40.f), EAttachLocation::KeepRelativeOffset, true, 0.6f);
+				FVector(0.f, 0.f, -40.f), EAttachLocation::KeepRelativeOffset, true, 0.5f); // loops sit quietly under the one-shots
 		}
 	}
 	else if (!bSliding && bWasSliding && SlideAudio)
@@ -329,7 +345,7 @@ void APressureCharacter::UpdateMovementSounds()
 		if (LoadedSounds.IsValidIndex(Index) && LoadedSounds[Index])
 		{
 			WallRunAudio = UGameplayStatics::SpawnSoundAttached(LoadedSounds[Index], GetRootComponent(), NAME_None,
-				FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, true, 0.55f);
+				FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, true, 0.5f);
 		}
 	}
 	else if (!bWallRunning && bWasWallRunning && WallRunAudio)
@@ -340,7 +356,7 @@ void APressureCharacter::UpdateMovementSounds()
 	if (WallRunAudio)
 	{
 		// Faster runs sound a little higher.
-		WallRunAudio->SetPitchMultiplier(FMath::GetMappedRangeValueClamped(FVector2D(800.f, 3000.f), FVector2D(0.9f, 1.2f), GetVelocity().Size2D()));
+		WallRunAudio->SetPitchMultiplier(FMath::GetMappedRangeValueClamped(FVector2D(350.f, 1300.f), FVector2D(0.9f, 1.2f), GetVelocity().Size2D()));
 	}
 
 	if (bMantling && !bWasMantling)       { PlaySfx(ESfx::Mantle, 0.8f); }

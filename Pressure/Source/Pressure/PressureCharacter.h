@@ -236,6 +236,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedMantleAnim;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<USoundBase>> LoadedSounds;
+	/** One reusable audio component per one-shot sound: replaying restarts it instead of stacking copies. */
+	UPROPERTY(Transient) TArray<TObjectPtr<UAudioComponent>> OneShotAudio;
 	UPROPERTY(Transient) TObjectPtr<UAudioComponent> SlideAudio;
 
 	// Previous-tick states, to play sounds on transitions.

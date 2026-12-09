@@ -19,10 +19,10 @@ import wave
 
 import unreal
 
-RATE = 22050
+RATE = 48000
 DEST = "/Game/Pressure/Audio"
 OUT_DIR = os.path.join(unreal.Paths.project_saved_dir(), "GeneratedAudio")
-random.seed(7)  # same sounds every time
+random.seed(7)  # same sounds every time (48 kHz since 2026-12-09: crisp, short, Deadlock-style)
 
 
 def noise(n):
@@ -76,89 +76,90 @@ def seconds(s):
     return int(RATE * s)
 
 
-def make_sounds():
-    sounds = {}
+def highpass(samples, alpha):
+    """Removes the low end: the signal minus its one-pole low-pass. Keeps transients crisp."""
+    low = lowpass(samples, lambda i: alpha)
+    return [s - l for s, l in zip(samples, low)]
 
-    # Jump: a short airy whoosh that brightens.
-    n = seconds(0.18)
-    sounds["S_Jump"] = normalize([a * e for a, e in zip(lowpass(noise(n), lambda i: 0.05 + 0.25 * i / n), envelope(n, seconds(0.02), seconds(0.12)))], 0.6)
 
-    # Land: a low thud plus a soft scuff.
-    n = seconds(0.2)
-    thud = sine_sweep(n, 110, 50, 9.0)
-    scuff = [a * e for a, e in zip(lowpass(noise(n), lambda i: 0.08), envelope(n, 10, seconds(0.08)))]
-    sounds["S_Land"] = normalize(mix(scale(thud, 1.0), scale(scuff, 0.5)), 0.8)
+def click(n, brightness=0.6, length=0.004):
+    """A short, bright transient (a few ms) that gives each sound a precise start."""
+    return [a * e for a, e in zip(highpass(noise(n), 1.0 - brightness), envelope(n, 1, seconds(length), 3.0))]
 
-    # Slide: a steady, dark scrape that loops cleanly (ends crossfaded into the start).
-    n = seconds(1.0)
-    fade = seconds(0.1)
-    base = lowpass(noise(n + fade), lambda i: 0.06)
-    loop = base[:n]
-    for i in range(fade):  # crossfade the tail into the head
-        w = i / fade
-        loop[i] = loop[i] * w + base[n + i] * (1 - w)
-    sounds["S_SlideLoop"] = normalize(loop, 0.5)
 
-    # Dash: a fast whoosh sweeping from bright to dark.
-    n = seconds(0.28)
-    sounds["S_Dash"] = normalize([a * e for a, e in zip(lowpass(noise(n), lambda i: 0.45 - 0.4 * i / n), envelope(n, seconds(0.01), seconds(0.2)))], 0.7)
-
-    # Wall run start: a gritty scrape (noise pulsed at 30 Hz).
-    n = seconds(0.3)
-    grit = lowpass(noise(n), lambda i: 0.2)
-    sounds["S_WallRun"] = normalize([g * (0.6 + 0.4 * math.sin(2 * math.pi * 30 * i / RATE)) * e
-                                     for i, (g, e) in enumerate(zip(grit, envelope(n, seconds(0.02), seconds(0.2))))], 0.6)
-
-    # Mantle: a hand slap on the ledge then a short push-up rustle.
-    n = seconds(0.3)
-    slap = [a * e for a, e in zip(lowpass(noise(n), lambda i: 0.5), envelope(n, 5, seconds(0.04), 3.0))]
-    rustle = [a * e for a, e in zip(lowpass(noise(n), lambda i: 0.1), envelope(n, seconds(0.08), seconds(0.15)))]
-    sounds["S_Mantle"] = normalize(mix(scale(slap, 1.0), scale(rustle, 0.5), scale(sine_sweep(n, 140, 90, 12.0), 0.4)), 0.7)
-
-    # Grapple fire: a click, a zipping cable, and a metallic clank as it bites.
-    n = seconds(0.35)
-    click = [a * e for a, e in zip(noise(n), envelope(n, 2, seconds(0.01), 3.0))]
-    zip_ = scale(sine_sweep(n, 1800, 500, 4.0), 0.4)
-    clank = [0.0] * seconds(0.22) + scale(mix(sine_sweep(seconds(0.13), 900, 880, 10.0), sine_sweep(seconds(0.13), 1360, 1340, 12.0)), 0.6)
-    sounds["S_GrappleFire"] = normalize(mix(click, zip_, clank), 0.7)
-
-    # Grapple release: a short falling chirp.
-    n = seconds(0.12)
-    sounds["S_GrappleRelease"] = normalize(sine_sweep(n, 900, 300, 6.0), 0.5)
-
-    # (New sounds go below this line, so the random numbers, and so the sounds above, don't change.)
-
-    # Jump voice: a short breathy "huh" of effort. A buzzy voice source (falling pitch) and a puff of
-    # breath, shaped by the mouth resonances (formants) of the "uh" vowel.
-    sounds["S_JumpVoice"] = make_huh()
-
-    # Wall run loop: quick footsteps on the wall (8 per second) over a light scrape. Exactly 1 s, so
-    # the steps repeat seamlessly; the scrape's end is crossfaded into its start.
-    n = seconds(1.0)
-    fade = seconds(0.1)
-    grit_src = lowpass(noise(n + fade), lambda i: 0.15)
-    grit = grit_src[:n]
+def seamless_loop(src, n, fade):
+    """Crossfades the extra tail of src (length n + fade) into its head so it loops without a seam."""
+    loop = src[:n]
     for i in range(fade):
         w = i / fade
-        grit[i] = grit[i] * w + grit_src[n + i] * (1 - w)
+        loop[i] = loop[i] * w + src[n + i] * (1 - w)
+    return loop
+
+
+def make_sounds():
+    # Deadlock-style: every sound is short, starts on a sharp transient and has one clear tonal
+    # identity, with almost no tail, so movement reads clearly without masking combat audio.
+    sounds = {}
+
+    # Jump: a tight air puff with a small rising pop.
+    n = seconds(0.09)
+    puff = [a * e for a, e in zip(lowpass(highpass(noise(n), 0.08), lambda i: 0.35), envelope(n, seconds(0.003), seconds(0.07)))]
+    sounds["S_Jump"] = normalize(mix(scale(puff, 0.8), scale(sine_sweep(n, 260, 340, 14.0), 0.35), scale(click(n), 0.3)), 0.6)
+
+    # Land: a short, punchy body thud with a crisp foot click.
+    n = seconds(0.12)
+    sounds["S_Land"] = normalize(mix(scale(sine_sweep(n, 150, 55, 14.0), 1.0), scale(click(n, 0.5, 0.006), 0.5)), 0.8)
+
+    # Slide: a smooth, dark, quiet scrape that sits under everything (loops seamlessly).
+    n, fade = seconds(1.0), seconds(0.1)
+    scrape = lowpass(highpass(noise(n + fade), 0.02), lambda i: 0.08)
+    sounds["S_SlideLoop"] = normalize(seamless_loop(scrape, n, fade), 0.35)
+
+    # Dash: a fast, clean whoosh with a sharp start and a falling tone.
+    n = seconds(0.16)
+    whoosh = [a * e for a, e in zip(lowpass(highpass(noise(n), 0.05), lambda i: 0.6 - 0.5 * i / n), envelope(n, seconds(0.003), seconds(0.12)))]
+    sounds["S_Dash"] = normalize(mix(whoosh, scale(sine_sweep(n, 900, 380, 10.0), 0.25), scale(click(n), 0.4)), 0.7)
+
+    # Wall run start: a precise contact tick plus a short mid tone.
+    n = seconds(0.12)
+    sounds["S_WallRun"] = normalize(mix(click(n, 0.7, 0.005), scale(sine_sweep(n, 620, 560, 18.0), 0.4)), 0.6)
+
+    # Mantle: a hand slap on the ledge and a short low push.
+    n = seconds(0.14)
+    sounds["S_Mantle"] = normalize(mix(click(n, 0.55, 0.008), scale(sine_sweep(n, 160, 100, 12.0), 0.6)), 0.7)
+
+    # Grapple fire: a sharp trigger click, a quick cable zip, and a short metallic bite.
+    n = seconds(0.22)
+    zip_ = [z * min(1.0, (seconds(0.11) - i) / seconds(0.02)) if i < seconds(0.11) else 0.0
+            for i, z in enumerate(sine_sweep(n, 2400, 900, 0.0))]
+    bite = [0.0] * seconds(0.11) + scale(mix(sine_sweep(seconds(0.11), 1200, 1180, 18.0), sine_sweep(seconds(0.11), 1830, 1800, 22.0)), 0.5)
+    sounds["S_GrappleFire"] = normalize(mix(click(n, 0.8, 0.003), scale(zip_, 0.25), bite), 0.7)
+
+    # Grapple release: a tiny falling chirp.
+    n = seconds(0.08)
+    sounds["S_GrappleRelease"] = normalize(mix(sine_sweep(n, 1200, 500, 8.0), scale(click(n), 0.3)), 0.5)
+
+    # Jump voice: a short breathy "huh" of effort (see make_huh).
+    sounds["S_JumpVoice"] = make_huh()
+
+    # Wall run loop: light, quick footsteps on the wall (8 per second) over a faint scrape. Exactly
+    # 1 s so the steps repeat seamlessly.
+    n, fade = seconds(1.0), seconds(0.1)
+    grit = seamless_loop(lowpass(highpass(noise(n + fade), 0.03), lambda i: 0.12), n, fade)
     steps = [0.0] * n
-    step_len = seconds(0.06)
+    step_len = seconds(0.035)
     for k in range(8):
         start = k * n // 8
-        tap = mix(scale(lowpass(noise(step_len), lambda i: 0.3), 0.8), scale(sine_sweep(step_len, 160, 90, 6.0), 0.7))
-        env = envelope(step_len, 3, step_len, 3.0)
+        tap = mix(click(step_len, 0.6, 0.004), scale(sine_sweep(step_len, 180, 110, 8.0), 0.6))
         for i in range(step_len):
-            steps[(start + i) % n] += tap[i] * env[i]
-    sounds["S_WallRunLoop"] = normalize(mix(scale(grit, 0.35), steps), 0.5)
+            steps[(start + i) % n] += tap[i]
+    sounds["S_WallRunLoop"] = normalize(mix(scale(grit, 0.15), steps), 0.35)
 
-    # Monkey bar grab: hands slapping onto a metal bar, which rings briefly.
-    n = seconds(0.4)
-    slap = [a * e for a, e in zip(lowpass(noise(n), lambda i: 0.45), envelope(n, 3, seconds(0.03), 3.0))]
-    ring = mix(*(scale(sine_sweep(n, f, f * 0.995, d), g) for f, d, g in ((520, 9.0, 0.5), (1310, 12.0, 0.35), (2150, 16.0, 0.2))))
-    sounds["S_BarGrab"] = normalize(mix(slap, ring), 0.7)
+    # Monkey bar grab: a hand slap on a metal bar with a short, clean ring.
+    n = seconds(0.25)
+    ring = mix(*(scale(sine_sweep(n, f, f * 0.998, d), g) for f, d, g in ((520, 14.0, 0.5), (1310, 18.0, 0.3), (2150, 24.0, 0.15))))
+    sounds["S_BarGrab"] = normalize(mix(click(n, 0.6, 0.006), ring), 0.7)
     return sounds
-
-
 def resonator(samples, freq, bandwidth):
     """Two-pole resonant filter: a single formant at freq (Hz) with the given bandwidth (Hz)."""
     r = math.exp(-math.pi * bandwidth / RATE)
