@@ -84,7 +84,11 @@ def highpass(samples, alpha):
 
 def click(n, brightness=0.6, length=0.004):
     """A short, bright transient (a few ms) that gives each sound a precise start."""
-    return [a * e for a, e in zip(highpass(noise(n), 1.0 - brightness), envelope(n, 1, seconds(length), 3.0))]
+    # envelope() releases from the *end* of its buffer, so build the burst at its own short length
+    # (it decays over the whole burst) and pad it with silence up to n.
+    m = min(n, max(2, seconds(length)))
+    burst = [a * e for a, e in zip(highpass(noise(m), 1.0 - brightness), envelope(m, 1, m, 3.0))]
+    return burst + [0.0] * (n - m)
 
 
 def seamless_loop(src, n, fade):
