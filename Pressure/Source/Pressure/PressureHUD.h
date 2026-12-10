@@ -55,6 +55,9 @@ public:
 	UPROPERTY(EditAnywhere, Category="Pressure|Minimap")
 	float MinimapCameraHeight = 1200.f;
 
+	/** The cross that flashes when your blow is confirmed; red for a kill. */
+	void ShowHitMarker(bool bKill) { HitMarkerLeft = 0.18f; bHitMarkerKill = bKill; }
+
 protected:
 	virtual void BeginPlay() override;
 	/** False on the ship hub: no minimap, objectives or teammates there. */
@@ -135,6 +138,8 @@ private:
 	bool bWasTransforming = false;
 
 	float HeatDisplay = 0.f;    // 0..1
+	float HitMarkerLeft = 0.f;
+	bool bHitMarkerKill = false;
 
 	FString Notice;
 	float NoticeEnd = 0.f;

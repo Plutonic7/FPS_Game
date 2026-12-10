@@ -356,6 +356,17 @@ void APressureHUD::Glow(float X, float Y, float W, float H, const FLinearColor& 
 
 void APressureHUD::DrawCrosshair(const FVector2D& Center, const UPressureGameUserSettings& Settings)
 {
+	if (HitMarkerLeft > 0.f)
+	{
+		HitMarkerLeft -= FApp::GetDeltaTime();
+		const FLinearColor Mark = bHitMarkerKill ? HudRed : HudWhite;
+		for (const FVector2D& Corner : { FVector2D(-1, -1), FVector2D(1, -1), FVector2D(-1, 1), FVector2D(1, 1) })
+		{
+			const FVector2D In = Center + Corner * S(9.f);
+			const FVector2D Out = Center + Corner * S(bHitMarkerKill ? 22.f : 17.f);
+			DrawLine(In.X, In.Y, Out.X, Out.Y, Mark, S(3.f));
+		}
+	}
 	const FLinearColor Color = Settings.GetCrosshairColor();
 	const FLinearColor OutlineColor(0.f, 0.f, 0.f, Color.A);
 	const float Size = FMath::RoundToFloat(Settings.CrosshairSize);

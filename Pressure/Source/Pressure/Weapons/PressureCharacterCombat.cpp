@@ -11,9 +11,11 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "PressureHUD.h"
 #include "PressureMovementComponent.h"
 #include "PressureShip.h"
 #include "TimerManager.h"
+#include "Weapons/PressureHitSpray.h"
 #include "Weapons/PressureMelee.h"
 #include "Weapons/PressureSparringDummy.h"
 
@@ -21,6 +23,12 @@ namespace
 {
 	constexpr float ChainJitterTolerance = 0.25f; // the server hears of punches slightly late or early
 	constexpr float AttackRateSlack = 0.8f;       // share of the clip that must pass before the next attack
+
+	/** Where the spray goes: on the near side of the target, not inside it. */
+	FVector SprayPoint(const FVector& From, const FVector& Target)
+	{
+		return Target + (From - Target).GetSafeNormal() * 45.f + FVector(0.f, 0.f, 25.f);
+	}
 }
 
 void APressureCharacter::AddStrike(int32 Punch, bool bFinisher)
@@ -107,10 +115,69 @@ void APressureCharacter::ServerAttack_Implementation(int8 Punch)
 	ServerNextAttack = Now + Duration * AttackRateSlack;
 	MulticastAttackAnim(Punch);
 
-	const float Impact = bYoyo ? FPressureLoadoutRules::YoyoRelease + FPressureLoadoutRules::YoyoOut
-		: Duration * FPressureMeleeRules::PunchImpactFraction;
 	FTimerHandle Handle;
-	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateUObject(this, &APressureCharacter::ResolveHit, static_cast<int32>(Punch)), Impact, false);
+	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateUObject(this, &APressureCharacter::ResolveHit, static_cast<int32>(Punch)), ImpactDelay(Punch), false);
+}
+
+float APressureCharacter::ImpactDelay(int32 Punch) const
+{
+	if (Punch == INDEX_NONE)
+	{
+		return FPressureLoadoutRules::YoyoRelease + FPressureLoadoutRules::YoyoOut;
+	}
+	const UAnimSequenceBase* Clip = LoadedPunches.IsValidIndex(Punch) ? LoadedPunches[Punch].Get() : nullptr;
+	return Clip ? Clip->GetPlayLength() / FPressureLoadoutRules::Kit(LoadoutClass).PunchRate * FPressureMeleeRules::PunchImpactFraction : 0.1f;
+}
+
+// ---------------------------------------------------------------- how a hit feels
+
+void APressureCharacter::PredictHit(int32 Punch)
+{
+	const AActor* Target = bDead ? nullptr : FindMeleeTarget(Punch);
+	if (!Target)
+	{
+		return;
+	}
+	APressureHitSpray::Burst(GetWorld(), SprayPoint(GetActorLocation(), Target->GetActorLocation()));
+	PlaySfx(ESfx::Hit, 1.f, FMath::FRandRange(0.93f, 1.07f));
+	// Freeze your own arms and aim for a beat. Never the world clock: that would stop everyone.
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (PC && !bHitFrozen)
+	{
+		bHitFrozen = true;
+		GetFirstPersonMesh()->GlobalAnimRateScale = 0.f;
+		PC->SetIgnoreLookInput(true);
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, this, &APressureCharacter::EndHitFreeze, FPressureMeleeRules::HitFreeze, false);
+	}
+}
+
+void APressureCharacter::EndHitFreeze()
+{
+	if (!bHitFrozen)
+	{
+		return;
+	}
+	bHitFrozen = false;
+	GetFirstPersonMesh()->GlobalAnimRateScale = 1.f;
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		PC->SetIgnoreLookInput(false);
+	}
+}
+
+void APressureCharacter::EndPlay(const EEndPlayReason::Type Reason)
+{
+	EndHitFreeze(); // or the controller would keep ignoring your mouse
+	Super::EndPlay(Reason);
+}
+
+void APressureCharacter::MulticastHit_Implementation(FVector_NetQuantize At)
+{
+	if (!IsLocallyControlled()) // the attacker already drew their own
+	{
+		APressureHitSpray::Burst(GetWorld(), At);
+	}
 }
 
 void APressureCharacter::MulticastAttackAnim_Implementation(int8 Punch)
@@ -203,6 +270,7 @@ void APressureCharacter::ResolveHit(int32 Punch)
 		return;
 	}
 	UGameplayStatics::ApplyDamage(Target, Dealt, GetController(), this, UDamageType::StaticClass());
+	MulticastHit(SprayPoint(GetActorLocation(), Target->GetActorLocation()));
 
 	// Landing all three in order is the finisher.
 	if (Punch != INDEX_NONE)
@@ -222,6 +290,15 @@ void APressureCharacter::ClientHitConfirmed_Implementation(int8 Punch, bool bFin
 	if (!HasAuthority()) // the host already counted it
 	{
 		AddStrike(Punch, bFinisher);
+	}
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
+	{
+		HUD->ShowHitMarker(bKill);
+	}
+	if (bKill)
+	{
+		PlaySfx(ESfx::Kill);
 	}
 }
 
@@ -246,6 +323,7 @@ void APressureCharacter::OnRep_Dead()
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	if (IsLocallyControlled())
 	{
+		EndHitFreeze();
 		bPunchQueued = false;
 		EndYoyoThrow();
 		DisableInput(Cast<APlayerController>(GetController()));

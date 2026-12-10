@@ -17,6 +17,7 @@
 #include "PressureShip.h"
 #include "PressureShipIntro.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
 #include "Weapons/PressureStation.h"
@@ -174,6 +175,8 @@ void APressureCharacter::AttackPressed()
 		YoyoThrowStart = GetWorld()->GetTimeSeconds();
 		--YoyoAmmo;
 		ServerAttack(-1);
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateUObject(this, &APressureCharacter::PredictHit, static_cast<int32>(INDEX_NONE)), ImpactDelay(INDEX_NONE), false);
 	}
 }
 
@@ -202,6 +205,8 @@ void APressureCharacter::PlayPunch()
 		LastPunch = Punch;
 		PunchEndTime = Now + LoadedPunches[Punch]->GetPlayLength() / Rate;
 		ServerAttack(static_cast<int8>(Punch));
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateUObject(this, &APressureCharacter::PredictHit, Punch), ImpactDelay(Punch), false);
 	}
 }
 

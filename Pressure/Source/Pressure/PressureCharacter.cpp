@@ -227,6 +227,8 @@ const TCHAR* APressureCharacter::SfxAssetName(ESfx Sfx)
 	case ESfx::WallRunLoop:    return TEXT("S_WallRunLoop");
 	case ESfx::JumpVoice:      return TEXT("S_JumpVoice");
 	case ESfx::BarGrab:        return TEXT("S_BarGrab");
+	case ESfx::Hit:        return TEXT("S_Hit");
+	case ESfx::Kill:        return TEXT("S_Kill");
 	default:                   return TEXT("");
 	}
 }

@@ -3,7 +3,7 @@ Synthesizes simple placeholder movement sounds (no audio assets needed) and impo
 /Game/Pressure/Audio with the names APressureCharacter loads:
 
   S_Jump, S_Land, S_SlideLoop (looping), S_Dash, S_WallRun, S_Mantle, S_GrappleFire, S_GrappleRelease,
-  S_WallRunLoop (looping), S_JumpVoice (the "huh" on a jump), S_BarGrab
+  S_WallRunLoop (looping), S_JumpVoice (the "huh" on a jump), S_BarGrab, S_Hit, S_Kill (melee)
 
 Replace any of them with real recordings later by importing a sound with the same name.
 
@@ -163,6 +163,16 @@ def make_sounds():
     n = seconds(0.25)
     ring = mix(*(scale(sine_sweep(n, f, f * 0.998, d), g) for f, d, g in ((520, 14.0, 0.5), (1310, 18.0, 0.3), (2150, 24.0, 0.15))))
     sounds["S_BarGrab"] = normalize(mix(click(n, 0.6, 0.006), ring), 0.7)
+
+    # Hit: a hard, short thud with a sharp crack on top.
+    n = seconds(0.11)
+    crack = [a * e for a, e in zip(highpass(noise(n), 0.4), envelope(n, seconds(0.001), seconds(0.05)))]
+    sounds["S_Hit"] = normalize(mix(scale(sine_sweep(n, 220, 60, 12.0), 1.0), scale(crack, 0.5), scale(click(n, 0.8, 0.004), 0.6)), 0.85)
+
+    # Kill: the same blow, lower and longer, with a crunch behind it.
+    n = seconds(0.32)
+    crunch = [a * e for a, e in zip(lowpass(noise(n), lambda i: 0.25), envelope(n, seconds(0.002), seconds(0.26)))]
+    sounds["S_Kill"] = normalize(mix(scale(sine_sweep(n, 130, 32, 6.0), 1.0), scale(crunch, 0.7), scale(click(n, 0.7, 0.008), 0.5)), 0.9)
     return sounds
 def resonator(samples, freq, bandwidth):
     """Two-pole resonant filter: a single formant at freq (Hz) with the given bandwidth (Hz)."""
