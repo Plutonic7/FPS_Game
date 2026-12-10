@@ -58,23 +58,23 @@ bool FMeleeFeedLines::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMeleeSparring, "Pressure.Melee.DummySwingsAndRecovers", MeleeFlags)
 bool FMeleeSparring::RunTest(const FString&)
 {
-	using E = EPressureDummyState;
+	using EDummy = EPressureDummyState;
 	FPressureSparring D;
 	TestFalse(TEXT("nobody near"), D.Tick(10.f, false));
 	TestFalse(TEXT("not yet"), D.Tick(1.8f, true));
-	TestTrue(TEXT("still waiting"), D.State == E::Idle);
+	TestTrue(TEXT("still waiting"), D.State == EDummy::Idle);
 	D.Tick(0.2f, true);
-	TestTrue(TEXT("winds up first"), D.State == E::WindUp);
+	TestTrue(TEXT("winds up first"), D.State == EDummy::WindUp);
 	TestFalse(TEXT("no early hit"), D.Tick(0.5f, true));
 	TestTrue(TEXT("swing lands after 0.6 s"), D.Tick(0.2f, true));
 	TestEqual(TEXT("takes damage"), D.Hurt(35.f), 35.f);
 	D.Tick(2.f, true); // winding up again
 	TestEqual(TEXT("overkill is clipped"), D.Hurt(100.f), 65.f);
-	TestTrue(TEXT("down"), D.State == E::Down);
+	TestTrue(TEXT("down"), D.State == EDummy::Down);
 	TestEqual(TEXT("can't hurt it while down"), D.Hurt(10.f), 0.f);
 	TestFalse(TEXT("a killed wind-up never lands"), D.Tick(1.f, true));
 	D.Tick(2.1f, true);
-	TestTrue(TEXT("back up"), D.State == E::Idle);
+	TestTrue(TEXT("back up"), D.State == EDummy::Idle);
 	TestEqual(TEXT("at full health"), D.Health, 100.f);
 	return true;
 }
