@@ -2,6 +2,11 @@
 
 #include "PressurePlayerController.h"
 #include "PressureMatchSubsystem.h"
+#include "PressureShip.h"
+#include "PressureShipHUD.h"
+#include "PressureShipRules.h"
+#include "EngineUtils.h"
+#include "TimerManager.h"
 #include "Blueprint/UserWidget.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -88,6 +93,16 @@ void APressurePlayerController::SetupInputComponent()
 	}
 
 	RebuildKeyBindings();
+
+	// Ship hub keys. Non-consuming, so Space still jumps.
+	for (const FKey& Key : { EKeys::E, EKeys::Gamepad_FaceButton_Top })
+	{
+		InputComponent->BindKey(Key, IE_Pressed, this, &APressurePlayerController::Interact).bConsumeInput = false;
+	}
+	for (const FKey& Key : { EKeys::SpaceBar, EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom })
+	{
+		InputComponent->BindKey(Key, IE_Pressed, this, &APressurePlayerController::SkipShipIntro).bConsumeInput = false;
+	}
 
 	if (UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(InputComponent))
 	{
@@ -253,5 +268,47 @@ void APressurePlayerController::PressurePhase(int32 Phase)
 	if (UPressureMatchSubsystem* Match = UPressureMatchSubsystem::Get(this))
 	{
 		Match->SetPhase(Phase);
+	}
+}
+
+void APressurePlayerController::Interact()
+{
+	const APressureShipHUD* ShipHUD = GetHUD<APressureShipHUD>();
+	if (ShipHUD && !ShipHUD->IsIntroPlaying() && APressureLaunchTable::FindInReach(GetPawn()))
+	{
+		ServerRequestForceStart(true);
+	}
+}
+
+void APressurePlayerController::PressureForceStart(float DelaySeconds)
+{
+	if (DelaySeconds > 0.f)
+	{
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this] { ServerRequestForceStart(false); }), DelaySeconds, false);
+		return;
+	}
+	ServerRequestForceStart(false);
+}
+
+void APressurePlayerController::SkipShipIntro()
+{
+	if (APressureShipHUD* ShipHUD = GetHUD<APressureShipHUD>())
+	{
+		ShipHUD->SkipIntro();
+	}
+}
+
+void APressurePlayerController::ServerRequestForceStart_Implementation(bool bNeedReach)
+{
+	// On the server, only the host's own controller is local.
+	const bool bIsHost = IsLocalController();
+	for (TActorIterator<APressureLaunchTable> It(GetWorld()); It; ++It)
+	{
+		if (FPressureShipRules::CanForceStart(bIsHost, It->IsCounting())
+			&& (!bNeedReach || APressureLaunchTable::FindInReach(GetPawn()) == *It))
+		{
+			It->StartCountdown();
+		}
 	}
 }

@@ -42,6 +42,12 @@ public:
 	UFUNCTION(Exec)
 	void PressurePhase(int32 Phase = 2);
 
+	/** Ship hub: use the launch table (E / gamepad Y). Also the console command "PressureForceStart",
+	 *  which skips the reach check and can wait first ("PressureForceStart 20"), for testing. Host only. */
+	void Interact();
+	UFUNCTION(Exec)
+	void PressureForceStart(float DelaySeconds = 0.f);
+
 protected:
 	/** Template mapping contexts: only used for mobile touch controls now. */
 	UPROPERTY(EditAnywhere, Category="Input|Input Mappings")
@@ -87,5 +93,9 @@ protected:
 	bool ShouldUseTouchControls() const;
 
 private:
+	void SkipShipIntro();
+	/** A server RPC lives here because clients don't own the table actor. */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestForceStart(bool bNeedReach);
 	void OpenMenu();
 };

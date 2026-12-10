@@ -358,3 +358,28 @@ Respawns:
 
 Competitive balance:
 PRESSURE must be designed around meaningful counterplay. The following problems require particular attention: infinite combo loops, parry spam, excessive cooldown reduction, unkillable defensive builds, permanent aerial advantages, runaway economic snowballing, unavoidable team combos, excessive movement advantages, objective camping, excessive downtime after elimination. Countermeasures include STAGGER decay, combo escape opportunities, cooldown floors, diminishing returns, territory resistance, controlled respawn timing and objective capture restrictions.
+
+11. Personal Spaceship, Lobby & Matchmaking
+
+Spaceship hub:
+  Each player is assigned a personal spaceship, their main hub between matches for socialising, customising equipment, preparing for games and accessing other features.
+  Sleek, modern, professional design in black, dark grey and muted colours. Streamlined exterior with clean edges and high-quality textures; futuristic but realistic. The interior matches.
+  Dark ambient lighting by default; players can customise lighting and atmosphere.
+  While aboard, the ship orbits on the outskirts of a vibrant, Earth-like green planet (green landmasses, visible oceans, atmospheric lighting), visible through the primary control room windows.
+
+Interior layout:
+  Three bedrooms, a central hallway, a piloting station (primary gathering area), a map display room with a large holographic or digital map of the game world and upcoming destinations, and customisation areas.
+  Bedroom doors unlock according to lobby size (two players: two bedrooms open, the third locked).
+  Stations for classes, weapons, attachments, skills and equipment, plus a training dummy for testing weapons, aiming and abilities.
+  Quest system on board, e.g. land a set number of consecutive melee hit combos, or reach a combo level in combat with certain items.
+  First load: a short intro animation of the player's character waking up and getting out of bed.
+
+Lobbies and matchmaking:
+  Players can host a lobby on their ship; friends and other players can join, explore it and see everyone's cosmetics and customisation.
+  A party stays together on the host's ship while matchmaking.
+
+Planetary deployment:
+  When a match is found, the ship leaves orbit and descends toward the planet, with a loading screen during the descent. It reappears near the surface, makes its final approach and lands in a designated deployment zone. The side doors open, which is the transition from lobby to active gameplay.
+
+Post-match rewards:
+  Winning grants exclusive rewards on the end-of-game screen (character cosmetics, ship customisation, personal upgrades), giving winning meaning and players a reason to keep playing.

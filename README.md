@@ -9,15 +9,15 @@ Download the latest zip from [Releases](https://github.com/Plutonic7/FPS_Game/re
 
 | File | What it does |
 |---|---|
-| `Play-Solo.bat` | Opens the movement gym on your own |
-| `Host.bat` | Hosts a game. Allow it through Windows Firewall when asked (UDP port 7777). |
+| `Play-Solo.bat` | Starts you in your ship. Walk to the table in the map room and press E to start a match |
+| `Host.bat` | Hosts a lobby in your ship (you start the match at the table). Allow it through Windows Firewall when asked (UDP port 7777). |
 | `Join.bat` | Asks for the host's IP address and joins |
 
 Hosting works on the same network, or over a VPN like Tailscale or ZeroTier. Playing over the internet otherwise needs the host to forward UDP 7777 on their router.
 
 ## The movement gym
 
-`Lvl_MovementGym` is the default map: a compact 40 m × 32 m arena, labelled in-game, with a 1 m floor grid.
+`Lvl_MovementGym` (`Play-Gym.bat`) is a compact 40 m × 32 m arena, labelled in-game, with a 1 m floor grid.
 
 | Station | Tests |
 |---|---|
