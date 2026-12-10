@@ -6,7 +6,6 @@
 #include "PressureGameUserSettings.h"
 #include "PressureMapMarkers.h"
 #include "PressureShip.h"
-#include "PressureShipIntro.h"
 #include "Weapons/PressureStation.h"
 #include "Engine/Canvas.h"
 #include "Engine/GameInstance.h"
@@ -18,46 +17,6 @@
 
 using namespace PressureHUDStyle;
 
-void APressureShipHUD::Tick(float DeltaSeconds)
-{
-	Super::Tick(DeltaSeconds);
-
-	APlayerController* PC = GetOwningPlayerController();
-	ACharacter* Character = PC ? Cast<ACharacter>(PC->GetPawn()) : nullptr;
-	if (bIntroDecided || !Character || !Character->HasActorBegunPlay())
-	{
-		return;
-	}
-	bIntroDecided = true;
-
-	// Once per game session, and only for players who spawned in a bedroom.
-	UPressureShipSession* Session = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPressureShipSession>() : nullptr;
-	bool bInBedroom = false;
-	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
-	{
-		bInBedroom |= It->PlayerStartTag.ToString().StartsWith(TEXT("Bedroom"))
-			&& FVector::Dist2D(It->GetActorLocation(), Character->GetActorLocation()) < 100.f;
-	}
-	if (bInBedroom && Session && !Session->bIntroPlayed)
-	{
-		Session->bIntroPlayed = true;
-		Intro = APressureShipIntro::Play(PC, Character);
-	}
-}
-
-void APressureShipHUD::SkipIntro()
-{
-	if (IsIntroPlaying())
-	{
-		Intro->Finish();
-	}
-}
-
-bool APressureShipHUD::IsIntroPlaying() const
-{
-	return IsValid(Intro) && !Intro->IsFinished();
-}
-
 void APressureShipHUD::DrawHUD()
 {
 	AHUD::DrawHUD(); // not Super: the match's objectives, minimap and teammates don't exist here
@@ -66,11 +25,6 @@ void APressureShipHUD::DrawHUD()
 		return;
 	}
 	const FVector2D Center(FMath::RoundToFloat(Canvas->ClipX * 0.5f), FMath::RoundToFloat(Canvas->ClipY * 0.5f));
-	if (IsIntroPlaying())
-	{
-		Text(TEXT("[SPACE]  SKIP"), Center.X, Canvas->ClipY - S(80.f), S(18.f), HudLabel, 1);
-		return;
-	}
 
 	const UPressureGameUserSettings& Settings = *UPressureGameUserSettings::Get();
 	const APawn* Pawn = GetOwningPawn();
