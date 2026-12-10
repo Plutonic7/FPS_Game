@@ -1,6 +1,8 @@
 // PRESSURE - the ship hub: game mode, bedroom doors and the force-start launch table.
 
 #include "PressureShip.h"
+#include "Weapons/PressureSparringDummy.h"
+#include "Weapons/PressureStation.h"
 #include "PressureShipHUD.h"
 #include "PressureShipRules.h"
 #include "Pressure.h"
@@ -33,6 +35,19 @@ APressureShipGameMode::APressureShipGameMode()
 	if (PawnFinder.Succeeded()) { DefaultPawnClass = PawnFinder.Class; }
 	if (ControllerFinder.Succeeded()) { PlayerControllerClass = ControllerFinder.Class; }
 	HUDClass = APressureShipHUD::StaticClass();
+}
+
+void APressureShipGameMode::BeginPlay()
+{
+	Super::BeginPlay();
+	for (TActorIterator<APressureStation> It(GetWorld()); It; ++It)
+	{
+		if (It->Kind == EPressureStationKind::Dummy)
+		{
+			// The station sits on the deck; the dummy's origin is at a player's middle height.
+			GetWorld()->SpawnActor<APressureSparringDummy>(It->GetActorLocation() + FVector(0.f, 0.f, 96.f), It->GetActorRotation());
+		}
+	}
 }
 
 AActor* APressureShipGameMode::ChoosePlayerStart_Implementation(AController* Player)

@@ -6,6 +6,7 @@
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
 #include "PressureCharacter.h"
+#include "Weapons/PressureSparringDummy.h"
 
 APressureStation::APressureStation()
 {
@@ -51,7 +52,12 @@ FString APressureStation::Prompt(const APressureCharacter& Character) const
 	case EPressureStationKind::Workshop:
 		return Character.GetItemLevel(EPressureItem::Yoyo) > 0 ? TEXT("TWIN ORBIT EQUIPPED") : TEXT("[E]  BUILD TWIN ORBIT YOYO");
 	case EPressureStationKind::Dummy:
-		return TEXT("TRAINING DUMMY  ·  STRIKE TO BUILD A COMBO");
+		for (TActorIterator<APressureSparringDummy> It(GetWorld()); It; ++It)
+		{
+			return It->GetHealth() > 0.f ? FString::Printf(TEXT("TRAINING DUMMY  ·  %d HP  ·  IT SWINGS BACK"), FMath::CeilToInt(It->GetHealth()))
+				: FString(TEXT("TRAINING DUMMY  ·  DOWN"));
+		}
+		return TEXT("TRAINING DUMMY");
 	case EPressureStationKind::Storage:
 		return TEXT("[E]  STORAGE LOCKER");
 	default:

@@ -19,6 +19,8 @@ class PRESSURE_API APressureShipGameMode : public APressureGameMode
 
 public:
 	APressureShipGameMode();
+	/** Puts a sparring dummy on every training dummy station. */
+	virtual void BeginPlay() override;
 
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 	virtual void Logout(AController* Exiting) override;

@@ -15,6 +15,7 @@
 #include "PressureShip.h"
 #include "TimerManager.h"
 #include "Weapons/PressureMelee.h"
+#include "Weapons/PressureSparringDummy.h"
 
 namespace
 {
@@ -167,6 +168,13 @@ AActor* APressureCharacter::FindMeleeTarget(int32 Punch) const
 			}
 		}
 	}
+	for (TActorIterator<APressureSparringDummy> It(GetWorld()); It; ++It)
+	{
+		if (It->GetHealth() > 0.f)
+		{
+			Consider(*It);
+		}
+	}
 	return Best;
 }
 
@@ -176,17 +184,20 @@ void APressureCharacter::ResolveHit(int32 Punch)
 	{
 		return;
 	}
-	APressureCharacter* Target = Cast<APressureCharacter>(FindMeleeTarget(Punch));
+	AActor* Target = FindMeleeTarget(Punch);
 	if (!Target)
 	{
 		return;
 	}
+	const APressureCharacter* Player = Cast<APressureCharacter>(Target);
+	const APressureSparringDummy* Dummy = Cast<APressureSparringDummy>(Target);
+	auto TargetHealth = [Player, Dummy]() { return Player ? Player->GetHealth() : Dummy->GetHealth(); };
 	const double Now = GetWorld()->GetTimeSeconds();
 	// Both read before this hit is added to the chain.
 	const float Percent = Combo.Percent(Now);
 	const int32 Rank = Combo.IsLive(Now) ? Combo.Rank() : 0;
 	const float Rate = FPressureLoadoutRules::Kit(LoadoutClass).PunchRate;
-	const float Dealt = FPressureMeleeRules::Dealt(FPressureMeleeRules::Damage(Punch, Percent, Rate), Target->GetHealth());
+	const float Dealt = FPressureMeleeRules::Dealt(FPressureMeleeRules::Damage(Punch, Percent, Rate), TargetHealth());
 	if (Dealt <= 0.f)
 	{
 		return;
@@ -202,8 +213,8 @@ void APressureCharacter::ResolveHit(int32 Punch)
 	AddStrike(Punch, bFinisher);
 	Health = FMath::Min(MaxHealth, Health + Dealt * FPressureMeleeRules::HealShare(Rank));
 	UE_LOG(LogTemp, Log, TEXT("Hit %s for %.1f (combo %.0f%%, rank %d), target health %.1f"),
-		*Target->GetName(), Dealt, Percent * 100.f, Rank, Target->GetHealth());
-	ClientHitConfirmed(static_cast<int8>(Punch), bFinisher, Target->GetHealth() <= 0.f);
+		*Target->GetName(), Dealt, Percent * 100.f, Rank, TargetHealth());
+	ClientHitConfirmed(static_cast<int8>(Punch), bFinisher, TargetHealth() <= 0.f);
 }
 
 void APressureCharacter::ClientHitConfirmed_Implementation(int8 Punch, bool bFinisher, bool bKill)

@@ -36,3 +36,58 @@ struct FPressureMeleeRules
 	/** The chain can always restart from the right; otherwise only the next punch is allowed. */
 	static bool AcceptsPunch(int32 Punch, int32 LastPunch) { return Punch == 0 || (Punch > 0 && Punch < 3 && Punch == LastPunch + 1); }
 };
+
+enum class EPressureDummyState : uint8 { Idle, WindUp, Down };
+
+/** The training dummy's loop: wait, wind up, swing; knocked down at no health, then back. */
+struct FPressureSparring
+{
+	static constexpr float MaxHealth = 100.f;
+	static constexpr float SwingEvery = 2.5f;
+	static constexpr float WindUpTime = 0.6f;
+	static constexpr float DownTime = 3.f;
+	static constexpr float Reach = 260.f;
+	static constexpr float SwingDamage = 20.f;
+
+	float Health = MaxHealth;
+	EPressureDummyState State = EPressureDummyState::Idle;
+	float Timer = 0.f; // seconds in this state
+
+	/** True on the frame the swing lands. */
+	bool Tick(float DeltaSeconds, bool bPlayerNear)
+	{
+		if (State == EPressureDummyState::Idle && !bPlayerNear)
+		{
+			Timer = 0.f;
+			return false;
+		}
+		Timer += DeltaSeconds;
+		const float Length = State == EPressureDummyState::Idle ? SwingEvery - WindUpTime
+			: State == EPressureDummyState::WindUp ? WindUpTime : DownTime;
+		if (Timer < Length)
+		{
+			return false;
+		}
+		const bool bSwing = State == EPressureDummyState::WindUp;
+		if (State == EPressureDummyState::Down)
+		{
+			Health = MaxHealth;
+		}
+		State = State == EPressureDummyState::Idle ? EPressureDummyState::WindUp : EPressureDummyState::Idle;
+		Timer = 0.f;
+		return bSwing;
+	}
+
+	/** Returns the damage actually taken. */
+	float Hurt(float Damage)
+	{
+		const float Taken = State == EPressureDummyState::Down ? 0.f : FPressureMeleeRules::Dealt(Damage, Health);
+		Health -= Taken;
+		if (Taken > 0.f && Health <= 0.f)
+		{
+			State = EPressureDummyState::Down;
+			Timer = 0.f;
+		}
+		return Taken;
+	}
+};
