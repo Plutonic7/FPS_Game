@@ -49,6 +49,7 @@ bool FComboRich::RunTest(const FString&)
 		C.Add(Move, T += 0.25);
 	}
 	TestEqual(TEXT("a long linked chain is S"), C.Rank(), 4);
+	TestEqual(TEXT("S is 100%"), C.Percent(T), 1.f);
 	C.Add(E::Dash, T + 10.0);
 	TestEqual(TEXT("a new chain starts at D"), C.Rank(), 0);
 	return true;

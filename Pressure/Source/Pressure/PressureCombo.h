@@ -99,8 +99,16 @@ struct FPressureCombo
 	/** 0 = D, 1 = C, 2 = B, 3 = A, 4 = S. */
 	int32 Rank() const
 	{
-		const float Value = Score * Multiplier();
-		const int32 ByValue = Value >= 600.f ? 4 : Value >= 380.f ? 3 : Value >= 220.f ? 2 : Value >= 90.f ? 1 : 0;
+		const float Value = CappedValue();
+		return Value >= 600.f ? 4 : Value >= 380.f ? 3 : Value >= 220.f ? 2 : Value >= 90.f ? 1 : 0;
+	}
+
+	/** How far the chain is towards S, 0..1. Damage scales with this. */
+	float Percent(double Now) const { return IsLive(Now) ? FMath::Min(CappedValue() / 600.f, 1.f) : 0.f; }
+
+	/** The chain's value, held just under the next rank when it lacks the variety for it. */
+	float CappedValue() const
+	{
 		int32 Kinds = 0, SkillKinds = 0;
 		for (int32 i = 0; i < Num; ++i)
 		{
@@ -109,7 +117,9 @@ struct FPressureCombo
 		}
 		const int32 L = LinkCounts.Num();
 		const int32 Cap = (L >= 3 && Kinds >= 5) ? 4 : (L >= 2 && Kinds >= 4) ? 3 : (L >= 1 && Kinds >= 3) ? 2 : (L >= 1 || SkillKinds >= 2) ? 1 : 0;
-		return FMath::Min(ByValue, Cap);
+		static constexpr float Ceilings[] = { 89.f, 219.f, 379.f, 599.f };
+		const float Value = Score * Multiplier();
+		return Cap == 4 ? Value : FMath::Min(Value, Ceilings[Cap]);
 	}
 
 private:
