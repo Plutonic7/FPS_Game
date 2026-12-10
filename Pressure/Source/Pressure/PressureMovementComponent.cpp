@@ -177,6 +177,13 @@ UPressureMovementComponent::UPressureMovementComponent()
 	JumpZVelocity = 520.f;
 	GravityScale = 0.65f;             // 1.4 -> 1.0 -> 0.65 (2026-12-09): floaty, low-gravity jumps
 
+	// Ground grip (2026-12-10: "friction is way too high"). Engine defaults were 8 / 2 / 2048, which
+	// stopped you in about 0.05 s. Now a stop from walk speed takes about 0.3 s, and moving faster
+	// than walk speed (landing with momentum) uses OverspeedFrictionScale on top of this.
+	GroundFriction = 3.f;
+	BrakingFrictionFactor = 1.f;
+	BrakingDecelerationWalking = 512.f; // scaled by SpeedScale below
+
 	// Air: keep momentum. Air strafing needs AirControl > 0 because the engine scales the
 	// input acceleration by it before CalcVelocity sees it; we only use its direction.
 	AirControl = 1.f;
@@ -194,7 +201,7 @@ UPressureMovementComponent::UPressureMovementComponent()
 
 	// ---- speed scale (see the class comment). Change TargetWalkSpeed to retune everything at once.
 	constexpr float BaseWalkSpeed = 325.f;
-	constexpr float TargetWalkSpeed = 650.f; // 1500 felt far too fast (2026-12-09)
+	constexpr float TargetWalkSpeed = 520.f; // 1500 felt far too fast (2026-12-09); 650 -> 520, a 20% nerf (2026-12-10)
 	constexpr float SpeedScale = TargetWalkSpeed / BaseWalkSpeed;
 	for (float* Value : {
 		&MaxWalkSpeed, &MaxAcceleration, &BrakingDecelerationWalking, &MaxWalkSpeedCrouched,
@@ -559,7 +566,13 @@ void UPressureMovementComponent::CalcVelocity(float DeltaTime, float Friction, b
 		// During a dash's short window, no ground friction or braking: the burst carries along the
 		// ground instead of being eaten in a few frames. Input can still steer it.
 		const bool bDashCarries = IsDashing() && MovementMode == MOVE_Walking;
-		Super::CalcVelocity(DeltaTime, bDashCarries ? 0.f : Friction, bFluid, bDashCarries ? 0.f : BrakingDeceleration);
+		// Faster than walk speed on the ground (just landed from a bhop, slide, grapple or dash):
+		// glide back down to walk speed instead of stopping dead. Based on speed only, not on a
+		// timer, so client and server always agree without another saved-move field.
+		const bool bOverspeed = MovementMode == MOVE_Walking
+			&& Velocity.SizeSquared2D() > FMath::Square(GetMaxSpeed() * 1.05f);
+		const float Scale = bDashCarries ? 0.f : (bOverspeed ? OverspeedFrictionScale : 1.f);
+		Super::CalcVelocity(DeltaTime, Friction * Scale, bFluid, BrakingDeceleration * Scale);
 		return;
 	}
 
@@ -1121,9 +1134,16 @@ void UPressureMovementComponent::PerformDash()
 		DashChargesFullTime = FMath::Max(GetWorld()->GetTimeSeconds(), DashChargesFullTime) + DashCooldown;
 	}
 
-	// Dash where you're steering; with no input, dash where you're facing.
-	const FVector Input = Acceleration.GetSafeNormal2D();
-	const FVector DashDir = Input.IsNearlyZero() ? UpdatedComponent->GetForwardVector().GetSafeNormal2D() : Input;
+	// Dash where you're looking (2026-12-10), flattened to the floor: the crosshair picks the
+	// heading, but looking up or down doesn't tilt the dash (it stays horizontal-only). The server
+	// gets the same control rotation with this move, so both sides dash the same way.
+	const AController* Controller = CharacterOwner->GetController();
+	const FVector View = (Controller ? Controller->GetControlRotation() : CharacterOwner->GetActorRotation()).Vector();
+	FVector DashDir = View.GetSafeNormal2D();
+	if (DashDir.IsNearlyZero())
+	{
+		DashDir = UpdatedComponent->GetForwardVector().GetSafeNormal2D(); // looking straight up or down
+	}
 
 	// Horizontal only: vertical speed is left exactly as it was (no hop on the ground, no
 	// change to your arc in the air).

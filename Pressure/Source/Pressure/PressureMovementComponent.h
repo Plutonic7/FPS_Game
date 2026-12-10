@@ -370,12 +370,17 @@ public:
 	virtual float GetMaxSpeed() const override;
 	virtual void BeginPlay() override;
 
+	/** Ground friction and braking multiplier while faster than walk speed (e.g. right after landing
+	 *  with momentum). Low, so you glide back down to walk speed instead of stopping dead. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Ground", meta=(ClampMin="0", ClampMax="1"))
+	float OverspeedFrictionScale = 0.15f;
+
 	/** Walking speed inside a ship (a map zone with sector code "SHIP"). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Ship", meta=(Units="CentimetersPerSecond"))
-	float ShipWalkSpeed = 450.f;
+	float ShipWalkSpeed = 360.f; // 450 before the 20% nerf (2026-12-10)
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Ladder", meta=(Units="CentimetersPerSecond"))
-	float LadderClimbSpeed = 300.f;
+	float LadderClimbSpeed = 240.f; // 300 before the 20% nerf (2026-12-10)
 
 	UFUNCTION(BlueprintPure, Category="Pressure") bool IsOnLadder() const;
 	bool IsInShip() const;
