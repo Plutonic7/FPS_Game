@@ -18,6 +18,7 @@
 #include "Engine/StaticMesh.h"
 #include "Misc/PackageName.h"
 #include "Pressure.h"
+#include "UObject/ConstructorHelpers.h"
 #include "PressureMovementComponent.h"
 
 void APressureCharacter::InitItemComponents()
@@ -45,6 +46,14 @@ void APressureCharacter::InitItemComponents()
 	};
 	GrappleDevice = MakeDevice(TEXT("Grapple Device"), GrappleBone, GrappleOffset);
 	YoyoDevice = MakeDevice(TEXT("Yoyo Device"), YoyoBone, YoyoOffset);
+
+	// The yoyo's string while it is thrown: the same stretched cylinder as the grapple rope.
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> StringMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	YoyoString = MakeDevice(TEXT("Yoyo String"), NAME_None, FTransform::Identity);
+	YoyoString->SetStaticMesh(StringMesh.Object);
+	YoyoString->SetUsingAbsoluteLocation(true);
+	YoyoString->SetUsingAbsoluteRotation(true);
+	YoyoString->SetUsingAbsoluteScale(true);
 }
 
 void APressureCharacter::BeginPlayItems()
@@ -74,6 +83,7 @@ void APressureCharacter::BeginPlayItems()
 	}
 
 	CameraRestRelative = GetFirstPersonCameraComponent()->GetRelativeTransform();
+	BeginPlayWeapons();
 	if (IsLocallyControlled())
 	{
 		RefreshItemMeshes();
@@ -135,7 +145,8 @@ void APressureCharacter::HandleItemLevelChanged(EPressureItem Item, int32 OldLev
 	}
 	RefreshItemMeshes();
 	// Levels restored right after spawn (respawn, saved loadout) don't play an inspect.
-	if (FPressureItemRules::ShouldInspect(OldLevel, NewLevel, HasActorBegunPlay()))
+	const bool bSettled = HasActorBegunPlay() && GetGameTimeSinceCreation() > 2.f;
+	if (FPressureItemRules::ShouldInspect(OldLevel, NewLevel, bSettled))
 	{
 		PlayInspect(FPressureItemRules::InspectHand(Item)); // restarts if one is already playing
 	}
@@ -188,26 +199,43 @@ void APressureCharacter::PlayInspect(EPressureHand Hand)
 		UE_LOG(LogPressure, Warning, TEXT("Inspect: clip for the %s hand is missing"), Hand == EPressureHand::Left ? TEXT("left") : TEXT("right"));
 		return;
 	}
+	PlayArmClip(Clip, 1.f, false);
+}
+
+bool APressureCharacter::PlayArmClip(UAnimSequenceBase* Clip, float Rate, bool bIsAttack)
+{
+	UWorld* World = GetWorld();
+	if (!Clip || !World)
+	{
+		return false;
+	}
+	EndYoyoThrow(); // a new clip takes the hand over
 	// Hold the camera on the body mesh for the whole clip: it stops following the head bone (the clip's
 	// idle pose would jump it) but still gets the smoothed crouch/slide view drop, like the arms do.
 	UCameraComponent* Camera = GetFirstPersonCameraComponent();
-	if (!IsInspecting() && !bCameraReturnPending)
+	if (InspectEndTime <= 0.f && !bCameraReturnPending)
 	{
 		Camera->AttachToComponent(GetMesh(), FAttachmentTransformRules::KeepWorldTransform);
 	}
 	bCameraReturnPending = false;
 	GetFirstPersonMesh()->PlayAnimation(Clip, false);
-	InspectEndTime = World->GetTimeSeconds() + Clip->GetPlayLength();
+	GetFirstPersonMesh()->SetPlayRate(Rate);
+	bAttacking = bIsAttack;
+	InspectEndTime = World->GetTimeSeconds() + Clip->GetPlayLength() / Rate;
 	CameraReturnAlpha = 1.f;
+	return true;
 }
 
 void APressureCharacter::StopInspect()
 {
-	if (!IsInspecting())
+	if (InspectEndTime <= 0.f)
 	{
 		return;
 	}
+	EndYoyoThrow();
+	bAttacking = false;
 	InspectEndTime = -1.f;
+	GetFirstPersonMesh()->SetPlayRate(1.f);
 	GetFirstPersonMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 	// Switching back doesn't re-evaluate the pose this frame, so the head bone still holds the clip's
 	// last pose. Keep the camera held one more tick and re-attach once the anim blueprint has run.
@@ -237,11 +265,13 @@ void APressureCharacter::TickItems(float DeltaSeconds)
 	{
 		ReturnCameraToHead();
 	}
-	if (IsInspecting())
+	SyncLoadout();
+	if (InspectEndTime > 0.f)
 	{
 		// Firing the grapple, dashing or mantling cancels the inspect; you're never locked out.
 		const UPressureMovementComponent* Move = GetPressureMovement();
-		const bool bAction = Move && (Move->IsGrappling() || Move->IsDashing() || Move->IsMantling());
+		// Attacks only give way to a mantle (both hands busy): you can punch mid-dash or mid-grapple.
+		const bool bAction = Move && (Move->IsMantling() || (!bAttacking && (Move->IsGrappling() || Move->IsDashing())));
 		if (bAction || (World && World->GetTimeSeconds() >= InspectEndTime))
 		{
 			StopInspect();
@@ -260,13 +290,14 @@ void APressureCharacter::TickItems(float DeltaSeconds)
 	}
 
 	const float Pitch = GetControlRotation().Pitch;
-	const bool bShow = FPressureItemRules::ShouldShowArms(IsInspecting(), Pitch, ArmsLookDownPitch);
+	const bool bShow = FPressureItemRules::ShouldShowArms(InspectEndTime > 0.f, Pitch, ArmsLookDownPitch);
 	if (bShow != bArmsShown)
 	{
 		bArmsShown = bShow;
 		GetFirstPersonMesh()->SetHiddenInGame(!bShow);
 		RefreshItemMeshes(); // visibility only, unless the level changed
 	}
+	TickYoyoThrow(DeltaSeconds);
 }
 
 void APressureCharacter::BindDebugItemKeys(UInputComponent* PlayerInputComponent)

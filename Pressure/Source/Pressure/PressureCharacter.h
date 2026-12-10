@@ -6,6 +6,7 @@
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
 #include "PressureItems.h"
+#include "Weapons/PressureLoadout.h"
 #include "PressureCharacter.generated.h"
 
 class UInputComponent;
@@ -287,7 +288,20 @@ public:
 	int32 GetItemLevel(EPressureItem Item) const;
 
 	UFUNCTION(BlueprintPure, Category="Pressure|Items")
-	bool IsInspecting() const { return InspectEndTime > 0.f; }
+	bool IsInspecting() const { return InspectEndTime > 0.f && !bAttacking; }
+
+	// ---------------------------------------------------------------- loadout + attacks (Weapons/PressureCharacterWeapons.cpp)
+
+	/** Server only: the class bay's kit replaces whatever you were carrying. */
+	void SetLoadoutClass(EPressureClass NewClass);
+	EPressureClass GetLoadoutClass() const { return LoadoutClass; }
+
+	/** Left click: throw the yoyo if you have it, otherwise punch. */
+	void AttackPressed();
+	/** Melee key: always a punch. */
+	void MeleePressed();
+
+	virtual void PossessedBy(AController* NewController) override;
 
 protected:
 	/** Arms show when you look down past this pitch (degrees; negative = down), or during an inspect. */
@@ -353,5 +367,31 @@ private:
 	UStaticMeshComponent* DeviceFor(EPressureItem Item) const;
 	void DebugUpgradeGrapple();
 	void DebugUpgradeYoyo();
+
+	UPROPERTY(ReplicatedUsing=OnRep_LoadoutClass)
+	EPressureClass LoadoutClass = EPressureClass::None;
+	UFUNCTION()
+	void OnRep_LoadoutClass();
+	/** Your machine asks for what you wore on the ship. */
+	UFUNCTION(Server, Reliable)
+	void ServerRestoreLoadout(EPressureClass Class, uint8 GrappleLevel, uint8 YoyoLevel);
+	bool bLoadoutRestored = false;
+	bool bLoadoutSyncStarted = false;
+	bool bOnShip = false;
+
+	/** Plays a clip on the first-person arms with the camera held still. False if there is no world. */
+	bool PlayArmClip(UAnimSequenceBase* Clip, float Rate, bool bIsAttack);
+	void BeginPlayWeapons();
+	void SyncLoadout();
+	void TickYoyoThrow(float DeltaSeconds);
+	void EndYoyoThrow();
+
+	UPROPERTY(VisibleAnywhere, Category="Pressure|Items")
+	TObjectPtr<UStaticMeshComponent> YoyoString;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedPunch;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedYoyoThrow;
+	bool bAttacking = false;
+	float YoyoThrowStart = -1.f;
+	float YoyoSpin = 0.f;
 };
 

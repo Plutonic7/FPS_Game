@@ -22,6 +22,9 @@ public:
 	bool IsIntroPlaying() const;
 
 private:
+	/** Banner, station waypoints, health and item panels. */
+	void DrawHubPanels(float Scale);
+
 	UPROPERTY(Transient) TObjectPtr<APressureShipIntro> Intro;
 	bool bIntroDecided = false;
 };

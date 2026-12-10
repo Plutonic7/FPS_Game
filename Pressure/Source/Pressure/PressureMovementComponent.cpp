@@ -2,6 +2,7 @@
 // Slide and wall-run approach adapted from delgoodie/Zippy (MIT License).
 
 #include "PressureMovementComponent.h"
+#include "PressureCharacter.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/OverlapResult.h"
@@ -1126,6 +1127,13 @@ void UPressureMovementComponent::ReleaseMonkeyBar()
 
 // ---------------------------------------------------------------- grapple (Titanfall 2 style)
 
+bool UPressureMovementComponent::HasGrappleItem() const
+{
+	// Checked by client and server alike. Other pawn types (no items) can always grapple.
+	const APressureCharacter* Pressure = Cast<APressureCharacter>(CharacterOwner);
+	return !Pressure || Pressure->GetItemLevel(EPressureItem::Grapple) > 0;
+}
+
 void UPressureMovementComponent::RequestGrapple()
 {
 	// Pressing while attached lets go; otherwise fire if recharged. The server re-checks both.
@@ -1171,7 +1179,7 @@ void UPressureMovementComponent::UpdateGrapple(float DeltaSeconds)
 		{
 			ReleaseGrapple();
 		}
-		else if (Grapple.CooldownRemaining <= 0.f && !IsMantling())
+		else if (Grapple.CooldownRemaining <= 0.f && !IsMantling() && HasGrappleItem())
 		{
 			FHitResult Hit;
 			if (FindGrappleTarget(Hit))

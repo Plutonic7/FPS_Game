@@ -4,7 +4,8 @@ art from ArtSource/Ship into /Game/Pressure/Ship. Edit this script, not the map,
 
   UnrealEditor-Cmd.exe Pressure.uproject -run=pythonscript -script=<path to this file> -unattended -nullrhi
 
-Uses the emissive / glass master materials made by build_reactor_map.py.
+Textures come from ArtSource/Ship/build_ship_textures.py. Uses the emissive / glass master materials
+made by build_reactor_map.py.
 
 Interior (cm, floor top Z 0, ceiling Z 400, +X = forward, +Y = starboard):
   bridge          X  800..2000, Y -700..700   windows onto the planet
@@ -26,16 +27,16 @@ SRC = os.path.join(unreal.Paths.project_dir(), "ArtSource", "Ship")
 
 CUBE = unreal.load_asset("/Game/LevelPrototyping/Meshes/SM_Cube")          # 100 cm, pivot at min corner
 CYLINDER = unreal.load_asset("/Game/LevelPrototyping/Meshes/SM_Cylinder")  # r 50, h 100, pivot at bottom centre
-GRID = unreal.load_asset("/Game/LevelPrototyping/Materials/M_PrototypeGrid")
 
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 mel = unreal.MaterialEditingLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 eal = unreal.EditorAssetLibrary
 M = {}
+TEX = {}
 
 H = 400  # ceiling
-LIGHT_SCALE = 5.0  # dim, but readable at the fixed exposure
+LIGHT_SCALE = 3.6  # dark ship: pools of light, readable at the fixed exposure
 
 
 # ================================================================ import
@@ -96,14 +97,93 @@ def _instance(name, parent):
     return mi
 
 
-def surface(name, color, rough, grid=0.7):
-    mi = _instance(name, GRID)
-    for p, v in (("SurfaceColor", 1.0), ("TopSurfaceColor", 1.0), ("GridColor", grid), ("TopGridColor", grid),
-                 ("SubGridColor", grid + 0.2), ("TopSubGridGridColor", grid + 0.2)):
-        mel.set_material_instance_vector_parameter_value(mi, p, _lc([c * v for c in color]))
-    mel.set_material_instance_scalar_parameter_value(mi, "Roughness", rough)
-    eal.save_loaded_asset(mi)
-    return mi
+def texture(name, normal=False):
+    asset = import_file(name + ".png", name)
+    if normal:
+        asset.set_editor_property("srgb", False)
+        asset.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        eal.save_loaded_asset(asset)
+    return asset
+
+
+def new_material(name):
+    path = SHIP_DIR + "/" + name
+    if eal.does_asset_exist(path):
+        eal.delete_asset(path)
+    return tools.create_asset(name, SHIP_DIR, unreal.Material, unreal.MaterialFactoryNew())
+
+
+def node(m, cls, y, **props):
+    expr = mel.create_material_expression(m, cls, -800, y)
+    for key, value in props.items():
+        expr.set_editor_property(key, value)
+    return expr
+
+
+def custom(m, code, sources, prop, y):
+    c = mel.create_material_expression(m, unreal.MaterialExpressionCustom, -300, y)
+    c.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    c.set_editor_property("code", code)
+    inputs = []
+    for input_name, _, _ in sources:
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", input_name)
+        inputs.append(ci)
+    c.set_editor_property("inputs", inputs)
+    for input_name, expr, out in sources:
+        mel.connect_material_expressions(expr, out, c, input_name)
+    mel.connect_material_property(c, "", prop)
+
+
+# Projects the texture along whichever world axis the face points down, so scaled boxes never stretch it.
+PROJECT = """
+float3 a = abs(N);
+float3 T = float3(1, 0, 0);
+float3 B = float3(0, 0, -1);
+if (a.z > a.x && a.z > a.y) B = float3(0, 1, 0);
+else if (a.x > a.y) T = float3(0, 1, 0);
+float2 uv = float2(dot(P, T), dot(P, B)) / %f;
+"""
+
+
+def textured(name, tex, tile, tint=(1.0, 1.0, 1.0), rough=0.5, metal=0.0):
+    """Lit world-projected material: tex is the T_<tex>_D / _N pair, tile its size in cm."""
+    m = new_material(name)
+    m.set_editor_property("tangent_space_normal", False)
+    pos = node(m, unreal.MaterialExpressionWorldPosition, 0)
+    nrm = node(m, unreal.MaterialExpressionVertexNormalWS, 150)
+    base = node(m, unreal.MaterialExpressionTextureObject, 300, texture=TEX[tex + "_D"])
+    bump = node(m, unreal.MaterialExpressionTextureObject, 450, texture=TEX[tex + "_N"],
+                sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    project = PROJECT % tile
+    custom(m, project + "return Texture2DSample(Tex, TexSampler, uv).rgb * float3(%f, %f, %f);" % tint,
+           [("P", pos, ""), ("N", nrm, ""), ("Tex", base, "")], unreal.MaterialProperty.MP_BASE_COLOR, 0)
+    custom(m, project + "float3 n = Texture2DSample(Tex, TexSampler, uv).rgb * 2 - 1; return normalize(T * n.x + B * n.y + N * n.z);",
+           [("P", pos, ""), ("N", nrm, ""), ("Tex", bump, "")], unreal.MaterialProperty.MP_NORMAL, 300)
+    for value, prop, y in ((rough, unreal.MaterialProperty.MP_ROUGHNESS, 600), (metal, unreal.MaterialProperty.MP_METALLIC, 700)):
+        mel.connect_material_property(node(m, unreal.MaterialExpressionConstant, y, r=value), "", prop)
+    if name.startswith("M_SH_Suit"):
+        m.set_editor_property("used_with_skeletal_mesh", True)
+    mel.recompile_material(m)
+    eal.save_loaded_asset(m)
+    return m
+
+
+def uv_material(name, tex, emissive=0.0):
+    """Uses the mesh's own UVs: the door face, or a glowing screen."""
+    m = new_material(name)
+    sample = node(m, unreal.MaterialExpressionTextureSample, 0, texture=TEX[tex])
+    if emissive:
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+        mul = node(m, unreal.MaterialExpressionMultiply, 200, const_b=emissive)
+        mel.connect_material_expressions(sample, "RGB", mul, "A")
+        mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    else:
+        mel.connect_material_property(sample, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+        mel.connect_material_property(node(m, unreal.MaterialExpressionConstant, 300, r=0.45), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.recompile_material(m)
+    eal.save_loaded_asset(m)
+    return m
 
 
 def glow(name, parent_name, color, intensity):
@@ -152,15 +232,27 @@ def custom_material(name, texture, code, additive=False, two_sided=False):
 
 
 def build_materials():
-    M["floor"] = surface("MI_SH_Floor", [0.04, 0.043, 0.05], 0.2)
-    M["wall"] = surface("MI_SH_Wall", [0.085, 0.09, 0.1], 0.5)
-    M["trim"] = surface("MI_SH_Trim", [0.022, 0.023, 0.027], 0.3, grid=0.9)
-    M["panel"] = surface("MI_SH_Panel", [0.14, 0.15, 0.165], 0.4)
-    M["fabric"] = surface("MI_SH_Fabric", [0.09, 0.1, 0.13], 0.9, grid=0.95)
-    M["hull"] = surface("MI_SH_Hull", [0.07, 0.075, 0.085], 0.32, grid=0.55)
+    for name in ("Wall", "Trim", "Ceiling", "Floor", "Fabric", "Door"):
+        TEX[name + "_D"] = texture("T_{}_D".format(name))
+        TEX[name + "_N"] = texture("T_{}_N".format(name), normal=True)
+    TEX["Screen_D"] = texture("T_Screen_D")
+    M["floor"] = textured("M_SH_Floor", "Floor", 300, (1.0, 1.0, 1.05), 0.22, 0.35)
+    M["wall"] = textured("M_SH_Wall", "Wall", 400, rough=0.45, metal=0.15)
+    M["panel"] = textured("M_SH_Panel", "Wall", 220, (1.5, 1.55, 1.65), 0.4, 0.4)
+    M["trim"] = textured("M_SH_Trim", "Trim", 200, rough=0.35, metal=0.3)
+    M["ceiling"] = textured("M_SH_Ceiling", "Ceiling", 300, rough=0.55, metal=0.4)
+    M["fabric"] = textured("M_SH_Fabric", "Fabric", 120, rough=0.95)
+    M["pillow"] = textured("M_SH_Pillow", "Fabric", 80, (2.6, 2.5, 2.4), 0.95)
+    M["hull"] = textured("M_SH_Hull", "Trim", 900, (1.8, 1.9, 2.1), 0.32, 0.7)
+    M["suit_vesper"] = textured("M_SH_SuitVesper", "Trim", 60, (2.0, 7.0, 9.0), 0.35, 0.5)
+    M["suit_loom"] = textured("M_SH_SuitLoom", "Trim", 60, (6.5, 2.5, 9.0), 0.35, 0.5)
+    M["suit_brace"] = textured("M_SH_SuitBrace", "Trim", 60, (11.0, 4.0, 1.2), 0.35, 0.5)
+    M["door"] = uv_material("M_SH_Door", "Door_D")
+    M["screen"] = uv_material("M_SH_Screen", "Screen_D", emissive=1.1)
     M["e_cool"] = glow("MI_SH_E_Cool", "M_PX_Emissive", [0.35, 0.65, 1.0], 2.0)
-    M["e_white"] = glow("MI_SH_E_White", "M_PX_Emissive", [0.8, 0.88, 1.0], 1.4)
+    M["e_white"] = glow("MI_SH_E_White", "M_PX_Emissive", [0.8, 0.88, 1.0], 3.5)
     M["e_screen"] = glow("MI_SH_E_Screen", "M_PX_Emissive", [0.04, 0.2, 0.4], 0.45)
+    M["e_red"] = glow("MI_SH_E_Red", "M_PX_Emissive", [1.0, 0.08, 0.1], 3.0)
     M["e_engine"] = glow("MI_SH_E_Engine", "M_PX_Emissive", [0.3, 0.7, 1.0], 14.0)
     glass = _instance("MI_SH_Glass", unreal.load_asset(MAT_DIR + "/M_PX_Glass"))
     mel.set_material_instance_vector_parameter_value(glass, "Color", _lc([0.02, 0.03, 0.04]))
@@ -182,7 +274,8 @@ def mesh(asset, loc, scale, mat, label, folder, collision=True, shadows=True, ro
     comp = actor.static_mesh_component
     comp.set_static_mesh(asset)
     comp.set_world_scale3d(scale)
-    comp.set_material(0, mat)
+    if mat:
+        comp.set_material(0, mat)
     if not collision:
         # Imported meshes ignore the component's setting unless default collision is off.
         comp.set_editor_property("use_default_collision", False)
@@ -239,7 +332,7 @@ def light(x, y, z, color, intensity, radius, label="Light", shadows=False):
     return place(actor, label, "Lighting")
 
 
-COOL = (0.55, 0.7, 1.0)
+COOL = (0.78, 0.86, 1.0)
 WARM = (1.0, 0.8, 0.6)
 CYAN = (0.3, 0.85, 1.0)
 
@@ -248,7 +341,7 @@ CYAN = (0.3, 0.85, 1.0)
 
 def build_shell():
     box(-1630, 2030, -730, 730, -40, 0, "Floor", "Shell", "floor")
-    box(-1630, 2030, -730, 730, H, H + 40, "Ceiling", "Shell", "trim")
+    box(-1630, 2030, -730, 730, H, H + 40, "Ceiling", "Shell", "ceiling")
     box(-1630, -1600, -730, 730, 0, H, "Wall_Aft", "Shell")
     for side, name in ((1, "Stbd"), (-1, "Port")):
         y0, y1 = side * 700, side * 730
@@ -286,7 +379,17 @@ def build_walls():
         strip(-1580, 790, y, y + 4, 2, 5, "Hall_FloorLine{}".format(y))
     for x in range(-1500, 800, 300):
         strip(x, x + 120, -4, 4, H - 4, H - 1, "Hall_Ceil{}".format(x), "e_white")
-        light(x + 60, 0, H - 50, COOL, 9.0, 450)
+        light(x + 60, 0, H - 50, COOL, 7.0, 420)
+
+
+def station(x, y, kind, label, bay_class=None, reach=180.0):
+    """An [E] station (Source/Pressure/Weapons/PressureStation.h)."""
+    actor = actors.spawn_actor_from_class(unreal.PressureStation, unreal.Vector(x, y, 0), unreal.Rotator(0, 0, 0))
+    actor.set_editor_property("kind", getattr(unreal.PressureStationKind, kind))
+    if bay_class:
+        actor.set_editor_property("bay_class", getattr(unreal.PressureClass, bay_class))
+    actor.set_editor_property("reach", reach)
+    place(actor, label, "Gameplay")
 
 
 def build_bedrooms():
@@ -296,12 +399,15 @@ def build_bedrooms():
         # Bed behind the standing spot: 100 deep x 220 long x 50 high.
         box(x - 110, x + 110, side * 580, side * 690, 0, 36, "Bed{}_Frame".format(index), "Bedrooms", "trim")
         box(x - 105, x + 105, side * 582, side * 686, 36, 50, "Bed{}_Mattress".format(index), "Bedrooms", "fabric")
-        box(x - 100, x - 55, side * 600, side * 668, 50, 60, "Bed{}_Pillow".format(index), "Bedrooms", "panel")
+        box(x - 100, x - 55, side * 600, side * 668, 50, 60, "Bed{}_Pillow".format(index), "Bedrooms", "pillow")
+        quarters(index, x, side)
         strip(x - 110, x + 110, side * 578, side * 580, 4, 8, "Bed{}_Glow".format(index))
-        strip(x - 200, x + 200, side * 696, side * 700, 230, 236, "Bed{}_WallLight".format(index))
         box(x + 170, x + 270, side * 200, side * 330, 0, 90, "Bed{}_Locker".format(index), "Bedrooms", "panel")
-        light(x, side * 450, 300, COOL, 12.0, 520, "Bedroom{}_Light".format(index), shadows=True)
-        light(x, side * 660, 215, WARM, 3.0, 260, "Bedroom{}_Warm".format(index))
+        sign("LOCKER", x + 168, side * 265, 70, 180, 16)
+        station(x + 220, side * 265, "LOCKER", "Station_Locker{}".format(index))
+        light(x, side * 400, 320, COOL, 8.0, 520, "Bedroom{}_Light".format(index), shadows=True)
+        light(x, side * 640, 160, WARM, 2.5, 220, "Bedroom{}_NookLow".format(index))
+        light(x, side * 640, 300, WARM, 2.0, 220, "Bedroom{}_NookHigh".format(index))
 
         # Capsule radius 55: spawn clear of the bed.
         start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(x, side * 520, 98), unreal.Rotator(roll=0, pitch=0, yaw=yaw))
@@ -310,9 +416,8 @@ def build_bedrooms():
 
         door = actors.spawn_actor_from_class(unreal.PressureShipDoor, unreal.Vector(x, side * 165, 0), unreal.Rotator(0, 0, 0))
         door.set_editor_property("bedroom_index", index)
-        door.get_editor_property("root_component")
         for comp in door.get_components_by_class(unreal.StaticMeshComponent):
-            comp.set_material(0, M["panel"])
+            comp.set_material(0, M["door"])
         place(door, "Door_Bedroom{}".format(index), "Gameplay")
         sign("QUARTERS {}".format(index + 1), x, side * 146, 360, yaw, 26)
 
@@ -337,29 +442,152 @@ def build_map_room():
     light(x, y, 150, CYAN, 4.0, 300, "Map_Holo")
 
 
+def screen(x0, x1, y0, y1, z0, z1, label, folder="Screens"):
+    return box(x0, x1, y0, y1, z0, z1, label, folder, "screen", collision=False, shadows=False)
+
+
+def quarters(index, x, side):
+    """Bunk above the bed, nook light bars, and a desk on the left wall."""
+    f = "Bedrooms"
+    box(x - 125, x + 125, side * 580, side * 700, 182, 198, "Bunk{}_Deck".format(index), f, "trim")
+    box(x - 105, x + 105, side * 584, side * 696, 198, 214, "Bunk{}_Mattress".format(index), f, "fabric")
+    box(x - 100, x - 55, side * 610, side * 678, 214, 226, "Bunk{}_Pillow".format(index), f, "pillow")
+    for dx in (-125, 115):
+        box(x + dx, x + dx + 10, side * 580, side * 700, 0, 330, "Bunk{}_Side{}".format(index, dx), f, "panel")
+    box(x - 125, x + 125, side * 580, side * 700, 320, 336, "Bunk{}_Top".format(index), f, "trim")
+    for z in (168, 304):
+        for dx in (-100, 6):
+            strip(x + dx, x + dx + 94, side * 694, side * 699, z, z + 10, "Bunk{}_Bar{}_{}".format(index, z, dx), "e_white")
+    box(x - 285, x - 225, side * 250, side * 450, 78, 90, "Desk{}".format(index), f, "trim")
+    box(x - 280, x - 235, side * 255, side * 290, 0, 78, "Desk{}_Leg".format(index), f, "panel")
+    screen(x - 285, x - 279, side * 300, side * 400, 115, 190, "Desk{}_Screen".format(index))
+    strip(x - 285, x - 280, side * 230, side * 238, 80, 300, "Desk{}_Bar".format(index), "e_white")
+    box(x - 280, x - 215, side * 470, side * 540, 0, 45, "Case{}".format(index), f, "trim")
+
+
+def alcove(x, name, number, suit, color):
+    """A class bay: a suit on a lit plinth between two frames, with a numbered name plate."""
+    f = "ClassBays"
+    for dx in (-100, 80):
+        box(x + dx, x + dx + 20, 610, 700, 0, 300, "Bay{}_Frame{}".format(name, dx), f, "trim")
+        for z in (40, 150, 260):
+            strip(x + dx + 6, x + dx + 14, 606, 610, z, z + 18, "Bay{}_Lamp{}_{}".format(name, dx, z), "e_white")
+    box(x - 100, x + 100, 610, 700, 300, 345, "Bay{}_Head".format(name), f, "trim")
+    box(x - 80, x + 80, 692, 700, 0, 300, "Bay{}_Back".format(name), f, "ceiling")
+    cyl(x, 650, 0, 55, 18, "Bay{}_Plinth".format(name), f, "panel")
+    cyl(x, 650, 18, 48, 2, "Bay{}_Ring".format(name), f, "e_cool", collision=False, shadows=False)
+    sign("0{}  {}".format(number, name), x, 607, 322, -90, 22, color)
+
+    body = actors.spawn_actor_from_class(unreal.SkeletalMeshActor, unreal.Vector(x, 650, 20), unreal.Rotator(0, 0, 0))
+    comp = body.skeletal_mesh_component
+    comp.set_skinned_asset_and_update(unreal.load_asset("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple"))
+    for slot in range(comp.get_num_materials()):
+        comp.set_material(slot, M[suit])
+    comp.set_collision_profile_name("NoCollision")
+    comp.set_editor_property("animation_mode", unreal.AnimationMode.ANIMATION_SINGLE_NODE)
+    comp.override_animation_data(unreal.load_asset("/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle"), True, True, 0.0, 1.0)
+    body.set_actor_rotation(unreal.Rotator(roll=0, pitch=0, yaw=180), False)  # mesh faces +Y; turn to the room
+    place(body, "Suit_" + name, f)
+    light(x, 585, 280, (color[0] / 255.0, color[1] / 255.0, color[2] / 255.0), 3.0, 320, "Bay{}_Light".format(name))
+    light(x, 540, 230, COOL, 5.0, 300, "Bay{}_Key".format(name))
+
+
+def marker(x, y, z, code, label, color):
+    actor = actors.spawn_actor_from_class(unreal.PressureObjectiveMarker, unreal.Vector(x, y, z), unreal.Rotator(0, 0, 0))
+    actor.set_editor_property("code", code)
+    actor.set_editor_property("label", label)
+    actor.set_editor_property("color", _lc(color))
+    place(actor, "Marker_" + code, "Gameplay")
+
+
 def build_stations():
-    # Customization (starboard): placeholders until the loadout screens exist.
-    for x, text in ((-180, "CLASSES"), (200, "WEAPONS &\nATTACHMENTS"), (580, "SKILLS &\nEQUIPMENT")):
-        box(x - 90, x + 90, 620, 690, 0, 95, "Station{}".format(x), "Stations", "panel")
-        box(x - 80, x + 80, 694, 698, 130, 290, "Station{}_Screen".format(x), "Stations", "e_screen", shadows=False)
-        sign(text, x, 692, 210, -90, 24, (225, 240, 255))
-        light(x, 540, 250, CYAN, 4.0, 330)
+    # Customization (starboard): class bays on the far wall. Visual only until classes exist.
+    for x, name, number, suit, color in ((-180, "VESPER", 1, "suit_vesper", (90, 220, 255)),
+                                         (200, "LOOM", 2, "suit_loom", (190, 120, 255)),
+                                         (580, "BRACE", 3, "suit_brace", (255, 150, 70))):
+        alcove(x, name, number, suit, color)
+        station(x, 560, "CLASS_BAY", "Station_" + name, name, 150.0)
     sign("LOADOUT BAY", 200, 146, 365, -90, 26)
-    light(200, 380, 340, COOL, 10.0, 600)
+    light(200, 360, 350, COOL, 5.0, 520)
+
+    # Weapon bench on the bulkhead wall, showing the real item models.
+    box(735, 800, 260, 520, 0, 90, "ArmoryBench", "Armory", "trim")
+    box(790, 800, 250, 530, 100, 300, "ArmoryRack", "Armory", "ceiling")
+    for i, y in enumerate((310, 390, 470)):
+        for kind, z, s in (("Yoyo", 240, 5.0), ("Grapple", 150, 3.0)):
+            item = unreal.load_asset("/Game/Pressure/Weapons/{0}/SM_{0}_L{1}".format(kind, i + 1))
+            mesh(item, unreal.Vector(776, y, z), unreal.Vector(s, s, s), None, "{}_L{}".format(kind, i + 1), "Armory",
+                 collision=False, rot=unreal.Rotator(roll=0, pitch=0, yaw=90))
+        strip(786, 790, y - 30, y + 30, 292, 297, "ArmoryLamp{}".format(i), "e_white")
+    sign("WORKSHOP", 788, 390, 322, 180, 18)
+    station(700, 390, "WORKSHOP", "Station_Workshop")
+    light(700, 390, 270, CYAN, 3.0, 300, "Armory_Light")
+
+    # Skills and equipment terminal on the other end wall.
+    box(-385, -320, 290, 530, 0, 95, "SkillDesk", "Skills", "trim")
+    screen(-385, -378, 300, 520, 120, 275, "SkillScreen", "Skills")
+    sign("SKILLS & EQUIPMENT", -376, 410, 305, 0, 18)
+    light(-300, 410, 220, (0.7, 0.4, 1.0), 3.0, 280, "Skill_Light")
+
     # Training bay (port): the dummy is a stand-in until weapons can hit it.
     cyl(450, -560, 0, 45, 8, "Dummy_Base", "Stations", "trim")
     cyl(450, -560, 8, 9, 70, "Dummy_Post", "Stations", "trim")
     cyl(450, -560, 78, 30, 80, "Dummy_Torso", "Stations", "panel")
     cyl(450, -560, 162, 17, 30, "Dummy_Head", "Stations", "panel")
-    strip(240, 660, -400, -394, 0, 2, "Range_Line", "e_white")
+    cyl(450, -560, 110, 31, 8, "Dummy_Band", "Stations", "e_red", collision=False, shadows=False)
+    strip(240, 660, -400, -394, 0, 2, "Range_Line", "e_red")
+    for i, (x, y) in enumerate(((150, -690), (150, -600), (720, -690))):
+        box(x, x + 70, y, y + 70, 0, 60, "Crate{}".format(i), "Stations", "trim")
     sign("TRAINING BAY", 450, -184, 365, 90, 26)
-    light(450, -480, 330, WARM, 9.0, 520, "Training_Light", shadows=True)
+    light(450, -480, 330, WARM, 6.0, 480, "Training_Light", shadows=True)
+
+    marker(-450, -440, 200, "DEPLOY", "LAUNCH TABLE", (0.25, 0.8, 1.0))
+    marker(200, 620, 200, "CLASS", "CLASS BAYS", (1.0, 0.25, 0.2))
+    marker(750, 390, 200, "BUILD", "WORKSHOP", (1.0, 0.25, 0.2))
+    marker(-340, 410, 200, "SKILL", "SKILLS", (1.0, 0.25, 0.2))
+    marker(450, -560, 200, "TRAIN", "TRAINING", (1.0, 0.25, 0.2))
+
+
+def build_detail():
+    """Ribs, door frames, light bars, ceiling beams, wall screens and painted numbers."""
+    f = "Detail"
+    deco = dict(collision=False)
+    ribs = {1: (-1580, -1480, -1100, -920, -480, -220, 620, 780), -1: (-1580, -1480, -1100, -900, -700, -180, 40, 740)}
+    for side, xs in ribs.items():
+        for x in xs:
+            box(x - 9, x + 9, side * 140, side * 150, 0, H, "Rib{}_{}".format(side, x), f, "trim", **deco)
+        box(-1600, 800, side * 128, side * 150, 362, 378, "Duct{}".format(side), f, "ceiling", **deco)
+    # Frames and a light bar beside each doorway.
+    for side, cx, width, height in ((1, -1300, 170, 300), (1, -700, 170, 300), (1, 200, 520, 330),
+                                    (-1, -1300, 170, 300), (-1, -450, 360, 330), (-1, 450, 300, 330)):
+        for edge in (-1, 1):
+            x = cx + edge * (width / 2.0 + 7)
+            box(x - 7, x + 7, side * 138, side * 150, 0, height + 14, "Jamb{}_{}_{}".format(side, cx, edge), f, "panel", **deco)
+        box(cx - width / 2.0, cx + width / 2.0, side * 138, side * 150, height, height + 14, "Head{}_{}".format(side, cx), f, "panel", **deco)
+        x = cx + width / 2.0 + 30
+        strip(x, x + 9, side * 144, side * 150, 70, 270, "DoorBar{}_{}".format(side, cx), "e_white")
+    # Ceiling beams.
+    for x in range(-1450, 800, 300):
+        box(x - 20, x + 20, -150, 150, 376, H, "HallBeam{}".format(x), f, "ceiling", **deco)
+    for x in (-850, -250, 250, 650, 950, 1350, 1750):
+        for y0, y1 in ((180, 700), (-700, -180)):
+            box(x - 15, x + 15, y0, y1, 372, H, "Beam{}_{}".format(x, y0), f, "ceiling", **deco)
+    # Wall screens and keypads.
+    screen(-1596, -1590, -60, 60, 140, 230, "AftScreen")
+    screen(-900, -700, -699, -694, 130, 250, "MapScreenL")
+    screen(-200, 0, -699, -694, 130, 250, "MapScreenR")
+    for y in (-470, 470):
+        screen(830, 836, y - 90, y + 90, 140, 260, "BridgeScreen{}".format(y))
+    for x in (-1190, -590, -240, 620):
+        screen(x, x + 34, 146, 149, 120, 150, "Keypad{}".format(x))
+    sign("337", -990, 146, 200, -90, 110, (70, 80, 95))
+    sign("R-9", 826, -330, 200, 0, 90, (70, 80, 95))
 
 
 def build_bridge():
     for y in (-280, 280):
         box(1700, 1800, y - 130, y + 130, 0, 75, "Console{}".format(y), "Bridge", "panel")
-        box(1700, 1760, y - 120, y + 120, 75, 80, "Console{}_Screen".format(y), "Bridge", "e_screen", shadows=False)
+        box(1700, 1760, y - 120, y + 120, 75, 80, "Console{}_Screen".format(y), "Bridge", "screen", shadows=False)
         cyl(1580, y, 0, 14, 45, "Seat{}_Post".format(y), "Bridge", "trim")
         box(1540, 1620, y - 40, y + 40, 45, 60, "Seat{}".format(y), "Bridge", "fabric")
         box(1530, 1548, y - 40, y + 40, 60, 140, "Seat{}_Back".format(y), "Bridge", "fabric")
@@ -368,7 +596,7 @@ def build_bridge():
         strip(900, 1900, y - 3, y + 3, H - 4, H - 1, "Bridge_Ceil{}".format(y))
     for x in (1050, 1600):
         for y in (-350, 350):
-            light(x, y, 330, COOL, 11.0, 750, "Bridge_Light{}_{}".format(x, y))
+            light(x, y, 330, COOL, 8.0, 700, "Bridge_Light{}_{}".format(x, y))
     sign("BRIDGE", 796, 0, 372, 180, 26)
     for y in (0, -200, 200):
         start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(1100, y, 98), unreal.Rotator(0, 0, 0))
@@ -403,7 +631,7 @@ return float3(0.15, 0.5, 1.0) * a * d * 1.3;
 
     # A low sun for the hull outside.
     sun = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 3000), unreal.Rotator(roll=0, pitch=-35, yaw=-35))
-    sun.light_component.set_intensity(2.5)
+    sun.light_component.set_intensity(6.0)
     sun.light_component.set_light_color(_lc((1.0, 0.93, 0.85)))
     sun.light_component.set_editor_property("forward_shading_priority", 1)
     place(sun, "Sun", "Lighting")
@@ -419,8 +647,9 @@ def build_post():
     place(ppv, "PostProcess", "Lighting")
     s = ppv.settings
     # Fixed exposure: no pumping when you look from the dark ship at the bright planet.
+    # Tune from an in-game screenshot; editor scene captures come out about 2.5 stops darker.
     for name, value in (("auto_exposure_min_brightness", 0.0), ("auto_exposure_max_brightness", 0.0),
-                        ("auto_exposure_bias", 0.6), ("bloom_intensity", 0.7), ("vignette_intensity", 0.4),
+                        ("auto_exposure_bias", -1.6), ("bloom_intensity", 0.7), ("vignette_intensity", 0.25),
                         ("motion_blur_amount", 0.0)):
         s.set_editor_property("override_" + name, True)
         s.set_editor_property(name, value)
@@ -448,6 +677,7 @@ def main():
     build_map_room()
     build_stations()
     build_bridge()
+    build_detail()
     build_space(planet_tex, star_tex, planet_mesh, hull_mesh)
     build_post()
 

@@ -293,6 +293,7 @@ public:
 	void SetWantsToDash(bool bIn) { bWantsToDash = bIn; }
 	/** Grapple key: fires the hook, or lets go if already attached. */
 	void RequestGrapple();
+	bool HasGrappleItem() const;
 	bool WantsToGrapple() const { return bWantsToGrapple; }
 	void SetWantsToGrapple(bool bIn) { bWantsToGrapple = bIn; }
 

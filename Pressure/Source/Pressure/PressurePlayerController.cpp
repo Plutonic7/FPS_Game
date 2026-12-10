@@ -5,6 +5,8 @@
 #include "PressureShip.h"
 #include "PressureShipHUD.h"
 #include "PressureShipRules.h"
+#include "PressureCharacter.h"
+#include "Weapons/PressureStation.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
 #include "Blueprint/UserWidget.h"
@@ -40,6 +42,8 @@ APressurePlayerController::APressurePlayerController()
 	SlideAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Slide"));
 	DashAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Dash"));
 	GrappleAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Grapple"));
+	AttackAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Attack"));
+	MeleeAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Melee"));
 	MenuAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Menu"));
 }
 
@@ -161,6 +165,8 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(SlideAction, Settings->GetKey(S::ActionSlide));
 	Context->MapKey(DashAction, Settings->GetKey(S::ActionDash));
 	Context->MapKey(GrappleAction, Settings->GetKey(S::ActionGrapple));
+	Context->MapKey(AttackAction, Settings->GetKey(S::ActionAttack));
+	Context->MapKey(MeleeAction, Settings->GetKey(S::ActionMelee));
 
 	// Fixed: arrow keys, mouse look, menu.
 	MapMove(EKeys::Up, true, false);
@@ -184,6 +190,8 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(SlideAction, EKeys::Gamepad_FaceButton_Right);
 	Context->MapKey(DashAction, EKeys::Gamepad_FaceButton_Left);
 	Context->MapKey(GrappleAction, EKeys::Gamepad_LeftShoulder);
+	Context->MapKey(AttackAction, EKeys::Gamepad_RightTrigger);
+	Context->MapKey(MeleeAction, EKeys::Gamepad_RightThumbstick);
 	Context->MapKey(MenuAction, EKeys::Gamepad_Special_Right);
 
 	RuntimeMappingContext = Context;
@@ -274,9 +282,26 @@ void APressurePlayerController::PressurePhase(int32 Phase)
 void APressurePlayerController::Interact()
 {
 	const APressureShipHUD* ShipHUD = GetHUD<APressureShipHUD>();
-	if (ShipHUD && !ShipHUD->IsIntroPlaying() && APressureLaunchTable::FindInReach(GetPawn()))
+	if (!ShipHUD || ShipHUD->IsIntroPlaying())
+	{
+		return;
+	}
+	if (APressureLaunchTable::FindInReach(GetPawn()))
 	{
 		ServerRequestForceStart(true);
+	}
+	else if (APressureStation* Station = APressureStation::FindInReach(GetPawn()))
+	{
+		ServerUseStation(Station);
+	}
+}
+
+void APressurePlayerController::ServerUseStation_Implementation(APressureStation* Station)
+{
+	APressureCharacter* User = Cast<APressureCharacter>(GetPawn());
+	if (Station && User && Station->IsInReach(User))
+	{
+		Station->Use(*User);
 	}
 }
 

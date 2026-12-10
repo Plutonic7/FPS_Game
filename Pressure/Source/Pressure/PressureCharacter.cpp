@@ -124,6 +124,8 @@ void APressureCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			EnhancedInputComponent->BindAction(PC->GetSlideAction(), ETriggerEvent::Completed, this, &APressureCharacter::SlideReleased);
 			EnhancedInputComponent->BindAction(PC->GetDashAction(), ETriggerEvent::Started, this, &APressureCharacter::DashPressed);
 			EnhancedInputComponent->BindAction(PC->GetGrappleAction(), ETriggerEvent::Started, this, &APressureCharacter::GrapplePressed);
+			EnhancedInputComponent->BindAction(PC->GetAttackAction(), ETriggerEvent::Started, this, &APressureCharacter::AttackPressed);
+			EnhancedInputComponent->BindAction(PC->GetMeleeAction(), ETriggerEvent::Started, this, &APressureCharacter::MeleePressed);
 		}
 		BindDebugItemKeys(PlayerInputComponent); // F6 / F7 item upgrades (not in shipping builds)
 	}
@@ -394,6 +396,7 @@ void APressureCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME_CONDITION(APressureCharacter, RepGrappleAnchor, COND_SkipOwner);
 	DOREPLIFETIME(APressureCharacter, Health);
 	DOREPLIFETIME(APressureCharacter, ItemLevels);
+	DOREPLIFETIME(APressureCharacter, LoadoutClass);
 }
 
 void APressureCharacter::UpdateGrappleRope()

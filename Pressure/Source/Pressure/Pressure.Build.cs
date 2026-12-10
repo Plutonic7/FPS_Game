@@ -27,6 +27,7 @@ public class Pressure : ModuleRules
 
 		PublicIncludePaths.AddRange(new string[] {
 			"Pressure",
+			"Pressure/Weapons",
 			"Pressure/Variant_Horror",
 			"Pressure/Variant_Horror/UI",
 			"Pressure/Variant_Shooter",

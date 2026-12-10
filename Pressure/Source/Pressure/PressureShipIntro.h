@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Weapons/PressureLoadout.h"
 #include "PressureShipIntro.generated.h"
 
 class ACharacter;
@@ -12,7 +13,7 @@ class APlayerController;
 class UCameraComponent;
 class USkeletalMeshComponent;
 
-/** Remembers, for this run of the game, that the intro has played. */
+/** Remembers, for this run of the game, that the intro has played, and your loadout. */
 UCLASS()
 class PRESSURE_API UPressureShipSession : public UGameInstanceSubsystem
 {
@@ -20,6 +21,12 @@ class PRESSURE_API UPressureShipSession : public UGameInstanceSubsystem
 
 public:
 	bool bIntroPlayed = false;
+
+	/** What you wore when you last stood on the ship (kept across the trip to the match). */
+	bool bHasLoadout = false;
+	EPressureClass Class = EPressureClass::None;
+	uint8 GrappleLevel = 0;
+	uint8 YoyoLevel = 0;
 };
 
 /** Local-only actor: a stand-in body plays A_WakeUp where your pawn stands, filmed by its own camera. */

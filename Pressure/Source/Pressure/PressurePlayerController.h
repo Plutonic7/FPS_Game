@@ -10,6 +10,7 @@ class UInputAction;
 class UInputMappingContext;
 class UUserWidget;
 class UPressureMenuWidget;
+class APressureStation;
 
 /**
  *  First person Player Controller.
@@ -29,6 +30,8 @@ public:
 	UInputAction* GetSlideAction() const { return SlideAction; }
 	UInputAction* GetDashAction() const { return DashAction; }
 	UInputAction* GetGrappleAction() const { return GrappleAction; }
+	UInputAction* GetAttackAction() const { return AttackAction; }
+	UInputAction* GetMeleeAction() const { return MeleeAction; }
 
 	/** Rebuilds the runtime input mapping from the saved key bindings. */
 	void RebuildKeyBindings();
@@ -79,6 +82,8 @@ protected:
 	UPROPERTY() TObjectPtr<UInputAction> SlideAction;
 	UPROPERTY() TObjectPtr<UInputAction> DashAction;
 	UPROPERTY() TObjectPtr<UInputAction> GrappleAction;
+	UPROPERTY() TObjectPtr<UInputAction> AttackAction;
+	UPROPERTY() TObjectPtr<UInputAction> MeleeAction;
 	UPROPERTY() TObjectPtr<UInputAction> MenuAction;
 
 	/** The mapping context built from the player's key bindings. */
@@ -97,5 +102,7 @@ private:
 	/** A server RPC lives here because clients don't own the table actor. */
 	UFUNCTION(Server, Reliable)
 	void ServerRequestForceStart(bool bNeedReach);
+	UFUNCTION(Server, Reliable)
+	void ServerUseStation(APressureStation* Station);
 	void OpenMenu();
 };

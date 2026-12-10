@@ -194,5 +194,6 @@ def build_clip(side):
     print("BUILT", action.name, out)
 
 
-build_clip("Left")
-build_clip("Right")
+if __name__ == "__main__":  # build_attack_anims.py reuses the helpers above
+    build_clip("Left")
+    build_clip("Right")
