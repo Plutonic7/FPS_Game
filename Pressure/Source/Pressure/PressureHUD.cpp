@@ -45,6 +45,11 @@ void APressureHUD::BeginPlay()
 	{
 		return;
 	}
+	RefreshMapActors();
+	if (!HasObjectives())
+	{
+		return; // an arena without objectives: no minimap, strip or phase banners
+	}
 
 	// Minimap: an orthographic camera above you rendering base colour only (unlit, so the dark
 	// reactor stays readable), into a small texture that DrawMinimap puts on screen.
@@ -79,7 +84,8 @@ bool APressureHUD::BeginFrame()
 	{
 		return false;
 	}
-	const float DeltaTime = FApp::GetDeltaTime();
+	// Paused (menu open): the HUD clock stops too, so the style meter doesn't drain behind the menu.
+	const float DeltaTime = GetWorld()->IsPaused() ? 0.f : FApp::GetDeltaTime();
 	Time += DeltaTime;
 	UIScale = Canvas->ClipY / 1080.f;
 	UpdateCombo(DeltaTime);
@@ -102,8 +108,9 @@ void APressureHUD::DrawHUD()
 	}
 	UpdateZone();
 
-	// Phase change banners.
-	if (const UPressureMatchSubsystem* Match = UPressureMatchSubsystem::Get(this))
+	// Phase change banners (objective maps only).
+	const UPressureMatchSubsystem* Match = HasObjectives() ? UPressureMatchSubsystem::Get(this) : nullptr;
+	if (Match)
 	{
 		if (Match->IsTransforming() && !bWasTransforming)
 		{
@@ -125,20 +132,22 @@ void APressureHUD::DrawHUD()
 	}
 
 	// World-space first, so panels sit on top.
-	DrawWaypoints();
+	if (Match)
+	{
+		DrawWaypoints();
+	}
+	DrawNameplates();
 
 	DrawCrosshair(Center, Settings);
 	DrawMovementInfo(Center);
-	DrawEnemyScan(Center);
 	DrawComboMeter(Center, false);
-
-	DrawObjectiveStrip();
 	DrawTopRight(Settings);
-	DrawMinimap();
+	if (Match)
+	{
+		DrawObjectiveStrip();
+		DrawMinimap();
+	}
 	DrawVitals();
-	DrawHeatReserve();
-	DrawAbilityStrip();
-	DrawWeaponCard();
 	DrawPrompts(Center);
 	DrawBanner();
 }
@@ -273,35 +282,12 @@ void APressureHUD::Diamond(const FVector2D& C, float R, const FLinearColor& Fill
 	}
 }
 
-void APressureHUD::Hexagon(const FVector2D& C, float R, const FLinearColor& Fill, const FLinearColor& EdgeColor)
+void APressureHUD::Frame(float X, float Y, float W, float H, const FLinearColor& Color, float Thickness)
 {
-	TArray<FVector2D> P;
-	for (int32 i = 0; i < 6; ++i)
-	{
-		const float A = FMath::DegreesToRadians(60.f * i - 90.f);
-		P.Add(C + R * FVector2D(FMath::Cos(A), FMath::Sin(A)));
-	}
-	Poly(P, Fill);
-	if (EdgeColor.A > 0.f)
-	{
-		Outline(P, EdgeColor, FMath::Max(1.f, S(2.f)));
-	}
-}
-
-void APressureHUD::Heart(const FVector2D& C, float Size, const FLinearColor& Color)
-{
-	// The classic parametric heart, filled as a fan from a point inside it.
-	TArray<FVector2D> P;
-	P.Add(C + FVector2D(0.f, Size * 0.1f));
-	constexpr int32 N = 28;
-	for (int32 i = 0; i <= N; ++i)
-	{
-		const float T = 2.f * PI * i / N;
-		const float HX = 16.f * FMath::Pow(FMath::Sin(T), 3.f);
-		const float HY = 13.f * FMath::Cos(T) - 5.f * FMath::Cos(2.f * T) - 2.f * FMath::Cos(3.f * T) - FMath::Cos(4.f * T);
-		P.Add(C + FVector2D(HX, -HY) * (Size / 17.f));
-	}
-	Poly(P, Color);
+	DrawRect(Color, X, Y, W, Thickness);
+	DrawRect(Color, X, Y + H - Thickness, W, Thickness);
+	DrawRect(Color, X, Y + Thickness, Thickness, H - 2.f * Thickness);
+	DrawRect(Color, X + W - Thickness, Y + Thickness, Thickness, H - 2.f * Thickness);
 }
 
 void APressureHUD::StripedBar(float X, float Y, float W, float H, float Fill, const FLinearColor& A, const FLinearColor& B, float Scroll)
@@ -356,11 +342,17 @@ void APressureHUD::Glow(float X, float Y, float W, float H, const FLinearColor& 
 
 void APressureHUD::DrawCrosshair(const FVector2D& Center, const UPressureGameUserSettings& Settings)
 {
+	if (Settings.bShowHitMarker)
+	{
+		DrawHitMarker(Center);
+	}
+	// Settings are in 1080p pixels. Scale by whole pixels only (1x up to 1440p, 2x at 4K) so lines stay sharp.
+	const float Px = FMath::Max(1.f, FMath::RoundToFloat(UIScale));
 	const FLinearColor Color = Settings.GetCrosshairColor();
 	const FLinearColor OutlineColor(0.f, 0.f, 0.f, Color.A);
-	const float Size = FMath::RoundToFloat(Settings.CrosshairSize);
-	const float Thick = FMath::Max(1.f, FMath::RoundToFloat(Settings.CrosshairThickness));
-	const float Gap = FMath::RoundToFloat(Settings.CrosshairGap);
+	const float Size = FMath::RoundToFloat(Settings.CrosshairSize) * Px;
+	const float Thick = FMath::Max(1.f, FMath::RoundToFloat(Settings.CrosshairThickness)) * Px;
+	const float Gap = FMath::RoundToFloat(Settings.CrosshairGap) * Px;
 	const EPressureCrosshairStyle Style = static_cast<EPressureCrosshairStyle>(Settings.CrosshairStyle);
 
 	if (Style == EPressureCrosshairStyle::Circle)
@@ -419,41 +411,32 @@ void APressureHUD::DrawCrosshair(const FVector2D& Center, const UPressureGameUse
 	}
 }
 
-void APressureHUD::DrawStaminaArc(const FVector2D& Center, float Charges, int32 MaxCharges)
+void APressureHUD::DrawHitMarker(const FVector2D& Center)
 {
-	// The arc spans 100 degrees centred straight down, one segment per charge. Ready charges are
-	// bright, the refilling one dimmer. The whole arc fades back when you're full.
-	if (MaxCharges <= 0)
+	// Four short diagonal slashes that kick outwards and fade in a fifth of a second (a third for kills).
+	const float Duration = bHitMarkerKill ? 0.32f : 0.2f;
+	const float Age = Time - HitMarkerTime;
+	if (Age < 0.f || Age > Duration)
 	{
 		return;
 	}
-	const float Radius = S(34.f);
-	const float Thickness = FMath::Max(2.f, S(4.f));
-	constexpr float Span = 100.f;
-	constexpr float Gap = 6.f;
-	const float Left = 90.f + Span * 0.5f;
-	const float SegmentSpan = (Span - Gap * (MaxCharges - 1)) / MaxCharges;
-	const bool bFull = Charges >= MaxCharges - KINDA_SMALL_NUMBER;
-	const float Alpha = bFull ? 0.45f : 0.95f;
-
-	for (int32 i = 0; i < MaxCharges; ++i)
+	const float T = Age / Duration;
+	const float A = 1.f - T * T;
+	const FLinearColor Color = bHitMarkerKill ? HudWithAlpha(HudRed, A) : HudWithAlpha(HudWhite, A);
+	const float Inner = S(bHitMarkerKill ? 9.f : 7.f) + S(5.f) * (1.f - (1.f - T) * (1.f - T));
+	const float Len = S(bHitMarkerKill ? 11.f : 8.f);
+	const float Thick = FMath::Max(2.f, FMath::RoundToFloat(S(2.5f)));
+	for (const FVector2D& D : {FVector2D(-1, -1), FVector2D(1, -1), FVector2D(-1, 1), FVector2D(1, 1)})
 	{
-		const float Start = Left - i * (SegmentSpan + Gap);
-		const float End = Start - SegmentSpan;
-		Arc(Center, Radius, Start, End, FLinearColor(1.f, 1.f, 1.f, 0.15f), Thickness);
-
-		const float Fill = FMath::Clamp(Charges - i, 0.f, 1.f);
-		if (Fill > 0.f)
-		{
-			const bool bReady = Fill >= 1.f;
-			FLinearColor C = bReady ? HudCyan : FLinearColor(0.5f, 0.6f, 0.7f, 1.f);
-			C.A = bReady ? Alpha : 0.7f;
-			Arc(Center, Radius, Start, Start - SegmentSpan * Fill, C, Thickness);
-		}
+		const FVector2D Dir = D.GetSafeNormal();
+		const FVector2D P0 = Center + Dir * Inner;
+		const FVector2D P1 = Center + Dir * (Inner + Len);
+		DrawLine(P0.X, P0.Y, P1.X, P1.Y, HudWithAlpha(FLinearColor::Black, A * 0.7f), Thick + 2.f);
+		DrawLine(P0.X, P0.Y, P1.X, P1.Y, Color, Thick);
 	}
 }
 
-void APressureHUD::DrawEnemyScan(const FVector2D& Center)
+void APressureHUD::DrawNameplates()
 {
 	APlayerController* PC = GetOwningPlayerController();
 	const APawn* Pawn = GetOwningPawn();
@@ -466,7 +449,7 @@ void APressureHUD::DrawEnemyScan(const FVector2D& Center)
 	PC->GetPlayerViewPoint(ViewLoc, ViewRot);
 	const FVector ViewDir = ViewRot.Vector();
 
-	// Nameplates over other players (no teams yet, so everyone reads as hostile).
+	// A thin red health strip and a name over other players (no teams yet, so everyone reads as hostile).
 	for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It)
 	{
 		if (*It == Pawn)
@@ -480,53 +463,11 @@ void APressureHUD::DrawEnemyScan(const FVector2D& Center)
 		}
 		const FVector P = Project(Head, false);
 		const FString Name = It->GetPlayerState() ? It->GetPlayerState()->GetPlayerName().Left(14).ToUpper() : TEXT("HOSTILE");
-		Diamond(FVector2D(P.X, P.Y - S(6.f)), S(5.f), HudHostile, FLinearColor::Transparent);
-		Text(Name, P.X, P.Y - S(30.f), S(12.f), HudHostile, 1);
-		const float Frac = It->GetMaxHealth() > 0.f ? It->GetHealth() / It->GetMaxHealth() : 1.f;
-		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), P.X - S(30.f), P.Y - S(15.f), S(60.f), S(4.f));
-		DrawRect(HudHostile, P.X - S(30.f), P.Y - S(15.f), S(60.f) * Frac, S(4.f));
+		Text(Name, P.X, P.Y - S(30.f), S(13.f), HudHostile, 1);
+		const float Frac = It->GetMaxHealth() > 0.f ? FMath::Clamp(It->GetHealth() / It->GetMaxHealth(), 0.f, 1.f) : 1.f;
+		DrawRect(HudWithAlpha(FLinearColor::Black, 0.7f), P.X - S(31.f), P.Y - S(13.f), S(62.f), S(6.f));
+		DrawRect(HudRed, P.X - S(30.f), P.Y - S(12.f), S(60.f) * Frac, S(4.f));
 	}
-
-	// Scan card for whoever is under the crosshair.
-	FHitResult Hit;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureHUDScan), false, Pawn);
-	if (!GetWorld()->LineTraceSingleByChannel(Hit, ViewLoc, ViewLoc + ViewDir * 8000.f, ECC_Visibility, Params))
-	{
-		return;
-	}
-	const APressureCharacter* Target = Cast<APressureCharacter>(Hit.GetActor());
-	if (!Target)
-	{
-		return;
-	}
-	const float X = Center.X - S(400.f);
-	const float Y = Center.Y - S(190.f);
-	const float W = S(250.f);
-	const float H = S(132.f);
-	Panel(X, Y, W, H, HudPanelBg, HudHostile);
-	Text(TEXT("TARGET"), X + S(12.f), Y + S(8.f), S(10.f), HudWithAlpha(HudHostile, 0.9f));
-	const FString Name = Target->GetPlayerState() ? Target->GetPlayerState()->GetPlayerName().Left(14).ToUpper() : TEXT("UNKNOWN");
-	Text(Name, X + S(12.f), Y + S(20.f), S(24.f), HudWhite);
-	Text(FString::Printf(TEXT("RANGE %.1fM"), Hit.Distance / 100.f), X + W - S(12.f), Y + S(28.f), S(11.f), HudLabel, 2);
-
-	// STAGGER: a segmented mechanical meter (placeholder 0 until STAGGER exists).
-	const float Stagger = 0.f;
-	Text(TEXT("STAGGER"), X + S(12.f), Y + S(56.f), S(10.f), HudLabel);
-	Text(FString::Printf(TEXT("%d%%"), FMath::RoundToInt(Stagger * 100.f)), X + W - S(12.f), Y + S(56.f), S(10.f), HudLabel, 2);
-	constexpr int32 Segs = 12;
-	const float SegW = (W - S(24.f) - S(3.f) * (Segs - 1)) / Segs;
-	for (int32 i = 0; i < Segs; ++i)
-	{
-		const bool bOn = (i + 1) <= FMath::RoundToInt(Stagger * Segs);
-		Slanted(X + S(12.f) + i * (SegW + S(3.f)), Y + S(72.f), SegW - S(3.f), S(8.f), S(3.f), bOn ? HudHeatOrange : HudDim);
-	}
-
-	// Hearts and the finisher the next heart needs (Plan.md, Hearts & finisher requirements).
-	for (int32 i = 0; i < 5; ++i)
-	{
-		Heart(FVector2D(X + S(20.f) + i * S(20.f), Y + S(100.f)), S(7.f), HudHostile);
-	}
-	Text(TEXT("NEXT FINISH: C+ COMBO"), X + W - S(12.f), Y + S(93.f), S(10.f), HudGold, 2);
 }
 
 void APressureHUD::DrawWaypoints()
@@ -696,21 +637,19 @@ void APressureHUD::DrawBanner()
 
 	const float CX = Canvas->ClipX * 0.5f;
 	const float Y = Canvas->ClipY * 0.2f;
-	const float TitleSize = S(40.f);
-	const float TitleW = Measure(BannerTitle, TitleSize).X;
-	const float W = FMath::Max(TitleW + S(120.f), S(520.f)) * (0.85f + 0.15f * In);
-	const float H = S(96.f);
+	const float TitleSize = S(48.f);
+	const float TitleW = Measure(BannerTitle, TitleSize, true).X;
+	// Slams in wide and snaps to size.
+	const float W = FMath::Max(TitleW + S(100.f), S(460.f)) * (1.f + 0.25f * (1.f - In) * (1.f - In));
+	const float H = S(104.f);
 
-	// Hard-angled plate with accent rails (DOOM Eternal style).
-	Slanted(CX - W * 0.5f, Y, W, H, S(18.f), HudWithAlpha(HudPanelBg, 0.82f * A));
-	Glow(CX - W * 0.5f, Y, W, H, HudWithAlpha(BannerColor, 0.12f * A), S(18.f));
-	DrawRect(HudWithAlpha(BannerColor, A), CX - W * 0.5f - S(40.f), Y - S(6.f), W * 0.45f, S(3.f));
-	DrawRect(HudWithAlpha(BannerColor, A), CX + W * 0.05f + S(40.f), Y + H + S(3.f), W * 0.45f, S(3.f));
-	Diamond(FVector2D(CX - W * 0.5f - S(52.f), Y - S(5.f)), S(6.f), HudWithAlpha(BannerColor, A), FLinearColor::Transparent);
-	Diamond(FVector2D(CX + W * 0.5f + S(52.f), Y + H + S(5.f)), S(6.f), HudWithAlpha(BannerColor, A), FLinearColor::Transparent);
+	// A black slab with a hard accent bar above and a thin rule below.
+	DrawRect(HudWithAlpha(FLinearColor::Black, 0.78f * A), CX - W * 0.5f, Y, W, H);
+	DrawRect(HudWithAlpha(BannerColor, A), CX - W * 0.5f, Y, W, S(5.f));
+	DrawRect(HudWithAlpha(BannerColor, 0.6f * A), CX - W * 0.5f, Y + H - S(2.f), W, S(2.f));
 
-	Text(BannerTitle, CX, Y + S(8.f), TitleSize, HudWithAlpha(HudWhite, A), 1);
-	Text(BannerSubtitle, CX, Y + S(69.f), S(13.f), HudWithAlpha(BannerColor, A), 1);
+	BigText(BannerTitle, CX, Y + S(10.f), TitleSize, HudWithAlpha(HudWhite, A), 1, 1.f, S(3.f));
+	Text(BannerSubtitle, CX, Y + S(74.f), S(15.f), HudWithAlpha(BannerColor, A), 1);
 }
 
 // ======================================================================== left

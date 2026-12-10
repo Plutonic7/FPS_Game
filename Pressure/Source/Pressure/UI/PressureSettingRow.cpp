@@ -12,12 +12,34 @@
 #include "Components/TextBlock.h"
 #include "PressureGameUserSettings.h"
 #include "UI/PressureFont.h"
+#include "UI/PressureMenuStyle.h"
+
+using namespace PressureMenuStyle;
 
 namespace
 {
 	FProperty* FindSetting(FName Name)
 	{
 		return UPressureGameUserSettings::StaticClass()->FindPropertyByName(Name);
+	}
+
+	/** The dropdown: a blocky button, a black list with a red outline, red rows on hover. */
+	void StyleCombo(UComboBoxString* Combo)
+	{
+		FComboBoxStyle Style = Combo->GetWidgetStyle();
+		Style.ComboButtonStyle.SetButtonStyle(PressureMenuStyle::Button());
+		Style.ComboButtonStyle.SetMenuBorderBrush(Box(FLinearColor(0.f, 0.f, 0.f, 0.97f), Red, 2.f));
+		Style.SetContentPadding(FMargin(10.f, 3.f));
+		Combo->SetWidgetStyle(Style);
+
+		FTableRowStyle Item = Combo->GetItemStyle();
+		const FSlateBrush Clear = Box(FLinearColor::Transparent);
+		const FSlateBrush Hot = Box(FLinearColor(0.55f, 0.02f, 0.015f, 1.f));
+		Item.SetEvenRowBackgroundBrush(Clear).SetOddRowBackgroundBrush(Clear)
+			.SetEvenRowBackgroundHoveredBrush(Hot).SetOddRowBackgroundHoveredBrush(Hot)
+			.SetActiveBrush(Box(Red)).SetActiveHoveredBrush(Box(Red))
+			.SetInactiveBrush(Box(RedDark)).SetInactiveHoveredBrush(Hot);
+		Combo->SetItemStyle(Item);
 	}
 }
 
@@ -33,7 +55,7 @@ UTextBlock* UPressureSettingRow::MakeText(UWidgetTree* Tree, const FText& Text, 
 
 UWidget* UPressureSettingRow::MakeComboEntry(FString Item)
 {
-	return MakeText(WidgetTree, FText::FromString(Item), 14, FLinearColor(0.9f, 0.9f, 0.9f));
+	return MakeText(WidgetTree, FText::FromString(Item.ToUpper()), 15, TextMain);
 }
 
 UHorizontalBox* UPressureSettingRow::BuildFrame(const FText& Label)
@@ -45,7 +67,7 @@ UHorizontalBox* UPressureSettingRow::BuildFrame(const FText& Label)
 	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
 	Root->AddChild(Row);
 
-	UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(MakeText(WidgetTree, Label, 15, FLinearColor(0.9f, 0.9f, 0.9f)));
+	UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(MakeText(WidgetTree, FText::FromString(Label.ToString().ToUpper()), 16, TextMain));
 	LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	LabelSlot->SetVerticalAlignment(VAlign_Center);
 	return Row;
@@ -65,13 +87,23 @@ void UPressureSettingRow::InitSlider(const FText& Label, FName InProperty, float
 	Slider->SetMaxValue(Max);
 	Slider->SetStepSize(Step);
 	Slider->MouseUsesStep = true; // snap to the step while dragging (no setter in 5.8)
+	// A thin grey track and a red block for a thumb (the bar/handle colours tint these, so keep them white).
+	FSliderStyle SliderStyle = Slider->GetWidgetStyle();
+	SliderStyle.SetNormalBarImage(Box(FLinearColor(1.f, 1.f, 1.f, 0.22f)))
+		.SetHoveredBarImage(Box(FLinearColor(1.f, 1.f, 1.f, 0.4f)))
+		.SetNormalThumbImage(Box(Red, FLinearColor::White, 1.f, FVector2D(12.f, 22.f)))
+		.SetHoveredThumbImage(Box(FLinearColor::White, Red, 1.f, FVector2D(12.f, 22.f)))
+		.SetBarThickness(4.f);
+	Slider->SetWidgetStyle(SliderStyle);
+	Slider->SetSliderBarColor(FLinearColor::White);
+	Slider->SetSliderHandleColor(FLinearColor::White);
 	Slider->OnValueChanged.AddDynamic(this, &UPressureSettingRow::HandleSlider);
 	SliderBox->AddChild(Slider);
 	Row->AddChildToHorizontalBox(SliderBox)->SetVerticalAlignment(VAlign_Center);
 
 	USizeBox* ValueBox = WidgetTree->ConstructWidget<USizeBox>();
 	ValueBox->SetWidthOverride(70.f);
-	ValueText = MakeText(WidgetTree, FText::GetEmpty(), 15, FLinearColor(1.f, 0.78f, 0.15f));
+	ValueText = MakeText(WidgetTree, FText::GetEmpty(), 16, Orange);
 	ValueText->SetJustification(ETextJustify::Right);
 	ValueBox->AddChild(ValueText);
 	Row->AddChildToHorizontalBox(ValueBox)->SetVerticalAlignment(VAlign_Center);
@@ -86,6 +118,16 @@ void UPressureSettingRow::InitCheck(const FText& Label, FName InProperty)
 	UHorizontalBox* Row = BuildFrame(Label);
 
 	Check = WidgetTree->ConstructWidget<UCheckBox>();
+	// A hard square: black and outlined when off, solid red when on.
+	FCheckBoxStyle CheckStyle = Check->GetWidgetStyle();
+	const FVector2D CheckSize(22.f, 22.f);
+	CheckStyle.SetUncheckedImage(Box(FLinearColor(0.f, 0.f, 0.f, 0.8f), Edge, 2.f, CheckSize))
+		.SetUncheckedHoveredImage(Box(FLinearColor(0.f, 0.f, 0.f, 0.8f), FLinearColor::White, 2.f, CheckSize))
+		.SetUncheckedPressedImage(Box(RedDark, FLinearColor::White, 2.f, CheckSize))
+		.SetCheckedImage(Box(Red, FLinearColor::White, 2.f, CheckSize))
+		.SetCheckedHoveredImage(Box(FLinearColor(1.f, 0.2f, 0.12f), FLinearColor::White, 2.f, CheckSize))
+		.SetCheckedPressedImage(Box(RedDark, FLinearColor::White, 2.f, CheckSize));
+	Check->SetWidgetStyle(CheckStyle);
 	Check->OnCheckStateChanged.AddDynamic(this, &UPressureSettingRow::HandleCheck);
 	UHorizontalBoxSlot* CheckSlot = Row->AddChildToHorizontalBox(Check);
 	CheckSlot->SetVerticalAlignment(VAlign_Center);
@@ -105,6 +147,7 @@ void UPressureSettingRow::InitIntCombo(const FText& Label, FName InProperty, con
 	Combo = WidgetTree->ConstructWidget<UComboBoxString>();
 	// The combo's own font is protected, so each entry is built as our text instead.
 	Combo->OnGenerateWidgetEvent.BindDynamic(this, &UPressureSettingRow::MakeComboEntry);
+	StyleCombo(Combo);
 	for (const FString& Option : Options)
 	{
 		Combo->AddOption(Option);
@@ -135,8 +178,10 @@ void UPressureSettingRow::InitKey(const FText& Label, FName Action)
 	KeyBox->SetWidthOverride(390.f);
 	KeySelector = WidgetTree->ConstructWidget<UInputKeySelector>();
 	FTextBlockStyle KeyStyle = KeySelector->GetTextStyle();
-	KeyStyle.SetFont(PressureFont(14));
+	KeyStyle.SetFont(PressureFont(15));
+	KeyStyle.SetColorAndOpacity(FSlateColor(TextMain));
 	KeySelector->SetTextStyle(KeyStyle);
+	KeySelector->SetButtonStyle(PressureMenuStyle::Button());
 	KeySelector->SetAllowModifierKeys(false);
 	KeySelector->SetAllowGamepadKeys(false);
 	KeySelector->SetKeySelectionText(FText::FromString(TEXT("Press a key... (Esc cancels)")));

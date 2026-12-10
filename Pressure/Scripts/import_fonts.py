@@ -1,4 +1,5 @@
-"""Bakes the two TTFs into the offline fonts that 3D signs need, then puts them on every sign in the maps.
+"""Bakes the two PressureTech TTFs into the offline fonts that 3D signs need, then puts them on every sign in the maps.
+(The HUD and menus load Anton and VT323 straight from their TTFs at runtime; see Source/Pressure/UI/PressureFont.h.)
 
 Run in the editor:  UnrealEditor-Cmd.exe Pressure.uproject -run=pythonscript -script=<this file>
 Rerun after ArtSource/Fonts/build_font.py changes the letterforms.
@@ -9,7 +10,7 @@ import os
 import unreal
 
 DEST = "/Game/Pressure/Fonts"
-MAPS = ("/Game/Maps/Lvl_ShipHub", "/Game/Maps/Lvl_VesperReactor", "/Game/Maps/Lvl_MovementGym")
+MAPS = ("/Game/Maps/Lvl_TestArena",)
 assets = unreal.AssetToolsHelpers.get_asset_tools()
 
 
