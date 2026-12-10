@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      # No LFS pull: nothing here reads assets, and it would burn LFS bandwidth.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      # shortcut: no UE build or Pressure.* automation tests, add them with a self-hosted runner that has UE 5.8.
+      - name: Python syntax
+        run: git ls-files -z '*.py' | xargs -0 python -m py_compile
+      - name: SFX DSP test
+        run: python -I Pressure/Scripts/tests/test_sfx_dsp.py
