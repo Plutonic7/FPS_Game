@@ -79,4 +79,30 @@ bool FMeleeSparring::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMeleeRate, "Pressure.Melee.RateAllowsLagNotSpam", MeleeFlags)
+bool FMeleeRate::RunTest(const FString&)
+{
+	using R = FPressureMeleeRules;
+	constexpr float Clip = 0.4f;
+	double Next = 0.0;
+	TestTrue(TEXT("first"), R::AllowAttack(10.0, Next, Clip));
+	TestTrue(TEXT("a lost packet: the late punch"), R::AllowAttack(10.8, Next, Clip));
+	TestTrue(TEXT("and the one that arrives with it"), R::AllowAttack(10.8, Next, Clip));
+
+	Next = 0.0;
+	R::AllowAttack(10.0, Next, Clip);
+	TestTrue(TEXT("0.12 s early from jitter"), R::AllowAttack(10.28, Next, Clip));
+
+	Next = 0.0;
+	int32 Burst = 0;
+	for (int32 i = 0; i < 10; ++i) { Burst += R::AllowAttack(10.0, Next, Clip); }
+	TestTrue(TEXT("a burst of 10 is at most 2"), Burst <= 2);
+
+	Next = 0.0;
+	int32 Spammed = 0;
+	for (int32 i = 0; i < 1000; ++i) { Spammed += R::AllowAttack(10.0 + i * 0.01, Next, Clip); }
+	TestTrue(TEXT("10 s of spam gets no more than the animation allows"), Spammed <= 29);
+	return true;
+}
+
 #endif

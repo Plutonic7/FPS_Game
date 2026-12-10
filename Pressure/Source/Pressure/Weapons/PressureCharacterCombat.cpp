@@ -22,7 +22,6 @@
 namespace
 {
 	constexpr float ChainJitterTolerance = 0.25f; // the server hears of punches slightly late or early
-	constexpr float AttackRateSlack = 0.8f;       // share of the clip that must pass before the next attack
 
 	/** Where the spray goes: on the near side of the target, not inside it. */
 	FVector SprayPoint(const FVector& From, const FVector& Target)
@@ -95,7 +94,7 @@ void APressureCharacter::ServerAttack_Implementation(int8 Punch)
 	}
 	const UAnimSequenceBase* Clip = bYoyo ? LoadedYoyoThrow.Get() : LoadedPunches[Punch].Get();
 	const double Now = GetWorld()->GetTimeSeconds();
-	if (!Clip || Now < ServerNextAttack)
+	if (!Clip)
 	{
 		return;
 	}
@@ -108,11 +107,17 @@ void APressureCharacter::ServerAttack_Implementation(int8 Punch)
 		{
 			return;
 		}
+	}
+	if (!FPressureMeleeRules::AllowAttack(Now, ServerNextAttack, Duration))
+	{
+		return;
+	}
+	if (!bYoyo)
+	{
 		ServerLastPunch = Punch;
 		ServerPunchEnd = Now + Duration;
 	}
 	// shortcut: yoyo ammo is only counted by its owner; check it here when cheating matters.
-	ServerNextAttack = Now + Duration * AttackRateSlack;
 	MulticastAttackAnim(Punch);
 
 	FTimerHandle Handle;

@@ -33,6 +33,21 @@ struct FPressureMeleeRules
 
 	static float Dealt(float Damage, float TargetHealth) { return FMath::Clamp(Damage, 0.f, FMath::Max(0.f, TargetHealth)); }
 
+	/**
+	 *  The server's rate limit, one attack per clip. A client's attacks can arrive early, or two at once
+	 *  after a lost packet, so up to LagSlack of that is forgiven without raising the long-run rate.
+	 */
+	static bool AllowAttack(double Now, double& NextAllowed, float Duration)
+	{
+		constexpr double LagSlack = 0.25;
+		if (Now < NextAllowed - LagSlack)
+		{
+			return false;
+		}
+		NextAllowed = FMath::Max(NextAllowed, Now - LagSlack) + Duration * 0.95;
+		return true;
+	}
+
 	/** The chain can always restart from the right; otherwise only the next punch is allowed. */
 	static bool AcceptsPunch(int32 Punch, int32 LastPunch) { return Punch == 0 || (Punch > 0 && Punch < 3 && Punch == LastPunch + 1); }
 };
