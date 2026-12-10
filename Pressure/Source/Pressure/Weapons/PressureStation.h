@@ -23,7 +23,7 @@ enum class EPressureStationKind : uint8
 	Pickup    // a dropped weapon
 };
 
-/** Placed by Scripts/build_ship_hub.py. Never moves, so it needs no replication of its own. */
+/** Placed by the map scripts (Scripts/build_test_arena.py). Never moves, so it needs no replication of its own. */
 UCLASS()
 class PRESSURE_API APressureStation : public AActor
 {
