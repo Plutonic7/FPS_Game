@@ -297,7 +297,8 @@ void APressurePlayerController::ReturnToShip()
 		return;
 	}
 	CloseMenu();
-	const FString Ship(TEXT("/Game/Maps/Lvl_ShipHub"));
+	// The ship hub is gone (2026-12-10); F6 now reloads the test arena, a quick reset while testing.
+	const FString Ship(TEXT("/Game/Maps/Lvl_TestArena"));
 	if (HasAuthority())
 	{
 		// The host takes everyone home, and keeps listening if hosting.
