@@ -106,7 +106,6 @@ protected:
 	bool ShouldUseTouchControls() const;
 
 private:
-	void SkipShipIntro();
 	/** A server RPC lives here because clients don't own the table actor. */
 	UFUNCTION(Server, Reliable)
 	void ServerRequestForceStart(bool bNeedReach);

@@ -108,10 +108,6 @@ void APressurePlayerController::SetupInputComponent()
 	{
 		InputComponent->BindKey(Key, IE_Pressed, this, &APressurePlayerController::Interact).bConsumeInput = false;
 	}
-	for (const FKey& Key : { EKeys::SpaceBar, EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom })
-	{
-		InputComponent->BindKey(Key, IE_Pressed, this, &APressurePlayerController::SkipShipIntro).bConsumeInput = false;
-	}
 
 	if (UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(InputComponent))
 	{
@@ -315,11 +311,6 @@ void APressurePlayerController::ReturnToShip()
 
 void APressurePlayerController::Interact()
 {
-	const APressureShipHUD* ShipHUD = GetHUD<APressureShipHUD>();
-	if (ShipHUD && ShipHUD->IsIntroPlaying())
-	{
-		return;
-	}
 	if (APressureLaunchTable::FindInReach(GetPawn()))
 	{
 		ServerRequestForceStart(true);
@@ -355,14 +346,6 @@ void APressurePlayerController::PressureForceStart(float DelaySeconds)
 		return;
 	}
 	ServerRequestForceStart(false);
-}
-
-void APressurePlayerController::SkipShipIntro()
-{
-	if (APressureShipHUD* ShipHUD = GetHUD<APressureShipHUD>())
-	{
-		ShipHUD->SkipIntro();
-	}
 }
 
 void APressurePlayerController::ServerRequestForceStart_Implementation(bool bNeedReach)

@@ -1,12 +1,10 @@
-// PRESSURE - the ship hub HUD: the match HUD's own panels, plus the launch table and the wake-up intro.
+// PRESSURE - the ship hub HUD: the match HUD's own panels, plus the launch table.
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "PressureHUD.h"
 #include "PressureShipHUD.generated.h"
-
-class APressureShipIntro;
 
 UCLASS()
 class PRESSURE_API APressureShipHUD : public APressureHUD
@@ -15,11 +13,6 @@ class PRESSURE_API APressureShipHUD : public APressureHUD
 
 public:
 	virtual void DrawHUD() override;
-	virtual void Tick(float DeltaSeconds) override;
-
-	/** Ends the wake-up intro early (skip key). */
-	void SkipIntro();
-	bool IsIntroPlaying() const;
 
 protected:
 	virtual bool IsMatchHUD() const override { return false; }
@@ -27,7 +20,4 @@ protected:
 private:
 	/** Station waypoints with distance, hidden once you're there. */
 	void DrawStationMarkers();
-
-	UPROPERTY(Transient) TObjectPtr<APressureShipIntro> Intro;
-	bool bIntroDecided = false;
 };
