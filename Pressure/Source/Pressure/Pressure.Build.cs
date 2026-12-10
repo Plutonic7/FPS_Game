@@ -19,13 +19,15 @@ public class Pressure : ModuleRules
 			"GameplayStateTreeModule",
 			"UMG",
 			"Slate",
-			"SlateCore"
+			"SlateCore",
+			"RenderCore"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
 
 		PublicIncludePaths.AddRange(new string[] {
 			"Pressure",
+			"Pressure/Weapons",
 			"Pressure/Variant_Horror",
 			"Pressure/Variant_Horror/UI",
 			"Pressure/Variant_Shooter",

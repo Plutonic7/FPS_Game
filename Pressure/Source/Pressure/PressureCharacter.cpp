@@ -42,6 +42,8 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	// (the camera is attached to their head bone), they just never draw.
 	FirstPersonMesh->SetHiddenInGame(true);
 	FirstPersonMesh->SetCastShadow(false);
+	// Must stay AlwaysTickPoseAndRefreshBones: the camera rides the (hidden) head bone, and hidden bones only
+	// keep updating with this option.
 	FirstPersonMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 
 	// Create the Camera Component
@@ -90,6 +92,8 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	GrappleRope->SetUsingAbsoluteRotation(true);
 	GrappleRope->SetUsingAbsoluteScale(true);
 	GrappleRope->SetHiddenInGame(true);
+
+	InitItemComponents(); // upgradable item models on the arms (PressureCharacterItems.cpp)
 }
 
 UPressureMovementComponent* APressureCharacter::GetPressureMovement() const
@@ -120,7 +124,10 @@ void APressureCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			EnhancedInputComponent->BindAction(PC->GetSlideAction(), ETriggerEvent::Completed, this, &APressureCharacter::SlideReleased);
 			EnhancedInputComponent->BindAction(PC->GetDashAction(), ETriggerEvent::Started, this, &APressureCharacter::DashPressed);
 			EnhancedInputComponent->BindAction(PC->GetGrappleAction(), ETriggerEvent::Started, this, &APressureCharacter::GrapplePressed);
+			EnhancedInputComponent->BindAction(PC->GetAttackAction(), ETriggerEvent::Started, this, &APressureCharacter::AttackPressed);
+			EnhancedInputComponent->BindAction(PC->GetMeleeAction(), ETriggerEvent::Started, this, &APressureCharacter::MeleePressed);
 		}
+		BindDebugItemKeys(PlayerInputComponent); // F6 / F7 item upgrades (not in shipping builds)
 	}
 	else
 	{
@@ -225,10 +232,26 @@ const TCHAR* APressureCharacter::SfxAssetName(ESfx Sfx)
 void APressureCharacter::PlaySfx(ESfx Sfx, float Volume, float Pitch)
 {
 	const int32 Index = static_cast<int32>(Sfx);
-	if (LoadedSounds.IsValidIndex(Index) && LoadedSounds[Index])
+	if (!LoadedSounds.IsValidIndex(Index) || !LoadedSounds[Index])
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, LoadedSounds[Index], GetActorLocation(), Volume, Pitch);
+		return;
 	}
+	// Clear and precise: the same sound never overlaps itself. A repeat restarts it.
+	if (OneShotAudio.Num() <= Index)
+	{
+		OneShotAudio.SetNum(static_cast<int32>(ESfx::Count));
+	}
+	TObjectPtr<UAudioComponent>& Audio = OneShotAudio[Index];
+	if (!Audio)
+	{
+		Audio = UGameplayStatics::SpawnSoundAttached(LoadedSounds[Index], GetRootComponent(), NAME_None,
+			FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, true, Volume, Pitch, 0.f, nullptr, nullptr, false);
+		return;
+	}
+	Audio->Stop();
+	Audio->SetVolumeMultiplier(Volume);
+	Audio->SetPitchMultiplier(Pitch);
+	Audio->Play();
 }
 
 void APressureCharacter::OnJumped_Implementation()
@@ -312,7 +335,7 @@ void APressureCharacter::UpdateMovementSounds()
 		if (LoadedSounds.IsValidIndex(Index) && LoadedSounds[Index])
 		{
 			SlideAudio = UGameplayStatics::SpawnSoundAttached(LoadedSounds[Index], GetRootComponent(), NAME_None,
-				FVector(0.f, 0.f, -40.f), EAttachLocation::KeepRelativeOffset, true, 0.6f);
+				FVector(0.f, 0.f, -40.f), EAttachLocation::KeepRelativeOffset, true, 0.5f); // loops sit quietly under the one-shots
 		}
 	}
 	else if (!bSliding && bWasSliding && SlideAudio)
@@ -329,7 +352,7 @@ void APressureCharacter::UpdateMovementSounds()
 		if (LoadedSounds.IsValidIndex(Index) && LoadedSounds[Index])
 		{
 			WallRunAudio = UGameplayStatics::SpawnSoundAttached(LoadedSounds[Index], GetRootComponent(), NAME_None,
-				FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, true, 0.55f);
+				FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, true, 0.5f);
 		}
 	}
 	else if (!bWallRunning && bWasWallRunning && WallRunAudio)
@@ -340,7 +363,7 @@ void APressureCharacter::UpdateMovementSounds()
 	if (WallRunAudio)
 	{
 		// Faster runs sound a little higher.
-		WallRunAudio->SetPitchMultiplier(FMath::GetMappedRangeValueClamped(FVector2D(800.f, 3000.f), FVector2D(0.9f, 1.2f), GetVelocity().Size2D()));
+		WallRunAudio->SetPitchMultiplier(FMath::GetMappedRangeValueClamped(FVector2D(350.f, 1300.f), FVector2D(0.9f, 1.2f), GetVelocity().Size2D()));
 	}
 
 	if (bMantling && !bWasMantling)       { PlaySfx(ESfx::Mantle, 0.8f); }
@@ -372,6 +395,8 @@ void APressureCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME_CONDITION(APressureCharacter, bRepGrappling, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(APressureCharacter, RepGrappleAnchor, COND_SkipOwner);
 	DOREPLIFETIME(APressureCharacter, Health);
+	DOREPLIFETIME(APressureCharacter, ItemLevels);
+	DOREPLIFETIME(APressureCharacter, LoadoutClass);
 }
 
 void APressureCharacter::UpdateGrappleRope()
@@ -466,6 +491,7 @@ void APressureCharacter::BeginPlay()
 		Health = MaxHealth;
 	}
 
+	BeginPlayItems();
 	ApplyUserSettings();
 }
 
@@ -483,6 +509,7 @@ void APressureCharacter::Tick(float DeltaSeconds)
 	UpdateBodyAnimation();
 	UpdateGrappleRope();
 	UpdateMovementSounds();
+	TickItems(DeltaSeconds);
 
 	// Apex-style speed feel: a few extra degrees of FOV while sliding (your own camera only).
 	if (IsLocallyControlled())
