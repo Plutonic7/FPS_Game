@@ -68,7 +68,10 @@ void APressureHUD::BeginPlay()
 	MinimapCapture->RegisterComponent();
 
 	RefreshMapActors();
-	ShowBanner(TEXT("PHASE 1"), TEXT("COLLECT 3 REACTOR COMPONENTS AND ACTIVATE THE CORE"), HudHeatOrange, 3.5f);
+	if (!Markers.IsEmpty())
+	{
+		ShowBanner(TEXT("PHASE 1"), TEXT("COLLECT 3 REACTOR COMPONENTS AND ACTIVATE THE CORE"), HudHeatOrange, 3.5f);
+	}
 }
 
 // ======================================================================== frame
@@ -102,8 +105,8 @@ void APressureHUD::DrawHUD()
 	}
 	UpdateZone();
 
-	// Phase change banners.
-	if (const UPressureMatchSubsystem* Match = UPressureMatchSubsystem::Get(this))
+	// Phase change banners. A map with no objective markers is a plain arena with no phases to announce.
+	if (const UPressureMatchSubsystem* Match = Markers.IsEmpty() ? nullptr : UPressureMatchSubsystem::Get(this))
 	{
 		if (Match->IsTransforming() && !bWasTransforming)
 		{
@@ -609,6 +612,7 @@ void APressureHUD::DrawObjectiveStrip()
 	const UPressureMatchSubsystem* Match = UPressureMatchSubsystem::Get(this);
 	const int32 Phase = Match ? Match->GetPhase() : 1;
 	const bool bTransforming = Match && Match->IsTransforming();
+	const bool bArena = Markers.IsEmpty();
 
 	const float W = S(600.f);
 	const float H = S(78.f);
@@ -632,14 +636,21 @@ void APressureHUD::DrawObjectiveStrip()
 	Panel(X, Y, W, H, HudPanelBg, Accent);
 	DrawRect(HudWithAlpha(Accent, 0.9f), X + S(14.f), Y + H - S(2.f), W - S(28.f), S(2.f));
 
-	const FString Title = bTransforming ? TEXT("REACTOR TRANSFORMATION")
+	const FString Title = bArena ? TEXT("ARENA")
+		: bTransforming ? TEXT("REACTOR TRANSFORMATION")
 		: (Phase == 1 ? TEXT("PHASE 1  ·  UPPER FLOOR") : TEXT("PHASE 2  ·  GROUND FLOOR"));
 	const float Flash = bTransforming ? 0.6f + 0.4f * FMath::Sin(Time * 14.f) : 1.f;
 	Text(Title, X + W * 0.5f, Y + S(17.f), S(19.f), HudWithAlpha(HudWhite, Flash), 1);
 
 	// Timer tab.
-	const float Remaining = Match ? Match->GetPhaseDuration() - Match->GetPhaseElapsed() : 0.f;
-	Text(HudClock(Remaining), X + W - S(20.f), Y + S(19.f), S(16.f), HudWithAlpha(Accent, 0.95f), 2);
+	// Arena: the clock counts up, there is no match length yet.
+	const float Clock = !Match ? 0.f : bArena ? Match->GetPhaseElapsed() : Match->GetPhaseDuration() - Match->GetPhaseElapsed();
+	Text(HudClock(Clock), X + W - S(20.f), Y + S(19.f), S(16.f), HudWithAlpha(Accent, 0.95f), 2);
+
+	if (bArena)
+	{
+		return;
+	}
 
 	const float RowY = Y + S(50.f);
 	if (bTransforming)
