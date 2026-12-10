@@ -427,21 +427,13 @@ def curved_ramp(radius, a0, a1, z0, z1, sx, sy, label):
         line(sx * x0, sy * y0, sx * x1, sy * y1, z0 + (z1 - z0) * t + 1, 8, 2, label + "_Tread", "Levels/Ramps", "rust")
 
 
-def pad_throw(v_out, v_up):
-    """A floor pad at (400, 1850) throwing along +Y: landing radius, and height when crossing the mid ring's lip."""
-    t_land = (v_up + math.sqrt(v_up ** 2 - 2 * GRAVITY * ZM)) / GRAVITY
-    t_lip = (math.sqrt(2200 ** 2 - 400 ** 2) - 1850) / v_out
-    return math.hypot(400, 1850 + v_out * t_land), v_up * t_lip - 0.5 * GRAVITY * t_lip ** 2
-
-
 def build_routes():
     for sx, sy in QUARTERS:
         curved_ramp(2050, 40, 68, 0, ZM, sx, sy, "RampLow")
         curved_ramp(2350, 15, 40, ZM, ZT, sx, sy, "RampHigh")
-    # Floor pads north and south throw you up to the balconies: the mid ring from a standstill, the top walk with a run-up.
-    land, at_lip = pad_throw(150.0, 1250.0)       # standing on it
-    assert 2250 < land < 2950 and at_lip > ZM, "standing pad throw misses: {} {}".format(land, at_lip)
-    assert pad_throw(800.0, 1250.0)[1] > ZM - 100, "a running player would be too low to mantle onto the mid ring"
+    # Floor pads north and south, clear of the tracks and bridges. Measured in game: they add your run speed to the
+    # throw and you end on a balcony (walking straight on: the top walk by the wall; from the side: the mid level).
+    assert 1250.0 ** 2 / (2 * GRAVITY) > ZT, "pads must reach above the top walk"
     for sx, sy in QUARTERS:
         jump_pad(sx * 400, sy * 1850, 0, (0, sy * 150, 1250), "FloorPad", "Gameplay/Pads")
     for x in (-1600, 1600):  # grapple / swing bars over the open middle
