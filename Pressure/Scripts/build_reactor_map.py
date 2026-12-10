@@ -6,7 +6,7 @@ Edit this script, not the map, and re-run it to rebuild:
 
 VESPER REACTOR-9: an abandoned, overgrown reactor atrium open to a red sky, 60 m across.
 Three levels (floor, mid ring 4.5 m, top walk 9 m) plus a ring hung over the caged sphere in the
-middle; two curved tracks, curved ramps, cover cubes, two floor jump pads. A ship from
+middle; two curved tracks, curved ramps, cover cubes, four floor jump pads. A ship from
 build_ship_hub.py (run that first) is docked at the west (ALPHA, cyan) and east (OMEGA, red) ends;
 everyone spawns aboard the west one. Arena fight only: no objectives or match phases.
 
@@ -185,7 +185,7 @@ def _mesh(mesh, loc, rot, scale, mat, label, folder, collision=True, tags=None, 
     if mat:
         comp.set_material(0, mat)
     if not collision:
-        comp.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+        comp.set_collision_profile_name("NoCollision")  # the profile is what survives saving
     if not shadows:
         comp.set_editor_property("cast_shadow", False)
     return _finish(actor, label, folder, tags, mobile)
@@ -361,7 +361,7 @@ def build_shell():
         spans = ((-100, ZM), (ZM + 500, ZROOF)) if i in (0, 16) else ((-100, ZROOF),)
         for z0, z1 in spans:
             beam3d((3050 * c + half * s, 3050 * s - half * c, z1), (3050 * c - half * s, 3050 * s + half * c, z1),
-                   100, z1 - z0, "Wall_{}".format(i), f, "concrete")
+                   100, z1 - z0, "Wall_{}".format(i), f, "rust" if i % 4 == 2 else "concrete")
     # Roof ring around the open sky, with its trim and rusted ribs.
     annulus(1400, 3200, ZROOF + 80, 80, "Roof", f, "rust", tags=[HIDE])
     ring(0, 0, ZROOF - 60, 1420, 120, 60, 32, "SkyRim", f, "steel", tags=[HIDE])
@@ -427,22 +427,23 @@ def curved_ramp(radius, a0, a1, z0, z1, sx, sy, label):
         line(sx * x0, sy * y0, sx * x1, sy * y1, z0 + (z1 - z0) * t + 1, 8, 2, label + "_Tread", "Levels/Ramps", "rust")
 
 
-def pad_throw(r_pad, velocity_out, velocity_up):
-    """Where a standing player on a floor pad lands (radius) and their height when passing the mid ring's lip."""
-    t_land = (velocity_up + math.sqrt(velocity_up ** 2 - 2 * GRAVITY * ZM)) / GRAVITY
-    t_lip = (2200 - r_pad) / velocity_out
-    return r_pad + velocity_out * t_land, velocity_up * t_lip - 0.5 * GRAVITY * t_lip ** 2
+def pad_throw(v_out, v_up):
+    """A floor pad at (400, 1850) throwing along +Y: landing radius, and height when crossing the mid ring's lip."""
+    t_land = (v_up + math.sqrt(v_up ** 2 - 2 * GRAVITY * ZM)) / GRAVITY
+    t_lip = (math.sqrt(2200 ** 2 - 400 ** 2) - 1850) / v_out
+    return math.hypot(400, 1850 + v_out * t_land), v_up * t_lip - 0.5 * GRAVITY * t_lip ** 2
 
 
 def build_routes():
     for sx, sy in QUARTERS:
         curved_ramp(2050, 40, 68, 0, ZM, sx, sy, "RampLow")
         curved_ramp(2350, 15, 40, ZM, ZT, sx, sy, "RampHigh")
-    # North and south pads throw you from the floor onto the mid ring.
-    land, at_lip = pad_throw(1900, 300.0, 945.0)
-    assert 2250 < land < 2950 and at_lip > ZM + 100, "pad misses the mid ring: {} {}".format(land, at_lip)
-    for sy in (1, -1):
-        jump_pad(0, sy * 1900, 0, (0, sy * 300, 945), "FloorPad", "Gameplay/Pads")
+    # Floor pads north and south throw you up to the balconies: the mid ring from a standstill, the top walk with a run-up.
+    land, at_lip = pad_throw(150.0, 1250.0)       # standing on it
+    assert 2250 < land < 2950 and at_lip > ZM, "standing pad throw misses: {} {}".format(land, at_lip)
+    assert pad_throw(800.0, 1250.0)[1] > ZM - 100, "a running player would be too low to mantle onto the mid ring"
+    for sx, sy in QUARTERS:
+        jump_pad(sx * 400, sy * 1850, 0, (0, sy * 150, 1250), "FloorPad", "Gameplay/Pads")
     for x in (-1600, 1600):  # grapple / swing bars over the open middle
         monkey_bar(x, 0, 1350, 900, "SwingBar", "Gameplay/Bars")
 
@@ -480,9 +481,9 @@ def build_dressing():
     """VESPER banners, hanging vines, and the team colours at each ship doorway."""
     f = "Dressing"
     for sy, facing in ((1, "-Y"), (-1, "+Y")):
-        box(-320, 320, sy * 2460, sy * 2480, ZT + 80, ZROOF - 80, "Banner", f, "concrete", collision=False)
-        sign("V\nE\nS\nP\nE\nR", 0, sy * 2455, (ZT + ZROOF) / 2.0, facing, f, size=120, color=(200, 195, 185))
-        light(0, sy * 2200, ZT + 700, WARM, 40, 900, "Banners")
+        box(-320, 320, sy * 2960, sy * 2980, ZT + 250, ZROOF - 80, "Banner", f, "concrete", collision=False)
+        sign("V\nE\nS\nP\nE\nR", 0, sy * 2950, (ZT + 250 + ZROOF - 80) / 2.0, facing, f, size=120, color=(200, 195, 185))
+        light(0, sy * 2700, ZT + 700, WARM, 40, 900, "Banners")
     rng = random.Random(9)
     for i in range(90):
         radius, z = rng.choice(((1380, ZROOF), (2190, ZM), (2490, ZT), (2985, ZROOF - 100)))
@@ -580,7 +581,7 @@ def build_atmosphere():
     ppv.set_folder_path(f)
     s = ppv.settings
     for name, value in (("auto_exposure_min_brightness", -1.0), ("auto_exposure_max_brightness", 3.0),
-                        ("auto_exposure_bias", 1.2), ("bloom_intensity", 0.9), ("vignette_intensity", 0.45),
+                        ("auto_exposure_bias", -0.1), ("bloom_intensity", 0.9), ("vignette_intensity", 0.45),
                         ("film_grain_intensity", 0.12), ("scene_fringe_intensity", 0.3)):
         try:
             s.set_editor_property("override_" + name, True)

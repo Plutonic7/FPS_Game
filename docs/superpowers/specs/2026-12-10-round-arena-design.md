@@ -17,7 +17,7 @@ components or match phases on this map.
   lights and red lamps, a ringed opening to a dusky red sky, hanging vines, VESPER banners, stairs,
   and a caged sphere on a plinth as the centre feature.
 - A ship docked at each end (east one is the west one turned 180 degrees).
-- Mirrored east/west. Every level reachable on foot, with a few jump pads and grapple lines.
+- Mirrored east/west. Every level reachable on foot, with four floor jump pads (up to either balcony) and two swing bars.
 
 ## Non-goals
 Portals, scoring, damage, team assignment, finished art, any change to the ship hub or movement,
