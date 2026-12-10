@@ -1,15 +1,16 @@
 // PRESSURE - in-game HUD. See the class comment in PressureHUD.h for the layout.
 
 #include "PressureHUD.h"
+#include "PressureHUDStyle.h"
 #include "CanvasItem.h"
 #include "CanvasTypes.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
-#include "Engine/Font.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "EngineUtils.h"
 #include "Fonts/FontMeasure.h"
+#include "UI/PressureFont.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerState.h"
@@ -23,46 +24,27 @@
 #include "Rendering/SlateRenderer.h"
 #include "UObject/ConstructorHelpers.h"
 
-namespace PressureHUDStyle
+namespace
 {
-	const FLinearColor HudPanelBg(0.012f, 0.016f, 0.032f, 0.74f);
-	const FLinearColor HudPanelLight(0.03f, 0.04f, 0.07f, 0.6f);
-	const FLinearColor HudEdge(0.25f, 0.85f, 1.f, 0.55f);
-	const FLinearColor HudEdgeDim(0.25f, 0.85f, 1.f, 0.22f);
-	const FLinearColor HudLabel(0.68f, 0.78f, 0.9f, 0.85f);
-	const FLinearColor HudWhite(0.94f, 0.96f, 1.f, 1.f);
-	const FLinearColor HudDim(1.f, 1.f, 1.f, 0.14f);
-	const FLinearColor HudCyan(0.25f, 0.85f, 1.f, 1.f);
-	const FLinearColor HudHeatPink(1.f, 0.12f, 0.52f, 1.f);
-	const FLinearColor HudHeatOrange(1.f, 0.55f, 0.08f, 1.f);
-	const FLinearColor HudReserve(0.18f, 0.7f, 1.f, 1.f);
-	const FLinearColor HudWest(0.2f, 0.75f, 1.f, 1.f);
-	const FLinearColor HudEast(1.f, 0.24f, 0.3f, 1.f);
-	const FLinearColor HudGold(1.f, 0.78f, 0.2f, 1.f);
-	const FLinearColor HudHostile(1.f, 0.28f, 0.26f, 1.f);
-	const FLinearColor HudPurple(0.72f, 0.35f, 1.f, 1.f);
-
-	FLinearColor HudWithAlpha(FLinearColor C, float A) { C.A = A; return C; }
 	FString HudClock(float Seconds)
 	{
 		const int32 T = FMath::Max(0, FMath::CeilToInt(Seconds));
 		return FString::Printf(TEXT("%02d:%02d"), T / 60, T % 60);
 	}
-	/** Cheap repeatable hash in 0..1, for sparks. */
-	float HudHash(float N) { return FMath::Frac(FMath::Sin(N * 12.9898f) * 43758.5453f); }
 }
 using namespace PressureHUDStyle;
 
 APressureHUD::APressureHUD()
 {
-	// The engine's Roboto (a runtime font): drawn at real pixel sizes, so big text stays sharp.
-	static ConstructorHelpers::FObjectFinder<UFont> Roboto(TEXT("/Engine/EngineFonts/Roboto.Roboto"));
-	HUDFont = Roboto.Object;
 }
 
 void APressureHUD::BeginPlay()
 {
 	Super::BeginPlay();
+	if (!IsMatchHUD())
+	{
+		return;
+	}
 
 	// Minimap: an orthographic camera above you rendering base colour only (unlit, so the dark
 	// reactor stays readable), into a small texture that DrawMinimap puts on screen.
@@ -86,49 +68,56 @@ void APressureHUD::BeginPlay()
 	MinimapCapture->RegisterComponent();
 
 	RefreshMapActors();
-	ShowBanner(TEXT("PHASE 1 // ESTABLISH THE PRESSURE"), TEXT("UPPER FLOOR  ·  COLLECT 3 REACTOR COMPONENTS AND ACTIVATE THE CORE"), HudHeatOrange, 3.5f);
+	ShowBanner(TEXT("PHASE 1"), TEXT("COLLECT 3 REACTOR COMPONENTS AND ACTIVATE THE CORE"), HudHeatOrange, 3.5f);
 }
 
 // ======================================================================== frame
 
-void APressureHUD::DrawHUD()
+bool APressureHUD::BeginFrame()
 {
-	Super::DrawHUD();
-
-	const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
-	if (!Canvas || !Settings)
+	if (!Canvas || !UPressureGameUserSettings::Get())
 	{
-		return;
+		return false;
 	}
-
 	const float DeltaTime = FApp::GetDeltaTime();
 	Time += DeltaTime;
 	UIScale = Canvas->ClipY / 1080.f;
+	UpdateCombo(DeltaTime);
+	return true;
+}
+
+void APressureHUD::DrawHUD()
+{
+	Super::DrawHUD();
+	if (!BeginFrame())
+	{
+		return;
+	}
+	const UPressureGameUserSettings& Settings = *UPressureGameUserSettings::Get();
 	const FVector2D Center(FMath::RoundToFloat(Canvas->ClipX * 0.5f), FMath::RoundToFloat(Canvas->ClipY * 0.5f));
 
-	if (GetWorld() && GetWorld()->GetTimeSeconds() - LastMapRefresh > 2.0)
+	if (GetWorld()->GetTimeSeconds() - LastMapRefresh > 2.0)
 	{
 		RefreshMapActors();
 	}
 	UpdateZone();
-	UpdateMovementChain(DeltaTime);
 
 	// Phase change banners.
 	if (const UPressureMatchSubsystem* Match = UPressureMatchSubsystem::Get(this))
 	{
 		if (Match->IsTransforming() && !bWasTransforming)
 		{
-			ShowBanner(TEXT("REACTOR ONLINE"), TEXT("THE FACILITY IS TRANSFORMING  ·  GROUND FLOOR UNSEALING"), HudHeatOrange, 4.f);
+			ShowBanner(TEXT("REACTOR ONLINE"), TEXT("GROUND FLOOR UNSEALING"), HudHeatOrange, 4.f);
 		}
 		else if (!Match->IsTransforming() && Match->GetPhase() != LastPhase)
 		{
 			if (Match->GetPhase() == 2)
 			{
-				ShowBanner(TEXT("PHASE 2 // CONVERT THE PRESSURE"), TEXT("GROUND FLOOR  ·  ESCORT THE PAYLOAD THROUGH 5 CHECKPOINTS"), HudCyan, 3.5f);
+				ShowBanner(TEXT("PHASE 2"), TEXT("ESCORT THE PAYLOAD THROUGH 5 CHECKPOINTS"), HudCyan, 3.5f);
 			}
 			else
 			{
-				ShowBanner(TEXT("PHASE 1 // ESTABLISH THE PRESSURE"), TEXT("UPPER FLOOR  ·  COLLECT 3 REACTOR COMPONENTS"), HudHeatOrange, 3.f);
+				ShowBanner(TEXT("PHASE 1"), TEXT("COLLECT 3 REACTOR COMPONENTS"), HudHeatOrange, 3.f);
 			}
 			LastPhase = Match->GetPhase();
 		}
@@ -138,23 +127,20 @@ void APressureHUD::DrawHUD()
 	// World-space first, so panels sit on top.
 	DrawWaypoints();
 
-	DrawCrosshair(Center, *Settings);
-	DrawMovementInfo(Center, *Settings);
+	DrawCrosshair(Center, Settings);
+	DrawMovementInfo(Center);
 	DrawEnemyScan(Center);
-	DrawLinkPanel(Center);
+	DrawComboMeter(Center, false);
 
 	DrawObjectiveStrip();
-	DrawTeamCards();
+	DrawTopRight(Settings);
 	DrawMinimap();
 	DrawVitals();
 	DrawHeatReserve();
 	DrawAbilityStrip();
 	DrawWeaponCard();
+	DrawPrompts(Center);
 	DrawBanner();
-	if (Settings->bShowFPS)
-	{
-		DrawFPS();
-	}
 }
 
 // ======================================================================== data
@@ -221,104 +207,7 @@ void APressureHUD::ShowBanner(const FString& Title, const FString& Subtitle, con
 	BannerDuration = Duration;
 }
 
-void APressureHUD::AddChainMove(const FString& Name, int32 Points, const FLinearColor& Color)
-{
-	if (ChainIdle > 3.3f)
-	{
-		// The last chain is over: start a new one.
-		ChainMoves.Reset();
-		ChainKinds.Reset();
-		ChainScore = 0;
-	}
-	ChainIdle = 0.f;
-	FChainMove Move;
-	Move.Name = Name;
-	Move.Points = Points;
-	Move.Color = Color;
-	ChainMoves.Insert(Move, 0);
-	if (ChainMoves.Num() > 6)
-	{
-		ChainMoves.SetNum(6);
-	}
-	ChainKinds.Add(Name);
-	ChainScore += Points;
-	ChainMultiplier = FMath::Min(3.f, 1.f + 0.15f * (ChainKinds.Num() - 1) + 0.02f * ChainScore / 10.f);
-}
-
-void APressureHUD::UpdateMovementChain(float DeltaTime)
-{
-	ChainIdle += DeltaTime;
-	for (FChainMove& M : ChainMoves) { M.Age += DeltaTime; }
-
-	const ACharacter* Character = Cast<ACharacter>(GetOwningPawn());
-	const UPressureMovementComponent* Move = Character ? Cast<UPressureMovementComponent>(Character->GetCharacterMovement()) : nullptr;
-	if (Move)
-	{
-		const bool bSliding = Move->IsSliding();
-		const bool bWallRun = Move->IsWallRunning();
-		const bool bGrapple = Move->IsGrappling();
-		const bool bMantle = Move->IsMantling();
-		const bool bBar = Move->IsOnMonkeyBar();
-		const bool bDash = Move->IsDashing();
-		const int32 Jumps = Character->JumpCurrentCount;
-
-		if (bDash && !bPrevDash)       { AddChainMove(TEXT("DASH"), 20, HudCyan); }
-		if (bSliding && !bPrevSliding) { AddChainMove(TEXT("SLIDE"), 15, FLinearColor(0.35f, 1.f, 0.55f)); }
-		if (bWallRun && !bPrevWallRun) { AddChainMove(TEXT("WALL RUN"), 40, HudHeatOrange); }
-		if (bGrapple && !bPrevGrapple) { AddChainMove(TEXT("GRAPPLE"), 45, FLinearColor(0.35f, 0.55f, 1.f)); }
-		if (bMantle && !bPrevMantle)   { AddChainMove(TEXT("MANTLE"), 25, HudGold); }
-		if (bBar && !bPrevBar)         { AddChainMove(TEXT("MONKEY BAR"), 60, HudHeatPink); }
-		if (Jumps >= 2 && PrevJumpCount < 2) { AddChainMove(TEXT("DOUBLE JUMP"), 10, HudPurple); }
-
-		// Holding a move keeps the chain alive.
-		if (bSliding || bWallRun || bGrapple || bBar)
-		{
-			ChainIdle = FMath::Min(ChainIdle, 0.5f);
-		}
-		bPrevDash = bDash; bPrevSliding = bSliding; bPrevWallRun = bWallRun; bPrevGrapple = bGrapple;
-		bPrevMantle = bMantle; bPrevBar = bBar; PrevJumpCount = Jumps;
-	}
-
-	// HEAT placeholder: fills with the chain's value, cools off slowly once the chain ends.
-	const float Target = FMath::Clamp(ChainScore * ChainMultiplier / 600.f, 0.f, 1.f);
-	if (ChainIdle < 2.5f && Target > HeatDisplay)
-	{
-		HeatDisplay = FMath::FInterpTo(HeatDisplay, Target, DeltaTime, 6.f);
-	}
-	else if (ChainIdle > 2.5f)
-	{
-		HeatDisplay = FMath::Max(0.f, HeatDisplay - DeltaTime * 0.04f);
-	}
-}
-
 // ======================================================================== drawing helpers
-
-void APressureHUD::Text(const FString& InText, float X, float Y, float Size, const FLinearColor& Color, int32 Align, bool bBold)
-{
-	if (!Canvas || !HUDFont || InText.IsEmpty() || Color.A <= 0.01f)
-	{
-		return;
-	}
-	if (Align != 0)
-	{
-		const float W = Measure(InText, Size, bBold).X;
-		X -= Align == 1 ? W * 0.5f : W;
-	}
-	const FSlateFontInfo FontInfo(HUDFont, FMath::Max(1, FMath::RoundToInt(Size)), bBold ? FName(TEXT("Bold")) : FName(TEXT("Regular")));
-	FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(X), FMath::RoundToFloat(Y)), FText::FromString(InText), FontInfo, Color);
-	Item.EnableShadow(FLinearColor(0.f, 0.f, 0.f, 0.75f * Color.A));
-	Canvas->DrawItem(Item);
-}
-
-FVector2D APressureHUD::Measure(const FString& InText, float Size, bool bBold) const
-{
-	if (!HUDFont || !FSlateApplication::IsInitialized() || !FSlateApplication::Get().GetRenderer())
-	{
-		return FVector2D(InText.Len() * Size * 0.6f, Size * 1.3f);
-	}
-	const FSlateFontInfo FontInfo(HUDFont, FMath::Max(1, FMath::RoundToInt(Size)), bBold ? FName(TEXT("Bold")) : FName(TEXT("Regular")));
-	return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(InText, FontInfo);
-}
 
 void APressureHUD::Arc(const FVector2D& Center, float Radius, float StartDeg, float EndDeg, const FLinearColor& Color, float Thickness)
 {
@@ -366,20 +255,6 @@ void APressureHUD::Outline(const TArray<FVector2D>& Points, const FLinearColor& 
 		const FVector2D& A = Points[i];
 		const FVector2D& B = Points[(i + 1) % Points.Num()];
 		DrawLine(A.X, A.Y, B.X, B.Y, Color, Thickness);
-	}
-}
-
-void APressureHUD::Panel(float X, float Y, float W, float H, float Cut, const FLinearColor& Fill, const FLinearColor& EdgeColor)
-{
-	const TArray<FVector2D> P = {
-		FVector2D(X, Y), FVector2D(X + W - Cut, Y), FVector2D(X + W, Y + Cut),
-		FVector2D(X + W, Y + H), FVector2D(X + Cut, Y + H), FVector2D(X, Y + H - Cut)};
-	Poly(P, Fill);
-	if (EdgeColor.A > 0.f)
-	{
-		Outline(P, EdgeColor, 1.f);
-		// A short bright accent along the top-left edge.
-		DrawLine(X, Y, X + FMath::Min(W * 0.3f, S(60.f)), Y, HudWithAlpha(EdgeColor, FMath::Min(1.f, EdgeColor.A * 2.f)), FMath::Max(1.5f, S(2.f)));
 	}
 }
 
@@ -544,57 +419,6 @@ void APressureHUD::DrawCrosshair(const FVector2D& Center, const UPressureGameUse
 	}
 }
 
-void APressureHUD::DrawMovementInfo(const FVector2D& Center, const UPressureGameUserSettings& Settings)
-{
-	const ACharacter* Character = Cast<ACharacter>(GetOwningPawn());
-	const UPressureMovementComponent* Move = Character ? Cast<UPressureMovementComponent>(Character->GetCharacterMovement()) : nullptr;
-	if (!Move)
-	{
-		return;
-	}
-
-	DrawStaminaArc(Center, Move->GetDashCharges(), Move->DashMaxCharges);
-
-	// Grapple: a blue recharge bar below the stamina arc...
-	const float GrappleRemaining = Move->GetGrappleCooldownRemaining();
-	if (GrappleRemaining > 0.f && Move->GrappleCooldown > 0.f)
-	{
-		const float Width = S(60.f);
-		const float Height = FMath::Max(2.f, S(4.f));
-		const float X = Center.X - Width * 0.5f;
-		const float Y = Center.Y + S(56.f);
-		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), X, Y, Width, Height);
-		DrawRect(FLinearColor(0.2f, 0.6f, 1.f, 0.9f), X, Y, Width * (1.f - GrappleRemaining / Move->GrappleCooldown), Height);
-	}
-	// ...and corner brackets around the crosshair when it's ready and you're aiming at something in range.
-	FHitResult GrappleHit;
-	if (GrappleRemaining <= 0.f && !Move->IsGrappling() && Move->FindGrappleTarget(GrappleHit))
-	{
-		const float R = S(16.f);
-		const float L = S(6.f);
-		const FLinearColor C(0.2f, 0.85f, 1.f, 0.9f);
-		for (const FVector2D& Corner : {FVector2D(-1, -1), FVector2D(1, -1), FVector2D(-1, 1), FVector2D(1, 1)})
-		{
-			const FVector2D P = Center + Corner * R;
-			DrawLine(P.X, P.Y, P.X - Corner.X * L, P.Y, C, 2.f);
-			DrawLine(P.X, P.Y, P.X, P.Y - Corner.Y * L, C, 2.f);
-		}
-	}
-
-	if (!Settings.bShowSpeedometer)
-	{
-		return;
-	}
-
-	// Speed and movement state, small, under the crosshair (out of the way of the bottom strip).
-	const FString Speed = FString::Printf(TEXT("%d"), FMath::RoundToInt(Move->Velocity.Size2D()));
-	const float BaseY = Center.Y + S(72.f);
-	Text(Speed, Center.X, BaseY, S(20.f), HudWithAlpha(HudWhite, 0.85f), 1);
-	const TCHAR* State = Move->IsGrappling() ? TEXT("GRAPPLE") : Move->IsMantling() ? TEXT("MANTLE") : Move->IsSliding() ? TEXT("SLIDE")
-		: Move->IsWallRunning() ? TEXT("WALL RUN") : Move->IsOnMonkeyBar() ? TEXT("MONKEY BAR  -  JUMP TO LAUNCH") : TEXT("U/S");
-	Text(State, Center.X, BaseY + S(24.f), S(11.f), HudWithAlpha(HudGold, 0.9f), 1);
-}
-
 void APressureHUD::DrawStaminaArc(const FVector2D& Center, float Charges, int32 MaxCharges)
 {
 	// The arc spans 100 degrees centred straight down, one segment per charge. Ready charges are
@@ -626,58 +450,6 @@ void APressureHUD::DrawStaminaArc(const FVector2D& Center, float Charges, int32 
 			C.A = bReady ? Alpha : 0.7f;
 			Arc(Center, Radius, Start, Start - SegmentSpan * Fill, C, Thickness);
 		}
-	}
-}
-
-void APressureHUD::DrawLinkPanel(const FVector2D& Center)
-{
-	// Fade: full while the chain is live, then fades over 0.8 s once it has been idle for 2.5 s.
-	const bool bActive = ChainMoves.Num() > 0 && ChainIdle < 3.3f;
-	const float X = Center.X + S(130.f);
-	const float Y = Center.Y - S(120.f);
-
-	if (!bActive)
-	{
-		// Idle: a quiet "awaiting chain" tag (from the minimal mockup).
-		Panel(X, Y + S(60.f), S(170.f), S(34.f), S(8.f), HudWithAlpha(HudPanelBg, 0.35f), HudEdgeDim);
-		Text(TEXT("D"), X + S(12.f), Y + S(61.f), S(24.f), HudWithAlpha(HudWhite, 0.35f));
-		Text(TEXT("MOVEMENT LINK"), X + S(40.f), Y + S(65.f), S(10.f), HudWithAlpha(HudLabel, 0.6f));
-		Text(TEXT("awaiting chain"), X + S(40.f), Y + S(78.f), S(10.f), HudWithAlpha(HudLabel, 0.4f), 0, false);
-		return;
-	}
-	const float Alpha = FMath::Clamp(1.f - (ChainIdle - 2.5f) / 0.8f, 0.f, 1.f);
-	const float Value = ChainScore * ChainMultiplier;
-	const TCHAR* Rank = Value >= 550.f ? TEXT("S") : Value >= 320.f ? TEXT("A") : Value >= 160.f ? TEXT("B") : Value >= 60.f ? TEXT("C") : TEXT("D");
-	const FLinearColor RankColor = Value >= 550.f ? HudHeatPink : Value >= 320.f ? HudGold : Value >= 160.f ? FLinearColor(0.35f, 1.f, 0.6f) : Value >= 60.f ? FLinearColor(0.55f, 0.8f, 1.f) : FLinearColor(0.7f, 0.7f, 0.75f);
-
-	const float W = S(270.f);
-	const float H = S(96.f) + S(22.f) * ChainMoves.Num();
-	Panel(X, Y, W, H, S(12.f), HudWithAlpha(HudPanelBg, 0.72f * Alpha), HudWithAlpha(RankColor, 0.6f * Alpha));
-	DrawRect(HudWithAlpha(RankColor, Alpha), X, Y, S(4.f), H);
-
-	// The rank letter on a slanted plate, with a glow pulse when it's fresh.
-	const float Pulse = FMath::Clamp(1.f - ChainMoves[0].Age * 3.f, 0.f, 1.f);
-	Slanted(X + S(14.f), Y + S(14.f), S(62.f), S(66.f), S(12.f), HudWithAlpha(RankColor, 0.22f * Alpha));
-	Glow(X + S(20.f), Y + S(18.f), S(56.f), S(58.f), HudWithAlpha(RankColor, (0.25f + 0.5f * Pulse) * Alpha), S(14.f));
-	Text(Rank, X + S(50.f), Y + S(4.f), S(70.f), HudWithAlpha(RankColor, Alpha), 1);
-
-	Text(TEXT("MOVEMENT LINK  //  OWNER: YOU"), X + S(96.f), Y + S(14.f), S(10.f), HudWithAlpha(HudLabel, Alpha));
-	Text(FString::Printf(TEXT("%d"), ChainScore), X + S(96.f), Y + S(26.f), S(34.f), HudWithAlpha(HudWhite, Alpha));
-	Text(FString::Printf(TEXT("×%.2f MULTIPLIER"), ChainMultiplier), X + S(96.f), Y + S(66.f), S(12.f), HudWithAlpha(RankColor, Alpha));
-
-	// Feed: newest on top and biggest, older lines smaller and fainter.
-	float LineY = Y + S(92.f);
-	for (int32 i = 0; i < ChainMoves.Num(); ++i)
-	{
-		const FChainMove& M = ChainMoves[i];
-		const float Size = FMath::Max(S(11.f), S(17.f) - S(1.6f) * i);
-		const float LineAlpha = Alpha * FMath::Max(0.35f, 1.f - 0.14f * i);
-		const float SlideIn = FMath::Clamp(M.Age * 8.f, 0.f, 1.f);
-		const float LX = X + S(16.f) + (1.f - SlideIn) * S(30.f);
-		Slanted(LX, LineY + Size * 0.25f, S(8.f), Size * 0.75f, S(4.f), HudWithAlpha(M.Color, LineAlpha));
-		Text(TEXT("+") + M.Name, LX + S(18.f), LineY, Size, HudWithAlpha(M.Color, LineAlpha * SlideIn));
-		Text(FString::Printf(TEXT("%d"), M.Points), X + W - S(16.f), LineY, Size, HudWithAlpha(HudWhite, LineAlpha * SlideIn), 2);
-		LineY += S(22.f);
 	}
 }
 
@@ -731,8 +503,8 @@ void APressureHUD::DrawEnemyScan(const FVector2D& Center)
 	const float Y = Center.Y - S(190.f);
 	const float W = S(250.f);
 	const float H = S(132.f);
-	Panel(X, Y, W, H, S(12.f), HudPanelBg, HudWithAlpha(HudHostile, 0.6f));
-	Text(TEXT("HOSTILE SIGNATURE  //  TRACKED"), X + S(12.f), Y + S(8.f), S(10.f), HudWithAlpha(HudHostile, 0.9f));
+	Panel(X, Y, W, H, HudPanelBg, HudHostile);
+	Text(TEXT("TARGET"), X + S(12.f), Y + S(8.f), S(10.f), HudWithAlpha(HudHostile, 0.9f));
 	const FString Name = Target->GetPlayerState() ? Target->GetPlayerState()->GetPlayerName().Left(14).ToUpper() : TEXT("UNKNOWN");
 	Text(Name, X + S(12.f), Y + S(20.f), S(24.f), HudWhite);
 	Text(FString::Printf(TEXT("RANGE %.1fM"), Hit.Distance / 100.f), X + W - S(12.f), Y + S(28.f), S(11.f), HudLabel, 2);
@@ -755,7 +527,6 @@ void APressureHUD::DrawEnemyScan(const FVector2D& Center)
 		Heart(FVector2D(X + S(20.f) + i * S(20.f), Y + S(100.f)), S(7.f), HudHostile);
 	}
 	Text(TEXT("NEXT FINISH: C+ COMBO"), X + W - S(12.f), Y + S(93.f), S(10.f), HudGold, 2);
-	Text(TEXT("VULNERABLE: NO"), X + S(12.f), Y + S(113.f), S(9.f), HudWithAlpha(HudLabel, 0.7f));
 }
 
 void APressureHUD::DrawWaypoints()
@@ -859,10 +630,9 @@ void APressureHUD::DrawObjectiveStrip()
 	Text(TEXT("EAST"), X + W + WingW * 0.5f - S(4.f), Y + S(10.f), S(10.f), HudEast, 1);
 	Text(FString::FromInt(EastScore), X + W + WingW * 0.5f - S(4.f), Y + S(20.f), S(24.f), HudWhite, 1);
 
-	Panel(X, Y, W, H, S(14.f), HudPanelBg, HudWithAlpha(Accent, 0.6f));
+	Panel(X, Y, W, H, HudPanelBg, Accent);
 	DrawRect(HudWithAlpha(Accent, 0.9f), X + S(14.f), Y + H - S(2.f), W - S(28.f), S(2.f));
 
-	Text(TEXT("VESPER SYSTEMS  //  LIVE COMBAT LINK"), X + W * 0.5f, Y + S(6.f), S(9.f), HudWithAlpha(HudLabel, 0.7f), 1);
 	const FString Title = bTransforming ? TEXT("REACTOR TRANSFORMATION")
 		: (Phase == 1 ? TEXT("PHASE 1  ·  UPPER FLOOR") : TEXT("PHASE 2  ·  GROUND FLOOR"));
 	const float Flash = bTransforming ? 0.6f + 0.4f * FMath::Sin(Time * 14.f) : 1.f;
@@ -929,7 +699,7 @@ void APressureHUD::DrawBanner()
 	const float TitleSize = S(40.f);
 	const float TitleW = Measure(BannerTitle, TitleSize).X;
 	const float W = FMath::Max(TitleW + S(120.f), S(520.f)) * (0.85f + 0.15f * In);
-	const float H = S(84.f);
+	const float H = S(96.f);
 
 	// Hard-angled plate with accent rails (DOOM Eternal style).
 	Slanted(CX - W * 0.5f, Y, W, H, S(18.f), HudWithAlpha(HudPanelBg, 0.82f * A));
@@ -940,35 +710,10 @@ void APressureHUD::DrawBanner()
 	Diamond(FVector2D(CX + W * 0.5f + S(52.f), Y + H + S(5.f)), S(6.f), HudWithAlpha(BannerColor, A), FLinearColor::Transparent);
 
 	Text(BannerTitle, CX, Y + S(8.f), TitleSize, HudWithAlpha(HudWhite, A), 1);
-	Text(BannerSubtitle, CX, Y + S(56.f), S(13.f), HudWithAlpha(BannerColor, A), 1);
+	Text(BannerSubtitle, CX, Y + S(69.f), S(13.f), HudWithAlpha(BannerColor, A), 1);
 }
 
 // ======================================================================== left
-
-void APressureHUD::DrawTeamCards()
-{
-	// Two teammate cards stacked above the minimap. No teams yet: placeholders for Loom and Brace.
-	const float Margin = S(28.f);
-	const float CardW = S(240.f);
-	const float CardH = S(42.f);
-	const float MapTop = Canvas->ClipY - Margin - S(24.f) - MinimapScreenSize * UIScale;
-	const TCHAR* Names[2] = {TEXT("LOOM"), TEXT("BRACE")};
-	const TCHAR* Roles[2] = {TEXT("COMBO EXTENSION"), TEXT("PARRY / COUNTER")};
-	for (int32 i = 0; i < 2; ++i)
-	{
-		const float Y = MapTop - S(14.f) - (2 - i) * (CardH + S(8.f));
-		Panel(Margin, Y, CardW, CardH, S(8.f), HudPanelBg, HudEdgeDim);
-		DrawRect(HudWest, Margin, Y, S(3.f), CardH);
-		Hexagon(FVector2D(Margin + S(24.f), Y + CardH * 0.5f), S(14.f), HudWithAlpha(HudWest, 0.18f), HudWithAlpha(HudWest, 0.7f));
-		Text(FString(Names[i]).Left(1), Margin + S(24.f), Y + CardH * 0.5f - S(9.f), S(14.f), HudWhite, 1);
-		Text(Names[i], Margin + S(46.f), Y + S(5.f), S(14.f), HudWhite);
-		Text(Roles[i], Margin + CardW - S(10.f), Y + S(8.f), S(8.f), HudWithAlpha(HudLabel, 0.7f), 2);
-		// Health and RESERVE, thin.
-		DrawRect(HudDim, Margin + S(46.f), Y + S(25.f), CardW - S(58.f), S(5.f));
-		DrawRect(HudWithAlpha(HudWhite, 0.85f), Margin + S(46.f), Y + S(25.f), (CardW - S(58.f)) * (i == 0 ? 1.f : 0.72f), S(5.f));
-		DrawRect(HudWithAlpha(HudReserve, 0.8f), Margin + S(46.f), Y + S(32.f), (CardW - S(58.f)) * 0.5f, S(2.f));
-	}
-}
 
 void APressureHUD::DrawMinimap()
 {
@@ -988,15 +733,9 @@ void APressureHUD::DrawMinimap()
 	const float Y = Canvas->ClipY - Margin - S(24.f) - Size;
 	const FVector2D MapCentre(X + Size * 0.5f, Y + Size * 0.5f);
 
-	Panel(X - S(5.f), Y - S(18.f), Size + S(10.f), Size + S(48.f), S(12.f), HudPanelBg, HudEdge);
-	Text(TEXT("TACTICAL"), X + S(2.f), Y - S(15.f), S(9.f), HudWithAlpha(HudCyan, 0.8f));
+	Panel(X - S(5.f), Y - S(18.f), Size + S(10.f), Size + S(48.f), HudPanelBg, HudEdge);
+	Text(TEXT("MAP"), X + S(2.f), Y - S(15.f), S(9.f), HudWithAlpha(HudCyan, 0.8f));
 	DrawTexture(MinimapTarget, X, Y, Size, Size, 0.f, 0.f, 1.f, 1.f, FLinearColor(0.55f, 0.85f, 1.f, 1.f), BLEND_Opaque);
-	// Scanline tint.
-	for (float LY = Y; LY < Y + Size; LY += S(4.f))
-	{
-		DrawRect(FLinearColor(0.f, 0.02f, 0.05f, 0.18f), X, LY, Size, 1.f);
-	}
-
 	const float PixelsPerCm = Size / MinimapWorldSize;
 	const FRotator YawRot(0.f, Yaw, 0.f);
 	const FVector Forward = YawRot.Vector();
@@ -1056,305 +795,4 @@ void APressureHUD::DrawMinimap()
 	{
 		Text(Zone->Level, X + Size - S(14.f), Y - S(15.f), S(9.f), HudWithAlpha(ZoneColor, 0.85f), 2);
 	}
-}
-
-void APressureHUD::DrawVitals()
-{
-	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
-	if (!Character || Character->GetMaxHealth() <= 0.f)
-	{
-		return;
-	}
-	const float Margin = S(28.f);
-	const float X = Margin + MinimapScreenSize * UIScale + S(26.f);
-	const float Bottom = Canvas->ClipY - Margin;
-	const float W = S(340.f);
-	const float H = S(104.f);
-	const float Y = Bottom - H;
-
-	Panel(X, Y, W, H, S(12.f), HudPanelBg, HudEdgeDim);
-
-	// Hero portrait in a hexagon (placeholder hero: Vesper).
-	const FVector2D Hex(X + S(46.f), Y + H * 0.5f);
-	Hexagon(Hex, S(36.f), HudWithAlpha(HudWest, 0.16f), HudWithAlpha(HudWest, 0.85f));
-	Hexagon(Hex, S(28.f), HudWithAlpha(HudWest, 0.1f), FLinearColor::Transparent);
-	Text(TEXT("V"), Hex.X, Hex.Y - S(18.f), S(28.f), HudWhite, 1);
-	Text(TEXT("VESPER"), Hex.X, Y + H - S(16.f), S(9.f), HudWithAlpha(HudWest, 0.9f), 1);
-
-	const float CX = X + S(94.f);
-	const float Fraction = FMath::Clamp(Character->GetHealth() / Character->GetMaxHealth(), 0.f, 1.f);
-	const bool bLow = Fraction <= 0.3f;
-	const FLinearColor Fill = bLow ? FLinearColor(1.f, 0.25f, 0.2f, 0.95f) : FLinearColor(0.93f, 0.96f, 1.f, 0.95f);
-
-	// Hearts (5, Plan.md section 10).
-	Text(TEXT("HEARTS"), CX, Y + S(10.f), S(9.f), HudLabel);
-	for (int32 i = 0; i < 5; ++i)
-	{
-		Heart(FVector2D(CX + S(58.f) + i * S(19.f), Y + S(17.f)), S(7.f), FLinearColor(1.f, 0.2f, 0.35f, 0.95f));
-	}
-
-	const FString Number = FString::Printf(TEXT("%d"), FMath::CeilToInt(Character->GetHealth()));
-	const float NumberSize = S(40.f);
-	Text(Number, CX, Y + S(26.f), NumberSize, Fill);
-	const float NumW = Measure(Number, NumberSize).X;
-	Text(TEXT("SUIT INTEGRITY"), CX + NumW + S(10.f), Y + S(50.f), S(10.f), HudLabel);
-	Text(FString::Printf(TEXT("/ %d"), FMath::RoundToInt(Character->GetMaxHealth())), CX + NumW + S(10.f), Y + S(33.f), S(13.f), HudWithAlpha(HudLabel, 0.7f));
-
-	// Segmented health bar (DOOM / Overwatch style).
-	const float BarW = W - (CX - X) - S(16.f);
-	const float BarH = S(12.f);
-	const float BarY = Y + H - S(24.f);
-	constexpr int32 Segments = 10;
-	const float SegGap = S(3.f);
-	const float SegW = (BarW - SegGap * (Segments - 1)) / Segments;
-	for (int32 i = 0; i < Segments; ++i)
-	{
-		const float SegX = CX + i * (SegW + SegGap);
-		Slanted(SegX, BarY, SegW - S(3.f), BarH, S(3.f), HudDim);
-		const float SegFill = FMath::Clamp(Fraction * Segments - i, 0.f, 1.f);
-		if (SegFill > 0.f)
-		{
-			Slanted(SegX, BarY, (SegW - S(3.f)) * SegFill, BarH, S(3.f), Fill);
-		}
-	}
-	if (bLow)
-	{
-		Glow(CX, BarY, BarW, BarH, FLinearColor(1.f, 0.1f, 0.1f, 0.25f + 0.2f * FMath::Sin(Time * 8.f)), S(8.f));
-	}
-}
-
-// ======================================================================== bottom centre
-
-void APressureHUD::DrawHeatReserve()
-{
-	const float W = S(560.f);
-	const float X = Canvas->ClipX * 0.5f - W * 0.5f;
-	const float StripTop = Canvas->ClipY - S(28.f) - S(54.f);
-	const float ReserveH = S(5.f);
-	const float ReserveY = StripTop - S(16.f) - ReserveH;
-	const float HeatH = S(16.f);
-	const float HeatY = ReserveY - S(5.f) - HeatH;
-
-	const float Heat = HeatDisplay;
-	constexpr float Engage = 0.4f;
-	const bool bCanFight = Heat >= Engage;
-	const float Flare = bCanFight ? 0.6f + 0.4f * FMath::Sin(Time * 6.f) : 0.f;
-
-	// Ornate frame: double rails, angled end caps, small flourishes that brighten as HEAT fills.
-	const FLinearColor FrameColor = FMath::Lerp(HudWithAlpha(HudHeatPink, 0.35f), HudWithAlpha(HudHeatOrange, 0.9f), FMath::Max(Heat, Flare * 0.6f));
-	const float FX = X - S(14.f);
-	const float FW = W + S(28.f);
-	const float FY = HeatY - S(8.f);
-	const float FH = HeatH + ReserveH + S(19.f);
-	Quad(FVector2D(FX + S(10.f), FY), FVector2D(FX + FW - S(10.f), FY), FVector2D(FX + FW, FY + FH * 0.5f), FVector2D(FX, FY + FH * 0.5f), HudWithAlpha(HudPanelBg, 0.7f));
-	Quad(FVector2D(FX, FY + FH * 0.5f), FVector2D(FX + FW, FY + FH * 0.5f), FVector2D(FX + FW - S(10.f), FY + FH), FVector2D(FX + S(10.f), FY + FH), HudWithAlpha(HudPanelBg, 0.7f));
-	Outline({FVector2D(FX + S(10.f), FY), FVector2D(FX + FW - S(10.f), FY), FVector2D(FX + FW, FY + FH * 0.5f),
-	         FVector2D(FX + FW - S(10.f), FY + FH), FVector2D(FX + S(10.f), FY + FH), FVector2D(FX, FY + FH * 0.5f)}, FrameColor, 1.5f);
-	for (int32 Side = -1; Side <= 1; Side += 2)
-	{
-		// Swirl-ish flourishes: three diminishing chevrons beyond each end cap.
-		const float EX = Side < 0 ? FX : FX + FW;
-		for (int32 k = 0; k < 3; ++k)
-		{
-			const float Off = S(8.f) + k * S(7.f);
-			const float Hh = FH * (0.4f - k * 0.1f);
-			const FLinearColor C = HudWithAlpha(FrameColor, FrameColor.A * (1.f - k * 0.28f));
-			DrawLine(EX + Side * Off, FY + FH * 0.5f - Hh, EX + Side * (Off + S(6.f)), FY + FH * 0.5f, C, 1.5f);
-			DrawLine(EX + Side * (Off + S(6.f)), FY + FH * 0.5f, EX + Side * Off, FY + FH * 0.5f + Hh, C, 1.5f);
-		}
-	}
-
-	// HEAT.
-	Glow(X, HeatY, W * Heat, HeatH, HudWithAlpha(HudHeatPink, 0.15f + 0.35f * Heat + 0.2f * Flare), S(10.f));
-	StripedBar(X, HeatY, W, HeatH, Heat, HudHeatPink, HudHeatOrange, Time * S(30.f));
-
-	// Sparks off the bar's head, more of them as it fills.
-	if (Heat > 0.02f)
-	{
-		const int32 Count = 4 + FMath::RoundToInt(Heat * 22.f);
-		const float HeadX = X + W * Heat;
-		for (int32 i = 0; i < Count; ++i)
-		{
-			const float Life = FMath::Frac(Time * (0.8f + HudHash(i) * 0.9f) + HudHash(i * 3.1f));
-			const float SX = HeadX - HudHash(i * 7.3f) * FMath::Min(W * Heat, S(140.f)) + Life * S(10.f) * (HudHash(i * 1.7f) - 0.3f);
-			const float SY = HeatY + HeatH * 0.5f - Life * S(26.f) * (0.5f + HudHash(i * 5.9f));
-			const float Sz = FMath::Max(1.f, S(2.5f) * (1.f - Life));
-			const FLinearColor SparkColor = FMath::Lerp(HudHeatOrange, FLinearColor(1.f, 0.9f, 0.6f), HudHash(i * 2.3f)) * (1.f - Life);
-			FCanvasTileItem Spark(FVector2D(SX, SY), FVector2D(Sz, Sz), FLinearColor(SparkColor.R, SparkColor.G, SparkColor.B, 1.f));
-			Spark.BlendMode = SE_BLEND_Additive;
-			Canvas->DrawItem(Spark);
-		}
-	}
-
-	// Threshold ticks: ENGAGE (you can only fight above it) and ULT at full.
-	const float EngageX = X + W * Engage;
-	DrawRect(bCanFight ? HudGold : HudWithAlpha(HudWhite, 0.6f), EngageX - 1.f, HeatY - S(5.f), 2.f, HeatH + S(5.f));
-	Text(TEXT("HEAT"), X, HeatY - S(26.f), S(14.f), HudHeatPink);
-	Text(bCanFight ? TEXT("ENGAGE READY") : TEXT("ENGAGE 40"), EngageX + S(5.f), HeatY - S(21.f), S(9.f), bCanFight ? HudGold : HudLabel);
-	Text(FString::Printf(TEXT("%d%%"), FMath::RoundToInt(Heat * 100.f)), X + W, HeatY - S(26.f), S(16.f), HudWhite, 2);
-
-	// RESERVE (placeholder: full until parries exist), paired underneath.
-	const float ReserveFill = 0.72f;
-	DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.06f), X, ReserveY, W, ReserveH);
-	Glow(X, ReserveY, W * ReserveFill, ReserveH, HudWithAlpha(HudReserve, 0.25f), S(5.f));
-	DrawRect(HudReserve, X, ReserveY, W * ReserveFill, ReserveH);
-	Text(TEXT("RESERVE"), X, ReserveY + S(6.f), S(9.f), HudReserve);
-	Text(TEXT("72 / 100"), X + W, ReserveY + S(6.f), S(9.f), HudWithAlpha(HudReserve, 0.9f), 2);
-}
-
-void APressureHUD::DrawAbilityStrip()
-{
-	const ACharacter* Character = Cast<ACharacter>(GetOwningPawn());
-	const UPressureMovementComponent* Move = Character ? Cast<UPressureMovementComponent>(Character->GetCharacterMovement()) : nullptr;
-
-	struct FSlot { const TCHAR* Key; const TCHAR* Name; int32 Kind; };
-	// Kind: 0 primary, 1 secondary, 2 equipment, 3 dash, 4 grapple, 5 ultimate
-	const FSlot Slots[] = {
-		{TEXT("1"), TEXT("YOYO"), 0}, {TEXT("2"), TEXT("HYDRO-9"), 1}, {TEXT("3"), TEXT("EQUIP A"), 2}, {TEXT("4"), TEXT("EQUIP B"), 2},
-		{TEXT("SHIFT"), TEXT("DASH"), 3}, {TEXT("Q"), TEXT("GRAPPLE"), 4}, {TEXT("F"), TEXT("ULT"), 5}};
-	constexpr int32 Num = UE_ARRAY_COUNT(Slots);
-	const float SlotW = S(54.f);
-	const float Gap = S(8.f);
-	const float GroupGap = S(18.f);
-	const float Total = Num * SlotW + (Num - 1) * Gap + GroupGap * 2.f;
-	float X = Canvas->ClipX * 0.5f - Total * 0.5f;
-	const float Y = Canvas->ClipY - S(28.f) - SlotW;
-
-	for (int32 i = 0; i < Num; ++i)
-	{
-		const FSlot& Sl = Slots[i];
-		if (i == 2 || i == 4)
-		{
-			X += GroupGap;
-		}
-		const bool bActive = i == 0;
-		float Cooldown = 0.f; // 0..1 remaining
-		FLinearColor Accent = HudCyan;
-		bool bReady = true;
-		if (Sl.Kind == 4 && Move && Move->GrappleCooldown > 0.f)
-		{
-			Cooldown = Move->GetGrappleCooldownRemaining() / Move->GrappleCooldown;
-			bReady = Cooldown <= 0.f;
-		}
-		if (Sl.Kind == 5)
-		{
-			Accent = HudHeatPink;
-			bReady = HeatDisplay >= 0.999f;
-		}
-		if (Sl.Kind == 0 || Sl.Kind == 1)
-		{
-			Accent = HudGold;
-		}
-
-		Panel(X, Y, SlotW, SlotW, S(8.f), bActive ? HudWithAlpha(Accent, 0.16f) : HudPanelBg, bActive ? HudWithAlpha(Accent, 0.9f) : HudEdgeDim);
-		// Icon.
-		const FVector2D C(X + SlotW * 0.5f, Y + SlotW * 0.45f);
-		const FLinearColor IconColor = HudWithAlpha(bReady ? Accent : HudWhite, bReady ? 0.95f : 0.35f);
-		switch (Sl.Kind)
-		{
-		case 0: // yo-yos: two rings joined
-			Arc(C + FVector2D(-S(9.f), 0.f), S(7.f), 0.f, 360.f, IconColor, 2.f);
-			Arc(C + FVector2D(S(9.f), 0.f), S(7.f), 0.f, 360.f, IconColor, 2.f);
-			DrawLine(C.X - S(2.f), C.Y, C.X + S(2.f), C.Y, IconColor, 1.f);
-			break;
-		case 1: // sidearm silhouette
-			DrawRect(IconColor, C.X - S(12.f), C.Y - S(5.f), S(22.f), S(6.f));
-			Quad(C + FVector2D(-S(8.f), S(1.f)), C + FVector2D(-S(2.f), S(1.f)), C + FVector2D(-S(4.f), S(10.f)), C + FVector2D(-S(10.f), S(10.f)), IconColor);
-			break;
-		case 2:
-			Hexagon(C, S(9.f), HudWithAlpha(IconColor, 0.15f), IconColor);
-			break;
-		case 3: // two chevrons = two charges
-		{
-			const float Charges = Move ? Move->GetDashCharges() : 2.f;
-			for (int32 k = 0; k < 2; ++k)
-			{
-				const float OX = -S(6.f) + k * S(10.f);
-				const FLinearColor CC = HudWithAlpha(HudCyan, Charges >= k + 1 ? 0.95f : 0.25f);
-				DrawLine(C.X + OX - S(4.f), C.Y - S(8.f), C.X + OX + S(4.f), C.Y, CC, 2.5f);
-				DrawLine(C.X + OX + S(4.f), C.Y, C.X + OX - S(4.f), C.Y + S(8.f), CC, 2.5f);
-			}
-			break;
-		}
-		case 4: // hook
-			Arc(C + FVector2D(0.f, S(2.f)), S(7.f), 0.f, 180.f, IconColor, 2.f);
-			DrawLine(C.X - S(7.f), C.Y + S(2.f), C.X - S(7.f), C.Y - S(9.f), IconColor, 2.f);
-			Diamond(C + FVector2D(S(7.f), S(-1.f)), S(3.f), IconColor, FLinearColor::Transparent);
-			break;
-		default: // ultimate
-			Diamond(C, S(11.f), HudWithAlpha(HudHeatPink, bReady ? 0.5f : 0.1f), IconColor);
-			Diamond(C, S(4.f), IconColor, FLinearColor::Transparent);
-			break;
-		}
-		// Cooldown sweep from the top.
-		if (Cooldown > 0.f)
-		{
-			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.55f), X + 1.f, Y + 1.f, SlotW - 2.f, (SlotW - 2.f) * Cooldown);
-			Text(FString::Printf(TEXT("%.1f"), Move->GetGrappleCooldownRemaining()), C.X, C.Y - S(9.f), S(14.f), HudWhite, 1);
-		}
-		if (Sl.Kind == 5 && !bReady)
-		{
-			Text(FString::Printf(TEXT("%d%%"), FMath::RoundToInt(HeatDisplay * 100.f)), C.X, C.Y - S(7.f), S(11.f), HudWithAlpha(HudWhite, 0.7f), 1);
-		}
-		Text(Sl.Key, X + S(4.f), Y + S(2.f), S(9.f), HudWithAlpha(HudLabel, 0.9f));
-		Text(Sl.Name, X + SlotW * 0.5f, Y + SlotW - S(13.f), S(8.f), HudWithAlpha(HudWhite, 0.75f), 1);
-		X += SlotW + Gap;
-	}
-}
-
-// ======================================================================== bottom right
-
-void APressureHUD::DrawWeaponCard()
-{
-	const float Margin = S(28.f);
-	const float W = S(310.f);
-	const float H = S(124.f);
-	const float X = Canvas->ClipX - Margin - W;
-	const float Y = Canvas->ClipY - Margin - H;
-
-	// Team bank chip above the card.
-	const float BankY = Y - S(40.f);
-	Panel(X + S(110.f), BankY, W - S(110.f), S(30.f), S(8.f), HudPanelBg, HudWithAlpha(HudGold, 0.45f));
-	DrawRect(HudGold, X + S(110.f), BankY, S(3.f), S(30.f));
-	Diamond(FVector2D(X + S(128.f), BankY + S(15.f)), S(6.f), HudGold, FLinearColor::Transparent);
-	Text(TEXT("TEAM BANK"), X + S(142.f), BankY + S(9.f), S(10.f), HudLabel);
-	Text(TEXT("1,240"), X + W - S(12.f), BankY + S(3.f), S(20.f), HudGold, 2);
-
-	Panel(X, Y, W, H, S(14.f), HudPanelBg, HudWithAlpha(HudGold, 0.4f));
-	Text(TEXT("ACTIVE WEAPON  //  01"), X + S(14.f), Y + S(8.f), S(9.f), HudWithAlpha(HudGold, 0.9f));
-	Text(TEXT("READY"), X + W - S(18.f), Y + S(8.f), S(9.f), FLinearColor(0.4f, 1.f, 0.6f), 2);
-
-	// Yo-yo glyph: two orbs with a dashed tether.
-	const FVector2D G(X + S(60.f), Y + S(46.f));
-	for (int32 k = -1; k <= 1; k += 2)
-	{
-		const FVector2D O = G + FVector2D(k * S(26.f), 0.f);
-		Arc(O, S(13.f), 0.f, 360.f, k < 0 ? HudCyan : HudPurple, 2.f);
-		Arc(O, S(6.f), 0.f, 360.f, HudWithAlpha(HudWhite, 0.7f), 1.5f);
-	}
-	for (int32 d = 0; d < 4; ++d)
-	{
-		DrawLine(G.X - S(12.f) + d * S(7.f), G.Y, G.X - S(9.f) + d * S(7.f), G.Y, HudWithAlpha(HudWhite, 0.6f), 1.f);
-	}
-
-	Text(TEXT("TWIN ORBIT"), X + S(14.f), Y + S(66.f), S(20.f), HudWhite);
-	Text(TEXT("ENERGY YO-YO  //  PRIMARY"), X + S(14.f), Y + S(90.f), S(9.f), HudLabel);
-	// Fusion level tag.
-	Panel(X + S(14.f), Y + H - S(16.f) - S(2.f), S(84.f), S(14.f), S(4.f), HudWithAlpha(HudPurple, 0.25f), HudWithAlpha(HudPurple, 0.8f));
-	Text(TEXT("FUSION LV.1"), X + S(56.f), Y + H - S(17.f), S(9.f), HudWhite, 1);
-
-	Text(TEXT("24"), X + W - S(72.f), Y + S(20.f), S(48.f), HudWhite, 2);
-	Text(TEXT("/ 120"), X + W - S(16.f), Y + S(48.f), S(14.f), HudWithAlpha(HudLabel, 0.9f), 2);
-	Text(TEXT("RELOAD [R]"), X + W - S(16.f), Y + H - S(18.f), S(9.f), HudWithAlpha(HudLabel, 0.7f), 2);
-}
-
-void APressureHUD::DrawFPS()
-{
-	const float DeltaTime = FApp::GetDeltaTime();
-	if (DeltaTime > KINDA_SMALL_NUMBER)
-	{
-		const float FPS = 1.f / DeltaTime;
-		SmoothedFPS = SmoothedFPS <= 0.f ? FPS : FMath::Lerp(SmoothedFPS, FPS, 0.1f);
-	}
-	Text(FString::Printf(TEXT("%d FPS"), FMath::RoundToInt(SmoothedFPS)), Canvas->ClipX - S(16.f), S(12.f), S(16.f), FLinearColor(0.6f, 1.f, 0.6f), 2);
 }

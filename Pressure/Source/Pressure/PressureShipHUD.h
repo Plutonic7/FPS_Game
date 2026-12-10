@@ -1,15 +1,15 @@
-// PRESSURE - the ship hub HUD: a dot crosshair, the launch table prompt and the wake-up intro.
+// PRESSURE - the ship hub HUD: the match HUD's own panels, plus the launch table and the wake-up intro.
 
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/HUD.h"
+#include "PressureHUD.h"
 #include "PressureShipHUD.generated.h"
 
 class APressureShipIntro;
 
 UCLASS()
-class PRESSURE_API APressureShipHUD : public AHUD
+class PRESSURE_API APressureShipHUD : public APressureHUD
 {
 	GENERATED_BODY()
 
@@ -21,9 +21,12 @@ public:
 	void SkipIntro();
 	bool IsIntroPlaying() const;
 
+protected:
+	virtual bool IsMatchHUD() const override { return false; }
+
 private:
-	/** Banner, station waypoints, health and item panels. */
-	void DrawHubPanels(float Scale);
+	/** Station waypoints with distance, hidden once you're there. */
+	void DrawStationMarkers();
 
 	UPROPERTY(Transient) TObjectPtr<APressureShipIntro> Intro;
 	bool bIntroDecided = false;

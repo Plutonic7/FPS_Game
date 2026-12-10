@@ -300,6 +300,13 @@ public:
 	void AttackPressed();
 	/** Melee key: always a punch. */
 	void MeleePressed();
+	/** Reload key: refill the yoyo (reserves never run out). */
+	void ReloadPressed();
+	/** Drop key: put the yoyo on the floor. */
+	void DropPressed();
+
+	int32 GetYoyoAmmo() const { return YoyoAmmo; }
+	bool IsReloading() const { return ReloadEndTime > 0.f; }
 
 	virtual void PossessedBy(AController* NewController) override;
 
@@ -327,7 +334,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Pressure|Items")
 	float InspectCameraReturnTime = 0.15f;
 
-	UFUNCTION(Server, Reliable) // F6/F7 test keys only (does nothing in shipping builds)
+	/** Console test command "PressureUpgrade 0" (grapple) / "PressureUpgrade 1" (yoyo): plays the upgrade inspect. */
+	UFUNCTION(Exec)
+	void PressureUpgrade(int32 Item = 0);
+	UFUNCTION(Server, Reliable) // that command only (does nothing in shipping builds)
 	void ServerDebugSetItemLevel(EPressureItem Item, int32 NewLevel);
 
 	UFUNCTION()
@@ -358,15 +368,13 @@ private:
 	void InitItemComponents();          // constructor
 	void BeginPlayItems();              // BeginPlay
 	void TickItems(float DeltaSeconds); // Tick
-	void BindDebugItemKeys(UInputComponent* PlayerInputComponent);
+
 	void HandleItemLevelChanged(EPressureItem Item, int32 OldLevel, int32 NewLevel);
 	void RefreshItemMeshes();
 	void PlayInspect(EPressureHand Hand);
 	void StopInspect();
 	void ReturnCameraToHead();
 	UStaticMeshComponent* DeviceFor(EPressureItem Item) const;
-	void DebugUpgradeGrapple();
-	void DebugUpgradeYoyo();
 
 	UPROPERTY(ReplicatedUsing=OnRep_LoadoutClass)
 	EPressureClass LoadoutClass = EPressureClass::None;
@@ -386,9 +394,26 @@ private:
 	void TickYoyoThrow(float DeltaSeconds);
 	void EndYoyoThrow();
 
+	void TickWeapons();
+	void PlayPunch();
+	/** Counts a hit on the training dummy for the combo meter, if you're close enough and facing it. */
+	void StrikeDummy(float Range, int32 Punch);
+	UFUNCTION(Server, Reliable)
+	void ServerDropWeapon();
+	/** Suit colours on every mesh of yours, matching the class bay you picked. */
+	void ApplyClassLook();
+
+	int32 YoyoAmmo = 8;
+	float ReloadEndTime = -1.f;
+	int32 LastPunch = INDEX_NONE;
+	int32 PunchesLanded = 0;
+	float PunchEndTime = -100.f;
+	bool bPunchQueued = false;
+
 	UPROPERTY(VisibleAnywhere, Category="Pressure|Items")
 	TObjectPtr<UStaticMeshComponent> YoyoString;
-	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedPunch;
+	/** Right, left, overhead. */
+	UPROPERTY(Transient) TArray<TObjectPtr<UAnimSequenceBase>> LoadedPunches;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedYoyoThrow;
 	bool bAttacking = false;
 	float YoyoThrowStart = -1.f;

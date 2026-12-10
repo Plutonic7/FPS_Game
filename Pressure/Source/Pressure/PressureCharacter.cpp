@@ -14,6 +14,7 @@
 #include "PressureGameUserSettings.h"
 #include "PressureMovementComponent.h"
 #include "PressurePlayerController.h"
+#include "PressureHUD.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Net/UnrealNetwork.h"
@@ -126,8 +127,9 @@ void APressureCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			EnhancedInputComponent->BindAction(PC->GetGrappleAction(), ETriggerEvent::Started, this, &APressureCharacter::GrapplePressed);
 			EnhancedInputComponent->BindAction(PC->GetAttackAction(), ETriggerEvent::Started, this, &APressureCharacter::AttackPressed);
 			EnhancedInputComponent->BindAction(PC->GetMeleeAction(), ETriggerEvent::Started, this, &APressureCharacter::MeleePressed);
+			EnhancedInputComponent->BindAction(PC->GetReloadAction(), ETriggerEvent::Started, this, &APressureCharacter::ReloadPressed);
+			EnhancedInputComponent->BindAction(PC->GetDropAction(), ETriggerEvent::Started, this, &APressureCharacter::DropPressed);
 		}
-		BindDebugItemKeys(PlayerInputComponent); // F6 / F7 item upgrades (not in shipping builds)
 	}
 	else
 	{
@@ -384,6 +386,21 @@ void APressureCharacter::GrapplePressed()
 {
 	if (UPressureMovementComponent* PressureMovement = GetPressureMovement())
 	{
+		// Say why nothing happens: without this a missing grapple or a far wall looks like a broken key.
+		const APlayerController* PC = Cast<APlayerController>(GetController());
+		if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
+		{
+			FHitResult Hit;
+			if (!PressureMovement->HasGrappleItem())
+			{
+				HUD->ShowNotice(TEXT("NO GRAPPLE  ·  TAKE ONE FROM A LOCKER OR PICK VESPER"));
+			}
+			else if (!PressureMovement->IsGrappling() && PressureMovement->GetGrappleCooldownRemaining() <= 0.f
+				&& !PressureMovement->FindGrappleTarget(Hit))
+			{
+				HUD->ShowNotice(TEXT("NO ANCHOR IN RANGE"));
+			}
+		}
 		PressureMovement->RequestGrapple();
 	}
 }
@@ -628,6 +645,8 @@ void APressureCharacter::UpdateLegs()
 		{
 			LegsMesh->SetMaterial(i, Body->GetMaterial(i));
 		}
+		bLegsSetUp = true;
+		ApplyClassLook();
 		if (LegsMesh->GetBoneIndex(LegsHiddenFromBone) != INDEX_NONE)
 		{
 			LegsMesh->HideBoneByName(LegsHiddenFromBone, EPhysBodyOp::PBO_None);

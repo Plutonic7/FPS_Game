@@ -11,7 +11,7 @@
 #include "Components/Slider.h"
 #include "Components/TextBlock.h"
 #include "PressureGameUserSettings.h"
-#include "Styling/CoreStyle.h"
+#include "UI/PressureFont.h"
 
 namespace
 {
@@ -21,13 +21,19 @@ namespace
 	}
 }
 
-UTextBlock* UPressureSettingRow::MakeText(UWidgetTree* Tree, const FText& Text, int32 Size, const FLinearColor& Color, bool bBold)
+UTextBlock* UPressureSettingRow::MakeText(UWidgetTree* Tree, const FText& Text, int32 Size, const FLinearColor& Color)
 {
 	UTextBlock* Block = Tree->ConstructWidget<UTextBlock>();
 	Block->SetText(Text);
-	Block->SetFont(FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size));
+	// Page headings (PAUSED, SETTINGS) are big enough for the detailed weight.
+	Block->SetFont(PressureFont(Size, Size >= 30));
 	Block->SetColorAndOpacity(FSlateColor(Color));
 	return Block;
+}
+
+UWidget* UPressureSettingRow::MakeComboEntry(FString Item)
+{
+	return MakeText(WidgetTree, FText::FromString(Item), 14, FLinearColor(0.9f, 0.9f, 0.9f));
 }
 
 UHorizontalBox* UPressureSettingRow::BuildFrame(const FText& Label)
@@ -97,6 +103,8 @@ void UPressureSettingRow::InitIntCombo(const FText& Label, FName InProperty, con
 	USizeBox* ComboBox = WidgetTree->ConstructWidget<USizeBox>();
 	ComboBox->SetWidthOverride(390.f);
 	Combo = WidgetTree->ConstructWidget<UComboBoxString>();
+	// The combo's own font is protected, so each entry is built as our text instead.
+	Combo->OnGenerateWidgetEvent.BindDynamic(this, &UPressureSettingRow::MakeComboEntry);
 	for (const FString& Option : Options)
 	{
 		Combo->AddOption(Option);
@@ -126,6 +134,9 @@ void UPressureSettingRow::InitKey(const FText& Label, FName Action)
 	USizeBox* KeyBox = WidgetTree->ConstructWidget<USizeBox>();
 	KeyBox->SetWidthOverride(390.f);
 	KeySelector = WidgetTree->ConstructWidget<UInputKeySelector>();
+	FTextBlockStyle KeyStyle = KeySelector->GetTextStyle();
+	KeyStyle.SetFont(PressureFont(14));
+	KeySelector->SetTextStyle(KeyStyle);
 	KeySelector->SetAllowModifierKeys(false);
 	KeySelector->SetAllowGamepadKeys(false);
 	KeySelector->SetKeySelectionText(FText::FromString(TEXT("Press a key... (Esc cancels)")));

@@ -15,7 +15,14 @@ Interior (cm, floor top Z 0, ceiling Z 400, +X = forward, +Y = starboard):
   map room        port side, X -1000..100     the launch table (force start)
   training bay    port side, X 100..800
   customization   starboard side, X -400..800
+  storage locker  bridge, starboard
+Lower deck (floor top Z -400), down the ladder at the back of the hallway:
+  ladder bay      X -1600..-900
+  workshop        port wall, X -420..-160
+  cargo access    starboard wall, X 200..800
+  front ramp      X 1600 (shut in orbit; build_reactor_map.py opens it on the docked ship)
 """
+import math
 import os
 
 import unreal
@@ -36,6 +43,10 @@ M = {}
 TEX = {}
 
 H = 400  # ceiling
+LOWER = -400  # lower deck floor top
+HATCH = (-1560, -1390, 85)  # the ladder hole in the main floor: x0, x1, half width
+RAMP_RUN, RAMP_DROP = 800.0, 400.0
+DOCKED = False  # True while build_reactor_map.py builds the ship into the match map
 LIGHT_SCALE = 3.6  # dark ship: pools of light, readable at the fixed exposure
 
 
@@ -200,6 +211,8 @@ def glow(name, parent_name, color, intensity):
 def custom_material(name, texture, code, additive=False, two_sided=False):
     """Unlit material whose emissive colour is a few lines of HLSL (inputs Tex, N, V)."""
     path = SHIP_DIR + "/" + name
+    if DOCKED:  # never remake it: the ship hub map points at this asset
+        return unreal.load_asset(path)
     if eal.does_asset_exist(path):
         eal.delete_asset(path)
     m = tools.create_asset(name, SHIP_DIR, unreal.Material, unreal.MaterialFactoryNew())
@@ -310,11 +323,18 @@ def wall_x(y0, y1, x0, x1, openings, label):
     box(cursor, x1, y0, y1, 0, H, label + "_End", "Walls")
 
 
+def sign_font(size):
+    """The game font; big signs get the detailed title weight."""
+    name = "F_PressureTitle" if size >= 60 else "F_PressureSolid"
+    return unreal.load_asset("/Game/Pressure/Fonts/" + name)
+
+
 def sign(text, x, y, z, yaw, size=30.0, color=(150, 210, 235)):
     actor = actors.spawn_actor_from_class(unreal.TextRenderActor, unreal.Vector(x, y, z), unreal.Rotator(roll=0, pitch=0, yaw=yaw))
     tr = actor.text_render
     tr.set_text(text)
     tr.set_world_size(size)
+    tr.set_font(sign_font(size))
     tr.set_horizontal_alignment(unreal.HorizTextAligment.EHTA_CENTER)
     tr.set_vertical_alignment(unreal.VerticalTextAligment.EVRTA_TEXT_CENTER)
     tr.set_text_render_color(unreal.Color(color[0], color[1], color[2], 255))
@@ -340,7 +360,11 @@ CYAN = (0.3, 0.85, 1.0)
 # ================================================================ the ship
 
 def build_shell():
-    box(-1630, 2030, -730, 730, -40, 0, "Floor", "Shell", "floor")
+    x0, x1, half = HATCH
+    box(-1630, x0, -730, 730, -40, 0, "Floor_Aft", "Shell", "floor")
+    for side in (1, -1):
+        box(x0, x1, side * half, side * 730, -40, 0, "Floor_Hatch{}".format(side), "Shell", "floor")
+    box(x1, 2030, -730, 730, -40, 0, "Floor", "Shell", "floor")
     box(-1630, 2030, -730, 730, H, H + 40, "Ceiling", "Shell", "ceiling")
     box(-1630, -1600, -730, 730, 0, H, "Wall_Aft", "Shell")
     for side, name in ((1, "Stbd"), (-1, "Port")):
@@ -369,11 +393,11 @@ def build_walls():
         box(x - 15, x + 15, 180, 700, 0, H, "Div_Stbd{}".format(x), "Walls")
     for x in (-1000, 100):
         box(x - 15, x + 15, -700, -180, 0, H, "Div_Port{}".format(x), "Walls")
-    # Bridge bulkhead with a wide arch.
+    # Bridge bulkhead with an arch as wide as the hallway, so it meets the hall walls with no gaps.
     for side in (1, -1):
-        box(800, 830, side * 250, side * 700, 0, H, "Bulkhead{}".format(side), "Walls")
-        strip(796, 834, side * 246, side * 250, 0, 340, "Arch{}".format(side))
-    box(800, 830, -250, 250, 340, H, "Bulkhead_Top", "Walls")
+        box(800, 830, side * 150, side * 700, 0, H, "Bulkhead{}".format(side), "Walls")
+        strip(796, 834, side * 146, side * 150, 0, 340, "Arch{}".format(side))
+    box(800, 830, -150, 150, 340, H, "Bulkhead_Top", "Walls")
     # Floor and ceiling light lines down the hallway.
     for y in (-146, 142):
         strip(-1580, 790, y, y + 4, 2, 5, "Hall_FloorLine{}".format(y))
@@ -382,9 +406,9 @@ def build_walls():
         light(x + 60, 0, H - 50, COOL, 7.0, 420)
 
 
-def station(x, y, kind, label, bay_class=None, reach=180.0):
+def station(x, y, kind, label, bay_class=None, reach=180.0, z=0):
     """An [E] station (Source/Pressure/Weapons/PressureStation.h)."""
-    actor = actors.spawn_actor_from_class(unreal.PressureStation, unreal.Vector(x, y, 0), unreal.Rotator(0, 0, 0))
+    actor = actors.spawn_actor_from_class(unreal.PressureStation, unreal.Vector(x, y, z), unreal.Rotator(0, 0, 0))
     actor.set_editor_property("kind", getattr(unreal.PressureStationKind, kind))
     if bay_class:
         actor.set_editor_property("bay_class", getattr(unreal.PressureClass, bay_class))
@@ -410,9 +434,10 @@ def build_bedrooms():
         light(x, side * 640, 300, WARM, 2.0, 220, "Bedroom{}_NookHigh".format(index))
 
         # Capsule radius 55: spawn clear of the bed.
-        start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(x, side * 520, 98), unreal.Rotator(roll=0, pitch=0, yaw=yaw))
-        start.set_editor_property("player_start_tag", "Bedroom{}".format(index))
-        place(start, "Start_Bedroom{}".format(index), "Gameplay")
+        if not DOCKED:  # docked, the party arrives on the bridge
+            start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(x, side * 520, 98), unreal.Rotator(roll=0, pitch=0, yaw=yaw))
+            start.set_editor_property("player_start_tag", "Bedroom{}".format(index))
+            place(start, "Start_Bedroom{}".format(index), "Gameplay")
 
         door = actors.spawn_actor_from_class(unreal.PressureShipDoor, unreal.Vector(x, side * 165, 0), unreal.Rotator(0, 0, 0))
         door.set_editor_property("bedroom_index", index)
@@ -433,8 +458,9 @@ def build_map_room():
                            additive=True)
     mesh(planet, unreal.Vector(x, y, 165), unreal.Vector(0.46, 0.46, 0.46), holo, "Holo_Planet", "MapRoom",
          collision=False, shadows=False)
-    table = actors.spawn_actor_from_class(unreal.PressureLaunchTable, unreal.Vector(x, y, 0), unreal.Rotator(0, 0, 0))
-    place(table, "LaunchTable", "Gameplay")
+    if not DOCKED:  # no launching from inside a match
+        table = actors.spawn_actor_from_class(unreal.PressureLaunchTable, unreal.Vector(x, y, 0), unreal.Rotator(0, 0, 0))
+        place(table, "LaunchTable", "Gameplay")
     sign("MAP ROOM", x, -184, 365, 90, 26)
     sign("DESTINATION\nVESPER REACTOR-9", x, -694, 260, 90, 30)
     strip(-940, 40, -700, -696, 190, 193, "Map_WallLine")
@@ -493,6 +519,8 @@ def alcove(x, name, number, suit, color):
 
 
 def marker(x, y, z, code, label, color):
+    if DOCKED:
+        return
     actor = actors.spawn_actor_from_class(unreal.PressureObjectiveMarker, unreal.Vector(x, y, z), unreal.Rotator(0, 0, 0))
     actor.set_editor_property("code", code)
     actor.set_editor_property("label", label)
@@ -510,26 +538,13 @@ def build_stations():
     sign("LOADOUT BAY", 200, 146, 365, -90, 26)
     light(200, 360, 350, COOL, 5.0, 520)
 
-    # Weapon bench on the bulkhead wall, showing the real item models.
-    box(735, 800, 260, 520, 0, 90, "ArmoryBench", "Armory", "trim")
-    box(790, 800, 250, 530, 100, 300, "ArmoryRack", "Armory", "ceiling")
-    for i, y in enumerate((310, 390, 470)):
-        for kind, z, s in (("Yoyo", 240, 5.0), ("Grapple", 150, 3.0)):
-            item = unreal.load_asset("/Game/Pressure/Weapons/{0}/SM_{0}_L{1}".format(kind, i + 1))
-            mesh(item, unreal.Vector(776, y, z), unreal.Vector(s, s, s), None, "{}_L{}".format(kind, i + 1), "Armory",
-                 collision=False, rot=unreal.Rotator(roll=0, pitch=0, yaw=90))
-        strip(786, 790, y - 30, y + 30, 292, 297, "ArmoryLamp{}".format(i), "e_white")
-    sign("WORKSHOP", 788, 390, 322, 180, 18)
-    station(700, 390, "WORKSHOP", "Station_Workshop")
-    light(700, 390, 270, CYAN, 3.0, 300, "Armory_Light")
-
     # Skills and equipment terminal on the other end wall.
     box(-385, -320, 290, 530, 0, 95, "SkillDesk", "Skills", "trim")
     screen(-385, -378, 300, 520, 120, 275, "SkillScreen", "Skills")
     sign("SKILLS & EQUIPMENT", -376, 410, 305, 0, 18)
     light(-300, 410, 220, (0.7, 0.4, 1.0), 3.0, 280, "Skill_Light")
 
-    # Training bay (port): the dummy is a stand-in until weapons can hit it.
+    # Training bay (port): strikes on the dummy feed the combo meter, which shows while you're near.
     cyl(450, -560, 0, 45, 8, "Dummy_Base", "Stations", "trim")
     cyl(450, -560, 8, 9, 70, "Dummy_Post", "Stations", "trim")
     cyl(450, -560, 78, 30, 80, "Dummy_Torso", "Stations", "panel")
@@ -538,12 +553,13 @@ def build_stations():
     strip(240, 660, -400, -394, 0, 2, "Range_Line", "e_red")
     for i, (x, y) in enumerate(((150, -690), (150, -600), (720, -690))):
         box(x, x + 70, y, y + 70, 0, 60, "Crate{}".format(i), "Stations", "trim")
+    station(450, -560, "DUMMY", "Station_Dummy", reach=350.0)
     sign("TRAINING BAY", 450, -184, 365, 90, 26)
     light(450, -480, 330, WARM, 6.0, 480, "Training_Light", shadows=True)
 
     marker(-450, -440, 200, "DEPLOY", "LAUNCH TABLE", (0.25, 0.8, 1.0))
     marker(200, 620, 200, "CLASS", "CLASS BAYS", (1.0, 0.25, 0.2))
-    marker(750, 390, 200, "BUILD", "WORKSHOP", (1.0, 0.25, 0.2))
+    marker(-290, -370, LOWER + 200, "BUILD", "WORKSHOP", (1.0, 0.25, 0.2))
     marker(-340, 410, 200, "SKILL", "SKILLS", (1.0, 0.25, 0.2))
     marker(450, -560, 200, "TRAIN", "TRAINING", (1.0, 0.25, 0.2))
 
@@ -584,14 +600,46 @@ def build_detail():
     sign("R-9", 826, -330, 200, 0, 90, (70, 80, 95))
 
 
+def cockpit_piece(name, x, y, z, yaw, label, collision=True):
+    """One of the Blender cockpit meshes; its slots are metal, dark and glow."""
+    asset = unreal.load_asset(SHIP_DIR + "/" + name)
+    actor = mesh(asset, unreal.Vector(x, y, z), unreal.Vector(1, 1, 1), None, label, "Bridge",
+                 collision=collision, rot=unreal.Rotator(roll=0, pitch=0, yaw=yaw))
+    comp = actor.static_mesh_component
+    mats = {"metal": M["panel"], "dark": M["fabric"] if name == "SM_PilotSeat" else M["trim"], "glow": M["e_cool"]}
+    for index, slot in enumerate(comp.get_material_slot_names()):
+        comp.set_material(index, mats[str(slot)])
+
+
+def build_storage():
+    """The storage locker at the front of the ship: stored furniture and lighting."""
+    f = "Storage"
+    box(920, 1080, 640, 700, 0, 230, "StorageLocker", f, "panel")
+    for i, x in enumerate((924, 1004)):
+        box(x, x + 72, 634, 640, 8, 222, "StorageDoor{}".format(i), f, "trim")
+        strip(x + (60 if i == 0 else 6), x + (66 if i == 0 else 12), 630, 634, 90, 140, "StorageHandle{}".format(i), "e_white")
+    strip(920, 1080, 636, 640, 224, 230, "StorageLamp")
+    sign("STORAGE", 1000, 632, 258, -90, 22)
+    station(1000, 590, "STORAGE", "Station_Storage", reach=170.0)
+    light(1000, 540, 260, COOL, 3.0, 300, "Storage_Light")
+    marker(1000, 640, 180, "STORE", "STORAGE", (0.25, 0.8, 1.0))
+
+
 def build_bridge():
-    for y in (-280, 280):
-        box(1700, 1800, y - 130, y + 130, 0, 75, "Console{}".format(y), "Bridge", "panel")
-        box(1700, 1760, y - 120, y + 120, 75, 80, "Console{}_Screen".format(y), "Bridge", "screen", shadows=False)
-        cyl(1580, y, 0, 14, 45, "Seat{}_Post".format(y), "Bridge", "trim")
-        box(1540, 1620, y - 40, y + 40, 45, 60, "Seat{}".format(y), "Bridge", "fabric")
-        box(1530, 1548, y - 40, y + 40, 60, 140, "Seat{}_Back".format(y), "Bridge", "fabric")
-        light(1720, y, 140, CYAN, 2.5, 260)
+    # Cockpit: two pilot stations, a crew seat at the port instrument wall, one behind the pilots,
+    # and canopy ribs over it all.
+    for y in (-230, 230):
+        cockpit_piece("SM_PilotConsole", 1735, y, 0, 0, "Console{}".format(y))
+        cockpit_piece("SM_PilotSeat", 1625, y, 0, 0, "Seat{}".format(y))
+        light(1680, y, 170, CYAN, 2.5, 260)
+    cockpit_piece("SM_InstrumentPanel", 1100, -699, 0, -90, "InstrumentPanel")
+    cockpit_piece("SM_PilotSeat", 1100, -560, 0, -90, "Seat_Engineer")
+    cockpit_piece("SM_PilotSeat", 1380, 430, 0, 0, "Seat_Crew")
+    light(1100, -600, 260, CYAN, 3.0, 320, "Panel_Light")
+    for x in (1270, 1620, 1975):
+        cockpit_piece("SM_CanopyRib", x, 0, 0, 0, "Rib_Canopy{}".format(x), collision=False)
+    for side in (1, -1):
+        box(1270, 1975, side * 668, side * 690, 296, 316, "Canopy_Rail{}".format(side), "Bridge", "panel", collision=False)
     for y in (-400, 0, 400):
         strip(900, 1900, y - 3, y + 3, H - 4, H - 1, "Bridge_Ceil{}".format(y))
     for x in (1050, 1600):
@@ -602,6 +650,160 @@ def build_bridge():
         start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(1100, y, 98), unreal.Rotator(0, 0, 0))
         start.set_editor_property("player_start_tag", "Bridge")
         place(start, "Start_Bridge{}".format(y), "Gameplay")
+
+
+def build_ladder():
+    """The ladder at the back of the hallway, down through the hatch."""
+    f = "Ladder"
+    x0, x1, half = HATCH
+    for side in (1, -1):
+        box(-1560, -1548, side * 38, side * 48, LOWER, 100, "Ladder_Rail{}".format(side), f, "panel", collision=False)
+        strip(x0, x1, side * half, side * (half + 5), 0, 3, "Hatch_Edge{}".format(side), "e_red")
+    strip(x1, x1 + 5, -half - 5, half + 5, 0, 3, "Hatch_Edge_Front", "e_red")
+    for z in range(LOWER + 30, 30, 36):
+        box(-1558, -1550, -38, 38, z, z + 6, "Ladder_Rung{}".format(z), f, "trim", collision=False)
+    ladder = actors.spawn_actor_from_class(unreal.PressureLadder, unreal.Vector(-1500, 0, LOWER), unreal.Rotator(0, 0, 0))
+    ladder.set_editor_property("height", -float(LOWER))
+    place(ladder, "Ladder", "Gameplay")
+    sign("LOWER DECK", -1596, 0, 290, 0, 24)
+    sign("UPPER DECK", -1596, 200, LOWER + 300, 0, 24)  # beside the rungs, not behind them
+
+
+def build_lower_deck():
+    f = "LowerDeck"
+    box(-1630, 1630, -480, 480, LOWER - 40, LOWER, "Lower_Floor", f, "floor")
+    # Ceiling skin under the main floor, with the same hatch.
+    x0, x1, half = HATCH
+    box(-1600, x0, -450, 450, -46, -40, "Ceiling_Lower_Aft", f, "ceiling")
+    box(x1, 1600, -450, 450, -46, -40, "Ceiling_Lower", f, "ceiling")
+    for side in (1, -1):
+        box(x0, x1, side * half, side * 450, -46, -40, "Ceiling_Lower_Hatch{}".format(side), f, "ceiling")
+        box(-1600, 1600, side * 450, side * 480, LOWER, -40, "Lower_Wall{}".format(side), f)
+        strip(-1580, 1580, side * 446, side * 450, LOWER + 2, LOWER + 5, "Lower_Line{}".format(side))
+        box(1600, 1630, side * 250, side * 480, LOWER, -40, "Lower_Front{}".format(side), f)
+    box(-1630, -1600, -480, 480, LOWER, -40, "Lower_Aft", f)
+    box(1600, 1630, -250, 250, -90, -40, "Lower_Front_Head", f)
+    for x in range(-1300, 1600, 400):
+        strip(x, x + 120, -4, 4, -50, -47, "Lower_Lamp{}".format(x), "e_white")
+        light(x + 60, 0, -100, COOL, 8.0, 620, "Lower_Light{}".format(x))
+        for side in (1, -1):
+            box(x - 60, x - 42, side * 438, side * 450, LOWER, -46, "Lower_Rib{}_{}".format(side, x), f, "trim", collision=False)
+    light(-1480, 0, -100, COOL, 6.0, 420, "Ladder_Light")
+
+    # Workshop on the port wall, showing the real item models.
+    box(-420, -160, -450, -385, LOWER, LOWER + 90, "ArmoryBench", "Armory", "trim")
+    box(-430, -150, -450, -440, LOWER + 100, LOWER + 300, "ArmoryRack", "Armory", "ceiling")
+    for i, x in enumerate((-370, -290, -210)):
+        for kind, z, s in (("Yoyo", 240, 5.0), ("Grapple", 150, 3.0)):
+            item = unreal.load_asset("/Game/Pressure/Weapons/{0}/SM_{0}_L{1}".format(kind, i + 1))
+            mesh(item, unreal.Vector(x, -426, LOWER + z), unreal.Vector(s, s, s), None, "{}_L{}".format(kind, i + 1), "Armory",
+                 collision=False)
+        strip(x - 30, x + 30, -440, -436, LOWER + 292, LOWER + 297, "ArmoryLamp{}".format(i), "e_white")
+    sign("WORKSHOP", -290, -436, LOWER + 322, 90, 22)
+    station(-290, -350, "WORKSHOP", "Station_Workshop", z=LOWER)
+    light(-290, -340, LOWER + 270, CYAN, 4.0, 340, "Armory_Light")
+
+    # Cargo access: the big shuttered doors on the starboard side, with crates waiting.
+    for i, x in enumerate((220, 510)):
+        box(x, x + 270, 442, 450, LOWER, LOWER + 270, "Cargo_Door{}".format(i), f, "trim")
+        for z in (60, 140, 220):
+            box(x + 12, x + 258, 438, 442, LOWER + z, LOWER + z + 10, "Cargo_Slat{}_{}".format(i, z), f, "panel", collision=False)
+    for x in (206, 498, 790):
+        strip(x, x + 10, 436, 442, LOWER, LOWER + 280, "Cargo_Warn{}".format(x), "e_red")
+    sign("CARGO ACCESS", 505, 436, LOWER + 312, -90, 28)
+    for i, (x, y, z, s) in enumerate(((860, 320, 0, 110), (990, 350, 0, 90), (880, 340, 110, 70), (-760, 330, 0, 100), (-900, 340, 0, 90))):
+        box(x, x + s, y, y + s, LOWER + z, LOWER + z + s, "Cargo_Crate{}".format(i), f, "trim")
+    light(505, 300, -110, WARM, 5.0, 480, "Cargo_Light")
+
+
+def build_ramp():
+    """The front ramp: shut in orbit, lowered through the hull when the ship is docked."""
+    f = "Ramp"
+    for side in (1, -1):
+        strip(1590, 1600, side * 250, side * 262, LOWER, -90, "Ramp_Warn{}".format(side), "e_red")
+    sign("FRONT RAMP", 1594, 0, -68, 180, 26)
+    light(1450, 0, -110, WARM, 5.0, 460, "Ramp_Light")
+    if not DOCKED:
+        box(1604, 1626, -250, 250, LOWER, -90, "Ramp_Door", f, "trim")
+        for z in (80, 160, 240):
+            box(1600, 1604, -236, 236, LOWER + z, LOWER + z + 8, "Ramp_Door_Bar{}".format(z), f, "panel", collision=False)
+        return
+    angle = math.atan2(RAMP_DROP, RAMP_RUN)
+    length = math.hypot(RAMP_RUN, RAMP_DROP)
+    tilt = unreal.Rotator(roll=0, pitch=-math.degrees(angle), yaw=0)
+
+    def slab(y0, width, height, lift, label, mat, collision=True):
+        # The cube pivots on its low corner: put its top face `lift` above the slope.
+        down = height - lift
+        origin = unreal.Vector(1600 - math.sin(angle) * down, y0, LOWER - math.cos(angle) * down)
+        mesh(CUBE, origin, unreal.Vector(length / 100.0, width / 100.0, height / 100.0), M[mat], label, f,
+             collision=collision, shadows=False, rot=tilt)
+
+    slab(-250, 500, 24, 0, "Ramp_Deck", "floor")
+    for side, y0 in ((1, 238), (-1, -250)):
+        slab(y0, 12, 4, 4, "Ramp_Edge{}".format(side), "e_cool", collision=False)
+    light(1600 + RAMP_RUN / 2, 0, -300, COOL, 8.0, 700, "Ramp_Down_Light")
+
+
+def build_zone():
+    """Marks the ship's interior: you walk slower inside (PressureMovementComponent::ShipWalkSpeed)."""
+    zone = actors.spawn_actor_from_class(unreal.PressureMapZone, unreal.Vector(200, 0, 0), unreal.Rotator(0, 0, 0))
+    zone.set_editor_property("extent", unreal.Vector(1830, 730, 440))
+    zone.set_editor_property("zone_name", "YOUR SHIP")
+    zone.set_editor_property("sector_code", "SHIP")
+    zone.set_editor_property("level", "DOCKED" if DOCKED else "IN ORBIT")
+    place(zone, "Zone_Ship", "Gameplay")
+
+
+def build_interior():
+    for step in (build_shell, build_walls, build_bedrooms, build_map_room, build_stations, build_storage,
+                 build_bridge, build_detail, build_ladder, build_lower_deck, build_ramp, build_zone):
+        step()
+
+
+def load_materials():
+    """The materials a previous run of this script made, without rebuilding them."""
+    for key, name in (("floor", "Floor"), ("wall", "Wall"), ("panel", "Panel"), ("trim", "Trim"), ("ceiling", "Ceiling"),
+                      ("fabric", "Fabric"), ("pillow", "Pillow"), ("hull", "Hull"), ("suit_vesper", "SuitVesper"),
+                      ("suit_loom", "SuitLoom"), ("suit_brace", "SuitBrace"), ("door", "Door"), ("screen", "Screen")):
+        M[key] = unreal.load_asset(SHIP_DIR + "/M_SH_" + name)
+    for key, name in (("e_cool", "E_Cool"), ("e_white", "E_White"), ("e_screen", "E_Screen"), ("e_red", "E_Red"),
+                      ("e_engine", "E_Engine"), ("glass", "Glass")):
+        M[key] = unreal.load_asset(MAT_DIR + "/MI_SH_" + name)
+    missing = [key for key, asset in M.items() if not asset]
+    if missing:
+        raise RuntimeError("Run build_ship_hub.py first, missing materials: {}".format(missing))
+
+
+def build_docked_exposure():
+    """The ship is lit for its own fixed exposure; without this the match map's blows it out."""
+    ppv = actors.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(200, 0, 0))
+    ppv.set_actor_scale3d(unreal.Vector(18.3, 7.3, 4.4))  # the spawned box is 200 cm across
+    ppv.set_editor_property("unbound", False)
+    ppv.set_editor_property("priority", 1.0)
+    ppv.set_editor_property("blend_radius", 150.0)
+    place(ppv, "ShipExposure", "Lighting")
+    set_exposure(ppv)
+
+
+def build_docked(offset):
+    """The same ship built into the open level, ramp down, moved by offset. For build_reactor_map.py."""
+    global DOCKED
+    DOCKED = True
+    load_materials()
+    before = {a.get_path_name() for a in actors.get_all_level_actors()}
+    build_interior()
+    build_docked_exposure()
+    hull = unreal.load_asset(SHIP_DIR + "/SM_ShipHull")
+    mesh(hull, unreal.Vector(0, 0, 0), unreal.Vector(1, 1, 1), M["hull"], "Hull", "Exterior", collision=False, shadows=False)
+    ship = [a for a in actors.get_all_level_actors() if a.get_path_name() not in before]
+    for actor in ship:
+        actor.set_actor_location(actor.get_actor_location() + offset, False, True)
+        label = actor.get_actor_label()
+        actor.set_folder_path("DockedShip/{}".format(actor.get_folder_path()))
+        if label.startswith(("Ceiling", "Hull", "Beam", "HallBeam", "Rib_Canopy", "Canopy")):  # keep the minimap see-through
+            actor.set_editor_property("tags", [unreal.Name("MinimapHide")])
+    unreal.log_warning("SHIP docked at {} with {} actors".format(offset, len(ship)))
 
 
 def build_space(planet_tex, star_tex, planet_mesh, hull_mesh):
@@ -645,6 +847,10 @@ def build_post():
     ppv = actors.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 0))
     ppv.set_editor_property("unbound", True)
     place(ppv, "PostProcess", "Lighting")
+    set_exposure(ppv)
+
+
+def set_exposure(ppv):
     s = ppv.settings
     # Fixed exposure: no pumping when you look from the dark ship at the bright planet.
     # Tune from an in-game screenshot; editor scene captures come out about 2.5 stops darker.
@@ -661,6 +867,8 @@ def main():
     star_tex = import_file("T_Stars.png", "T_Stars")
     planet_mesh = import_file("SM_Planet.fbx", "SM_Planet", mesh_options())
     hull_mesh = import_file("SM_ShipHull.fbx", "SM_ShipHull", mesh_options())
+    for name in ("SM_PilotSeat", "SM_PilotConsole", "SM_InstrumentPanel", "SM_CanopyRib"):
+        import_file(name + ".fbx", name, mesh_options())
     wake = import_file("A_WakeUp.fbx", "A_WakeUp", anim_options())
     unreal.log_warning("SHIP wake-up clip {:.2f} s".format(wake.get_play_length()))
     unreal.log_warning("SHIP planet bounds {} hull bounds {}".format(planet_mesh.get_bounds().box_extent, hull_mesh.get_bounds().box_extent))
@@ -671,13 +879,7 @@ def main():
         eal.delete_asset(MAP_PATH)
     world = unreal.EditorLoadingAndSavingUtils.new_blank_map(False)
 
-    build_shell()
-    build_walls()
-    build_bedrooms()
-    build_map_room()
-    build_stations()
-    build_bridge()
-    build_detail()
+    build_interior()
     build_space(planet_tex, star_tex, planet_mesh, hull_mesh)
     build_post()
 
@@ -689,4 +891,5 @@ def main():
     unreal.log_warning("SHIP saved {} with {} actors".format(MAP_PATH, len(actors.get_all_level_actors())))
 
 
-main()
+if __name__ == "__main__":
+    main()

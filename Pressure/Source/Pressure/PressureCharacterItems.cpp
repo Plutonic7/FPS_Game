@@ -119,7 +119,7 @@ void APressureCharacter::ApplyItemUpgrade(EPressureItem Item, int32 NewLevel)
 void APressureCharacter::ServerDebugSetItemLevel_Implementation(EPressureItem Item, int32 NewLevel)
 {
 #if !UE_BUILD_SHIPPING
-	ApplyItemUpgrade(Item, NewLevel); // F6 / F7 test keys only; does nothing in shipping builds
+	ApplyItemUpgrade(Item, NewLevel); // the PressureUpgrade console command; does nothing in shipping builds
 #endif
 }
 
@@ -298,23 +298,14 @@ void APressureCharacter::TickItems(float DeltaSeconds)
 		RefreshItemMeshes(); // visibility only, unless the level changed
 	}
 	TickYoyoThrow(DeltaSeconds);
+	TickWeapons();
 }
 
-void APressureCharacter::BindDebugItemKeys(UInputComponent* PlayerInputComponent)
+void APressureCharacter::PressureUpgrade(int32 Item)
 {
-#if !UE_BUILD_SHIPPING
-	// Test keys until the shop / Weapon Fusion exist: F6 upgrades the grapple, F7 the yoyo (3 wraps to 1).
-	PlayerInputComponent->BindKey(EKeys::F6, IE_Pressed, this, &APressureCharacter::DebugUpgradeGrapple);
-	PlayerInputComponent->BindKey(EKeys::F7, IE_Pressed, this, &APressureCharacter::DebugUpgradeYoyo);
-#endif
-}
-
-void APressureCharacter::DebugUpgradeGrapple()
-{
-	ServerDebugSetItemLevel(EPressureItem::Grapple, FPressureItemRules::NextDebugLevel(GetItemLevel(EPressureItem::Grapple)));
-}
-
-void APressureCharacter::DebugUpgradeYoyo()
-{
-	ServerDebugSetItemLevel(EPressureItem::Yoyo, FPressureItemRules::NextDebugLevel(GetItemLevel(EPressureItem::Yoyo)));
+	if (Item >= 0 && Item < static_cast<int32>(EPressureItem::Count))
+	{
+		const EPressureItem Which = static_cast<EPressureItem>(Item);
+		ServerDebugSetItemLevel(Which, FPressureItemRules::NextDebugLevel(GetItemLevel(Which)));
+	}
 }

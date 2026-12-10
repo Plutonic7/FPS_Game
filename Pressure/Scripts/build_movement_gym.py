@@ -82,12 +82,19 @@ def pillar(x, y, radius, height, label, folder):
                        unreal.Vector(radius / 50.0, radius / 50.0, height / 100.0), MAT_BLOCK, label, folder)
 
 
+def sign_font(size):
+    """The game font; big signs get the detailed title weight."""
+    name = "F_PressureTitle" if size >= 60 else "F_PressureSolid"
+    return unreal.load_asset("/Game/Pressure/Fonts/" + name)
+
+
 def sign(text, x, y, z, folder, size=40.0, color=YELLOW):
     """Floating text readable from the west (players look toward +X, so the text faces -X)."""
     actor = actors.spawn_actor_from_class(unreal.TextRenderActor, unreal.Vector(x, y, z), unreal.Rotator(0, 0, 180))
     tr = actor.text_render
     tr.set_text(text)
     tr.set_world_size(size)
+    tr.set_font(sign_font(size))
     tr.set_horizontal_alignment(unreal.HorizTextAligment.EHTA_CENTER)
     tr.set_vertical_alignment(unreal.VerticalTextAligment.EVRTA_TEXT_CENTER)
     tr.set_text_render_color(color)

@@ -32,6 +32,12 @@ public:
 	UInputAction* GetGrappleAction() const { return GrappleAction; }
 	UInputAction* GetAttackAction() const { return AttackAction; }
 	UInputAction* GetMeleeAction() const { return MeleeAction; }
+	UInputAction* GetReloadAction() const { return ReloadAction; }
+	UInputAction* GetDropAction() const { return DropAction; }
+
+	/** F6 and the pause menu: leave the match for your ship. Does nothing aboard the ship hub. */
+	void ReturnToShip();
+	bool IsOnShipHub() const;
 
 	/** Rebuilds the runtime input mapping from the saved key bindings. */
 	void RebuildKeyBindings();
@@ -84,6 +90,8 @@ protected:
 	UPROPERTY() TObjectPtr<UInputAction> GrappleAction;
 	UPROPERTY() TObjectPtr<UInputAction> AttackAction;
 	UPROPERTY() TObjectPtr<UInputAction> MeleeAction;
+	UPROPERTY() TObjectPtr<UInputAction> ReloadAction;
+	UPROPERTY() TObjectPtr<UInputAction> DropAction;
 	UPROPERTY() TObjectPtr<UInputAction> MenuAction;
 
 	/** The mapping context built from the player's key bindings. */

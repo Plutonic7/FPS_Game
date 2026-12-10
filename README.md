@@ -68,8 +68,14 @@ All keyboard keys can be changed in **Settings → Controls**.
 | Left Shift | Dash: a horizontal burst toward where you're moving (1 s cooldown) |
 | Jump near a wall | Wall jump. Moving fast in the air next to a wall starts a wall run. |
 | Esc (F10 in the editor) | Pause menu and settings: FOV, sensitivity, key bindings, crosshair, video, audio |
-| F6 (test builds only) | Upgrade the grapple launcher (level 1 → 2 → 3 → 1) and play the inspect animation |
-| F7 (test builds only) | Get the Twin Orbit yoyo, then upgrade it (1 → 2 → 3 → 1) |
+| Left mouse | Throw the yoyo (8 per magazine, unlimited reserves) |
+| V | Punch: right, left, overhead |
+| R | Reload |
+| C | Drop the yoyo (E picks it up) |
+| E | Use a station. The ship's ladder needs no key: walk into it, or step into the hatch. |
+| F6 | Return to your ship from a match |
+
+In test builds, the console command `PressureUpgrade 0` (grapple) or `PressureUpgrade 1` (yoyo) gives or upgrades an item.
 
 Type `pressure.MovementDebug 1` in the console (`~`) to show speed, movement mode and jump count on screen.
 

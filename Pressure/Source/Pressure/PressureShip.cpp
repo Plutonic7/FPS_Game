@@ -7,6 +7,8 @@
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Engine/Font.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -119,12 +121,17 @@ void APressureShipDoor::Tick(float DeltaSeconds)
 		{
 			bUnlocked = Mode->IsBedroomTaken(BedroomIndex);
 		}
+		else
+		{
+			bUnlocked = true; // the ship docked in a match: nothing is locked
+		}
 	}
 
 	bool bSomeoneNear = false;
 	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
 	{
-		if (FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < ShipDoorTrigger)
+		if (FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < ShipDoorTrigger
+			&& FMath::Abs(It->GetActorLocation().Z - GetActorLocation().Z) < 220.f)
 		{
 			bSomeoneNear = true;
 			break;
@@ -154,6 +161,8 @@ APressureLaunchTable::APressureLaunchTable()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	Label = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Label"));
 	Label->SetupAttachment(RootComponent);
+	static ConstructorHelpers::FObjectFinder<UFont> TitleFont(TEXT("/Game/Pressure/Fonts/F_PressureTitle.F_PressureTitle"));
+	Label->SetFont(TitleFont.Object);
 	Label->SetRelativeLocation(FVector(0.f, 0.f, 235.f));
 	Label->SetHorizontalAlignment(EHTA_Center);
 	Label->SetWorldSize(34.f);
@@ -169,7 +178,8 @@ APressureLaunchTable* APressureLaunchTable::FindInReach(const APawn* Pawn)
 	}
 	for (TActorIterator<APressureLaunchTable> It(Pawn->GetWorld()); It; ++It)
 	{
-		if (FVector::Dist2D(Pawn->GetActorLocation(), It->GetActorLocation()) <= It->Reach)
+		if (FVector::Dist2D(Pawn->GetActorLocation(), It->GetActorLocation()) <= It->Reach
+			&& FMath::Abs(Pawn->GetActorLocation().Z - It->GetActorLocation().Z) <= 220.f)
 		{
 			return *It;
 		}
