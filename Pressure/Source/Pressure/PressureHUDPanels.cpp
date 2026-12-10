@@ -5,6 +5,7 @@
 #include "CanvasItem.h"
 #include "CanvasTypes.h"
 #include "Engine/Canvas.h"
+#include "Engine/World.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Misc/App.h"
@@ -13,6 +14,7 @@
 #include "PressureMovementComponent.h"
 #include "Rendering/SlateRenderer.h"
 #include "UI/PressureFont.h"
+#include "Weapons/PressureMelee.h"
 #include "Weapons/PressureStation.h"
 
 using namespace PressureHUDStyle;
@@ -53,64 +55,23 @@ void APressureHUD::Panel(float X, float Y, float W, float H, const FLinearColor&
 
 // ======================================================================== combo
 
-void APressureHUD::NotifyStrike(EPressureMove Move, const TCHAR* Name, bool bFinisher)
-{
-	const double Now = GetWorld()->GetTimeSeconds();
-	Combo.Add(Move, Now, Name);
-	if (bFinisher)
-	{
-		Combo.AddLink(TEXT("THREE HIT"), 30, Move, Now);
-	}
-}
-
 void APressureHUD::UpdateCombo(float DeltaTime)
 {
-	const double Now = GetWorld()->GetTimeSeconds();
-	const ACharacter* Character = Cast<ACharacter>(GetOwningPawn());
-	const UPressureMovementComponent* Move = Character ? Cast<UPressureMovementComponent>(Character->GetCharacterMovement()) : nullptr;
-	if (Move)
-	{
-		const bool bSliding = Move->IsSliding();
-		const bool bWallRun = Move->IsWallRunning();
-		const bool bGrapple = Move->IsGrappling();
-		const bool bMantle = Move->IsMantling();
-		const bool bBar = Move->IsOnMonkeyBar();
-		const bool bDash = Move->IsDashing();
-		const int32 Jumps = Character->JumpCurrentCount;
-
-		// Held moves first, so a link made on this frame still sees them.
-		const TPair<bool, EPressureMove> Held[] = { { bSliding, EPressureMove::Slide }, { bWallRun, EPressureMove::WallRun },
-			{ bGrapple, EPressureMove::Grapple }, { bMantle, EPressureMove::Mantle }, { bBar, EPressureMove::Bar } };
-		for (const TPair<bool, EPressureMove>& Pair : Held)
-		{
-			if (Pair.Key)
-			{
-				Combo.Hold(Pair.Value, Now);
-			}
-		}
-		// Leaving a wall upwards is a wall jump even though it spends no jump.
-		const bool bWallJump = bPrevWallRun && !bWallRun && Move->Velocity.Z > 100.f;
-		if (bWallJump || Jumps > PrevJumpCount) { Combo.Add(!bWallJump && Jumps >= 2 ? EPressureMove::DoubleJump : EPressureMove::Jump, Now); }
-		if (bDash && !bPrevDash)       { Combo.Add(EPressureMove::Dash, Now); }
-		if (bMantle && !bPrevMantle)   { Combo.Add(EPressureMove::Mantle, Now); }
-		if (bSliding && !bPrevSliding) { Combo.Add(EPressureMove::Slide, Now); }
-		if (bWallRun && !bPrevWallRun) { Combo.Add(EPressureMove::WallRun, Now); }
-		if (bGrapple && !bPrevGrapple) { Combo.Add(EPressureMove::Grapple, Now); }
-		if (bBar && !bPrevBar)         { Combo.Add(EPressureMove::Bar, Now); }
-
-		bPrevDash = bDash; bPrevSliding = bSliding; bPrevWallRun = bWallRun; bPrevGrapple = bGrapple;
-		bPrevMantle = bMantle; bPrevBar = bBar; PrevJumpCount = Jumps;
-	}
-
 	// HEAT placeholder: follows the chain's rank, cools off slowly once the chain ends.
-	const float Target = Combo.IsLive(Now) ? FMath::Min((Combo.Rank() + 1) * 0.2f, Combo.Score * Combo.Multiplier() / 600.f) : 0.f;
+	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
+	const double Now = GetWorld()->GetTimeSeconds();
+	const bool bLive = Character && Character->GetCombo().IsLive(Now);
+	const float Target = bLive ? Character->GetCombo().Percent(Now) : 0.f;
 	HeatDisplay = Target > HeatDisplay ? FMath::FInterpTo(HeatDisplay, Target, DeltaTime, 6.f)
-		: Combo.IsLive(Now) ? HeatDisplay : FMath::Max(0.f, HeatDisplay - DeltaTime * 0.04f);
+		: bLive ? HeatDisplay : FMath::Max(0.f, HeatDisplay - DeltaTime * 0.04f);
 }
 
 void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 {
 	const double Now = GetWorld()->GetTimeSeconds();
+	static const FPressureCombo NoCombo;
+	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
+	const FPressureCombo& Combo = Character ? Character->GetCombo() : NoCombo;
 	const bool bLive = Combo.IsLive(Now);
 	const float Fade = bLive ? FMath::Clamp((FPressureCombo::Timeout - static_cast<float>(Combo.IdleTime(Now))) / 0.6f, 0.f, 1.f) : 0.f;
 	const float A = bAlwaysShow ? 1.f : Fade;
@@ -118,35 +79,40 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	{
 		return;
 	}
-	static const TCHAR* Ranks[] = { TEXT("D"), TEXT("C"), TEXT("B"), TEXT("A"), TEXT("S") };
-	const FLinearColor Colors[] = { HudLabel, HudReserve, HudCyan, HudHeatOrange, HudHeatPink };
+	// Laid out like ULTRAKILL's style meter: the rank is a word with a huge first letter, a thick
+	// drain bar under it, then the moves as a plain "+ NAME" list on a black box.
+	static const TCHAR* Ranks[] = { TEXT("DRIFTING"), TEXT("CHARGED"), TEXT("BLAZING"), TEXT("AFTERBURN"), TEXT("SURGING") };
+	static const TCHAR* Letters[] = { TEXT("D"), TEXT("C"), TEXT("B"), TEXT("A"), TEXT("S") };
+	const FLinearColor Colors[] = { FLinearColor(0.02f, 0.3f, 1.f), FLinearColor(0.08f, 0.85f, 0.12f), FLinearColor(1.f, 0.8f, 0.02f),
+		FLinearColor(1.f, 0.3f, 0.01f), FLinearColor(1.f, 0.02f, 0.02f) };
 	const int32 Rank = bLive ? Combo.Rank() : 0;
 	const float X = Center.X + S(300.f);
 	const float Y = Center.Y - S(150.f);
 	const float W = S(270.f);
-	const int32 Rows = bLive ? Combo.Feed.Num() : 0;
+	const TArray<TPair<FString, bool>> Lines = bLive ? Combo.FeedLines() : TArray<TPair<FString, bool>>();
+	const int32 Rows = Lines.Num();
+	const FLinearColor RankColor = HudWithAlpha(Colors[Rank], A);
 
-	Panel(X, Y, W, S(96.f) + Rows * S(22.f), HudWithAlpha(HudPanelBg, HudPanelBg.A * A), HudWithAlpha(Colors[Rank], A));
-	Text(Ranks[Rank], X + S(46.f), Y + S(2.f), S(64.f), HudWithAlpha(Colors[Rank], A), 1);
-	Text(TEXT("COMBO"), X + S(94.f), Y + S(14.f), S(13.f), HudWithAlpha(HudLabel, A));
-	Text(FString::FromInt(bLive ? FMath::RoundToInt(Combo.Score * Combo.Multiplier()) : 0), X + S(94.f), Y + S(33.f), S(28.f), HudWithAlpha(HudWhite, A));
-	if (bLive && Combo.Multiplier() > 1.f)
-	{
-		Text(FString::Printf(TEXT("×%.2f"), Combo.Multiplier()), X + W - S(12.f), Y + S(14.f), S(16.f), HudWithAlpha(HudGold, A), 2);
-	}
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.65f * A), X, Y, W, S(112.f) + Rows * S(21.f));
+
+	const FString Letter = Letters[Rank];
+	const FVector2D Big = Measure(Letter, S(60.f));
+	const float SmallY = Y + S(2.f) + 0.8f * (Big.Y - Measure(Letter, S(26.f)).Y);
+	Text(Letter, X + S(12.f), Y + S(2.f), S(60.f), RankColor);
+	Text(FString(Ranks[Rank]).RightChop(1), X + S(14.f) + Big.X, SmallY, S(26.f), HudWithAlpha(HudWhite, A));
+
 	// Time left before the chain drops.
 	const float Left = bLive ? FMath::Clamp(1.f - static_cast<float>(Combo.IdleTime(Now)) / FPressureCombo::Timeout, 0.f, 1.f) : 0.f;
-	DrawRect(HudWithAlpha(HudDim, HudDim.A * A), X + S(12.f), Y + S(80.f), W - S(24.f), S(3.f));
-	DrawRect(HudWithAlpha(Colors[Rank], A), X + S(12.f), Y + S(80.f), (W - S(24.f)) * Left, S(3.f));
+	DrawRect(HudWithAlpha(HudDim, HudDim.A * A), X + S(8.f), Y + S(76.f), W - S(16.f), S(9.f));
+	DrawRect(RankColor, X + S(8.f), Y + S(76.f), (W - S(16.f)) * Left, S(9.f));
+
+	Text(FString::Printf(TEXT("%d%%"), FMath::FloorToInt(Combo.Percent(Now) * 100.f)), X + S(12.f), Y + S(89.f), S(13.f), HudWithAlpha(HudWhite, A));
+	Text(FString::Printf(TEXT("HEAL +%d%%"), FMath::RoundToInt(FPressureMeleeRules::HealShare(Rank) * 100.f)), X + W - S(12.f), Y + S(89.f), S(13.f), HudWithAlpha(HudGold, A), 2);
 
 	for (int32 i = 0; i < Rows; ++i)
 	{
-		const FPressureCombo::FEntry& Entry = Combo.Feed[i];
-		const float RowY = Y + S(90.f) + i * S(22.f);
-		const FLinearColor C = Entry.bLink ? HudGold : HudWhite;
 		const float RowA = A * (1.f - i * 0.12f);
-		Text(Entry.Name, X + S(12.f), RowY, S(14.f), HudWithAlpha(C, RowA));
-		Text(FString::Printf(TEXT("+%d"), Entry.Points), X + W - S(12.f), RowY, S(14.f), HudWithAlpha(C, RowA), 2);
+		Text(TEXT("+ ") + Lines[i].Key, X + S(12.f), Y + S(108.f) + i * S(21.f), S(15.f), HudWithAlpha(Lines[i].Value ? HudCyan : HudWhite, RowA));
 	}
 }
 

@@ -41,4 +41,18 @@ bool FMeleeMash::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMeleeFeedLines, "Pressure.Melee.FeedStacksRepeats", MeleeFlags)
+bool FMeleeFeedLines::RunTest(const FString&)
+{
+	FPressureCombo C;
+	C.Add(EPressureMove::Punch, 0.0, TEXT("RIGHT"));
+	C.Add(EPressureMove::Punch, 0.2, TEXT("RIGHT"));
+	C.Add(EPressureMove::Dash, 0.4);
+	const TArray<TPair<FString, bool>> Lines = C.FeedLines();
+	TestEqual(TEXT("two rows"), Lines.Num(), 2);
+	TestEqual(TEXT("newest first"), Lines.Num() > 0 ? Lines[0].Key : FString(), FString(TEXT("DASH")));
+	TestEqual(TEXT("repeats stack"), Lines.Num() > 1 ? Lines[1].Key : FString(), FString(TEXT("RIGHT x2")));
+	return true;
+}
+
 #endif

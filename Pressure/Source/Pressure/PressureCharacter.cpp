@@ -527,6 +527,10 @@ void APressureCharacter::Tick(float DeltaSeconds)
 	UpdateGrappleRope();
 	UpdateMovementSounds();
 	TickItems(DeltaSeconds);
+	if (HasAuthority() || IsLocallyControlled())
+	{
+		TickCombo();
+	}
 
 	// Apex-style speed feel: a few extra degrees of FOV while sliding (your own camera only).
 	if (IsLocallyControlled())

@@ -142,6 +142,7 @@ The third checkpoint introduces a special encounter designed specifically to tes
 Players can return to their team's base to claim their rewards, provided sufficient time remains before the next checkpoint becomes active.
 
 5. Core Combat — STAGGER System
+Superseded 2026-12-10 by melee core (docs/superpowers/specs/2026-12-10-melee-core-design.md).
 STAGGER is the defining combat mechanic of PRESSURE. Instead of traditional direct-damage combat, eligible weapon attacks accumulate STAGGER against opponents. STAGGER represents an opponent's growing vulnerability and creates opportunities for players to initiate damaging combos.
 
   How STAGGER works:

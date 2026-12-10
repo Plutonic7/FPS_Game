@@ -96,6 +96,18 @@ struct FPressureCombo
 		}
 	}
 
+	/** The feed as the meter shows it: text and whether it is a link; repeats in a row stack as "NAME x2". */
+	TArray<TPair<FString, bool>> FeedLines() const
+	{
+		TArray<TPair<FString, bool>> Lines;
+		for (int32 i = 0, Run = 1; i < Feed.Num(); i += Run)
+		{
+			for (Run = 1; i + Run < Feed.Num() && Feed[i + Run].Name == Feed[i].Name; ++Run) {}
+			Lines.Emplace(Run > 1 ? FString::Printf(TEXT("%s x%d"), *Feed[i].Name, Run) : Feed[i].Name, Feed[i].bLink);
+		}
+		return Lines;
+	}
+
 	/** 0 = D, 1 = C, 2 = B, 3 = A, 4 = S. */
 	int32 Rank() const
 	{

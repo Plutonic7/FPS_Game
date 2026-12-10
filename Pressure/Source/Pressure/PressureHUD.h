@@ -27,7 +27,7 @@ class UTextureRenderTarget2D;
  *  APressureShipHUD (the ship hub) draws a subset of the same panels.
  *  Live data: health, class, items, ammo, dash, grapple, speed, zone, phase, objectives.
  *  Placeholders until the systems exist: HEAT (runs on the combo), RESERVE, hearts, team bank,
- *  STAGGER and teammates.
+ *  and teammates.
  */
 UCLASS()
 class PRESSURE_API APressureHUD : public AHUD
@@ -38,8 +38,6 @@ public:
 	APressureHUD();
 	virtual void DrawHUD() override;
 
-	/** A hit on the training dummy, for the combo meter. bFinisher = the full three-punch chain. */
-	void NotifyStrike(EPressureMove Move, const TCHAR* Name, bool bFinisher);
 	/** A short line under the crosshair, e.g. why a key did nothing. */
 	void ShowNotice(const FString& InText);
 	/** The storage locker's contents (opens and closes with E at the locker). */
@@ -136,11 +134,7 @@ private:
 	int32 LastPhase = 1;
 	bool bWasTransforming = false;
 
-	// Combo
-	FPressureCombo Combo;
 	float HeatDisplay = 0.f;    // 0..1
-	bool bPrevSliding = false, bPrevWallRun = false, bPrevGrapple = false, bPrevMantle = false, bPrevBar = false, bPrevDash = false;
-	int32 PrevJumpCount = 0;
 
 	FString Notice;
 	float NoticeEnd = 0.f;

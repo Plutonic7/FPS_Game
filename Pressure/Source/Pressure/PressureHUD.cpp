@@ -509,18 +509,6 @@ void APressureHUD::DrawEnemyScan(const FVector2D& Center)
 	Text(Name, X + S(12.f), Y + S(20.f), S(24.f), HudWhite);
 	Text(FString::Printf(TEXT("RANGE %.1fM"), Hit.Distance / 100.f), X + W - S(12.f), Y + S(28.f), S(11.f), HudLabel, 2);
 
-	// STAGGER: a segmented mechanical meter (placeholder 0 until STAGGER exists).
-	const float Stagger = 0.f;
-	Text(TEXT("STAGGER"), X + S(12.f), Y + S(56.f), S(10.f), HudLabel);
-	Text(FString::Printf(TEXT("%d%%"), FMath::RoundToInt(Stagger * 100.f)), X + W - S(12.f), Y + S(56.f), S(10.f), HudLabel, 2);
-	constexpr int32 Segs = 12;
-	const float SegW = (W - S(24.f) - S(3.f) * (Segs - 1)) / Segs;
-	for (int32 i = 0; i < Segs; ++i)
-	{
-		const bool bOn = (i + 1) <= FMath::RoundToInt(Stagger * Segs);
-		Slanted(X + S(12.f) + i * (SegW + S(3.f)), Y + S(72.f), SegW - S(3.f), S(8.f), S(3.f), bOn ? HudHeatOrange : HudDim);
-	}
-
 	// Hearts and the finisher the next heart needs (Plan.md, Hearts & finisher requirements).
 	for (int32 i = 0; i < 5; ++i)
 	{

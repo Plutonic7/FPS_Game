@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
+#include "PressureCombo.h"
 #include "PressureItems.h"
 #include "Weapons/PressureLoadout.h"
 #include "PressureCharacter.generated.h"
@@ -274,6 +275,13 @@ public:
 	UFUNCTION(BlueprintPure, Category="Pressure|Health") float GetHealth() const { return Health; }
 	UFUNCTION(BlueprintPure, Category="Pressure|Health") float GetMaxHealth() const { return MaxHealth; }
 
+	// ---------------------------------------------------------------- combo (Weapons/PressureCharacterCombat.cpp)
+
+	/** Your chain, counted on your own machine (for the meter) and on the server (for damage and healing). */
+	const FPressureCombo& GetCombo() const { return Combo; }
+	/** A landed hit. Punch 0 right, 1 left, 2 overhead, INDEX_NONE yoyo. bFinisher = all three in order. */
+	void AddStrike(int32 Punch, bool bFinisher);
+
 	// ---------------------------------------------------------------- items + inspect (PressureCharacterItems.cpp)
 
 	/**
@@ -402,6 +410,12 @@ private:
 	void ServerDropWeapon();
 	/** Suit colours on every mesh of yours, matching the class bay you picked. */
 	void ApplyClassLook();
+
+	// shortcut: server and owner count moves separately; replicate the server's value if the meter and damage visibly disagree.
+	void TickCombo();
+	FPressureCombo Combo;
+	bool bPrevSliding = false, bPrevWallRun = false, bPrevGrapple = false, bPrevMantle = false, bPrevBar = false, bPrevDash = false;
+	int32 PrevJumpCount = 0;
 
 	int32 YoyoAmmo = 8;
 	float ReloadEndTime = -1.f;

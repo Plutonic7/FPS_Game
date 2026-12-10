@@ -19,7 +19,6 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
-#include "PressureHUD.h"
 #include "Weapons/PressureStation.h"
 
 namespace
@@ -208,9 +207,7 @@ void APressureCharacter::PlayPunch()
 
 void APressureCharacter::StrikeDummy(float Range, int32 Punch)
 {
-	const APlayerController* PC = Cast<APlayerController>(GetController());
-	APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr;
-	if (!HUD)
+	if (!IsLocallyControlled())
 	{
 		return;
 	}
@@ -224,13 +221,12 @@ void APressureCharacter::StrikeDummy(float Range, int32 Punch)
 		}
 		if (Punch == INDEX_NONE)
 		{
-			HUD->NotifyStrike(EPressureMove::Yoyo, TEXT("YOYO"), false);
+			AddStrike(INDEX_NONE, false);
 			return;
 		}
 		// Landing all three in order is the finisher.
 		PunchesLanded = Punch == 0 ? 1 : (PunchesLanded == Punch ? Punch + 1 : 0);
-		static const TCHAR* Names[] = { TEXT("RIGHT"), TEXT("LEFT"), TEXT("OVERHEAD") };
-		HUD->NotifyStrike(EPressureMove::Punch, Names[Punch], PunchesLanded == 3);
+		AddStrike(Punch, PunchesLanded == 3);
 		return;
 	}
 }
