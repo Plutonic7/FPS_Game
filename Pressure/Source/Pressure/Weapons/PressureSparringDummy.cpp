@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInterface.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
@@ -27,6 +28,8 @@ APressureSparringDummy::APressureSparringDummy()
 	Arm->SetRelativeScale3D(FVector(0.14f, 0.14f, 0.85f));
 	Arm->SetRelativeLocation(FVector(0.f, 0.f, -42.f)); // hangs from the shoulder
 	Arm->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Metal(TEXT("/Game/Pressure/Ship/M_SH_Trim"));
+	Arm->SetMaterial(0, Metal.Object);
 	Warning = CreateDefaultSubobject<UPointLightComponent>(TEXT("Warning"));
 	Warning->SetupAttachment(RootComponent);
 	Warning->SetRelativeLocation(FVector(60.f, 0.f, 70.f));
@@ -91,8 +94,8 @@ void APressureSparringDummy::Tick(float DeltaSeconds)
 	{
 		SetActorRotation(FRotator(0.f, (Closest->GetActorLocation() - GetActorLocation()).Rotation().Yaw, 0.f));
 	}
-	// Pitch of the arm: rears up behind during the wind-up, snaps out in front on the swing.
-	const float Target = bWindUp ? -140.f : SwingShown > 0.f ? 100.f : bDown ? 0.f : 15.f;
+	// Angle of the arm about the side axis (positive = behind): rears up, then snaps out in front.
+	const float Target = bWindUp ? 140.f : SwingShown > 0.f ? -100.f : bDown ? 0.f : -15.f;
 	const FQuat Wanted(FVector::RightVector, FMath::DegreesToRadians(Target));
 	Shoulder->SetRelativeRotation(FQuat::Slerp(Shoulder->GetRelativeRotation().Quaternion(), Wanted,
 		FMath::Min(1.f, DeltaSeconds * (SwingShown > 0.f ? 30.f : 10.f))));
