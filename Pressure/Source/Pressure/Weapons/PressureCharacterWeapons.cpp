@@ -173,7 +173,7 @@ void APressureCharacter::AttackPressed()
 	{
 		YoyoThrowStart = GetWorld()->GetTimeSeconds();
 		--YoyoAmmo;
-		StrikeDummy(500.f, INDEX_NONE);
+		ServerAttack(-1);
 	}
 }
 
@@ -201,33 +201,7 @@ void APressureCharacter::PlayPunch()
 	{
 		LastPunch = Punch;
 		PunchEndTime = Now + LoadedPunches[Punch]->GetPlayLength() / Rate;
-		StrikeDummy(260.f, Punch);
-	}
-}
-
-void APressureCharacter::StrikeDummy(float Range, int32 Punch)
-{
-	if (!IsLocallyControlled())
-	{
-		return;
-	}
-	for (TActorIterator<APressureStation> It(GetWorld()); It; ++It)
-	{
-		const FVector To = It->GetActorLocation() - GetActorLocation();
-		if (It->Kind != EPressureStationKind::Dummy || To.Size2D() > Range || FMath::Abs(To.Z) > 200.f
-			|| FVector::DotProduct(To.GetSafeNormal2D(), GetControlRotation().Vector().GetSafeNormal2D()) < 0.5f)
-		{
-			continue;
-		}
-		if (Punch == INDEX_NONE)
-		{
-			AddStrike(INDEX_NONE, false);
-			return;
-		}
-		// Landing all three in order is the finisher.
-		PunchesLanded = Punch == 0 ? 1 : (PunchesLanded == Punch ? Punch + 1 : 0);
-		AddStrike(Punch, PunchesLanded == 3);
-		return;
+		ServerAttack(static_cast<int8>(Punch));
 	}
 }
 

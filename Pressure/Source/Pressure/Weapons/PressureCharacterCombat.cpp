@@ -1,8 +1,26 @@
 // PRESSURE - the combo, and what attacks do: server-side hits, healing, death.
 
 #include "PressureCharacter.h"
+#include "Animation/AnimSequenceBase.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 #include "PressureMovementComponent.h"
+#include "PressureShip.h"
+#include "TimerManager.h"
+#include "Weapons/PressureMelee.h"
+
+namespace
+{
+	constexpr float ChainJitterTolerance = 0.25f; // the server hears of punches slightly late or early
+	constexpr float AttackRateSlack = 0.8f;       // share of the clip that must pass before the next attack
+}
 
 void APressureCharacter::AddStrike(int32 Punch, bool bFinisher)
 {
@@ -55,4 +73,199 @@ void APressureCharacter::TickCombo()
 
 	bPrevDash = bDash; bPrevSliding = bSliding; bPrevWallRun = bWallRun; bPrevGrapple = bGrapple;
 	bPrevMantle = bMantle; bPrevBar = bBar; PrevJumpCount = Jumps;
+}
+
+// ---------------------------------------------------------------- attacks (server)
+
+void APressureCharacter::ServerAttack_Implementation(int8 Punch)
+{
+	const bool bYoyo = Punch == -1;
+	if (bDead || (bYoyo ? GetItemLevel(EPressureItem::Yoyo) <= 0 : !LoadedPunches.IsValidIndex(Punch)))
+	{
+		return;
+	}
+	const UAnimSequenceBase* Clip = bYoyo ? LoadedYoyoThrow.Get() : LoadedPunches[Punch].Get();
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!Clip || Now < ServerNextAttack)
+	{
+		return;
+	}
+	const float Rate = bYoyo ? 1.f : FPressureLoadoutRules::Kit(LoadoutClass).PunchRate;
+	const float Duration = Clip->GetPlayLength() / Rate;
+	if (!bYoyo)
+	{
+		const bool bChainOver = Now - ServerPunchEnd > FPressureLoadoutRules::PunchChainWindow + ChainJitterTolerance;
+		if (!FPressureMeleeRules::AcceptsPunch(Punch, bChainOver ? INDEX_NONE : ServerLastPunch))
+		{
+			return;
+		}
+		ServerLastPunch = Punch;
+		ServerPunchEnd = Now + Duration;
+	}
+	// shortcut: yoyo ammo is only counted by its owner; check it here when cheating matters.
+	ServerNextAttack = Now + Duration * AttackRateSlack;
+	MulticastAttackAnim(Punch);
+
+	const float Impact = bYoyo ? FPressureLoadoutRules::YoyoRelease + FPressureLoadoutRules::YoyoOut
+		: Duration * FPressureMeleeRules::PunchImpactFraction;
+	FTimerHandle Handle;
+	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateUObject(this, &APressureCharacter::ResolveHit, static_cast<int32>(Punch)), Impact, false);
+}
+
+void APressureCharacter::MulticastAttackAnim_Implementation(int8 Punch)
+{
+	if (IsLocallyControlled() || bDead || GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	UAnimSequenceBase* Clip = Punch == -1 ? LoadedYoyoThrow.Get() : (LoadedPunches.IsValidIndex(Punch) ? LoadedPunches[Punch].Get() : nullptr);
+	if (Clip)
+	{
+		const float Rate = Punch == -1 ? 1.f : FPressureLoadoutRules::Kit(LoadoutClass).PunchRate;
+		GetMesh()->PlayAnimation(Clip, false);
+		GetMesh()->SetPlayRate(Rate);
+		BodyAttackEndTime = GetWorld()->GetTimeSeconds() + Clip->GetPlayLength() / Rate;
+	}
+}
+
+AActor* APressureCharacter::FindMeleeTarget(int32 Punch) const
+{
+	const float Reach = Punch == INDEX_NONE ? FPressureMeleeRules::YoyoReach : FPressureMeleeRules::PunchReach;
+	const FVector Facing = GetControlRotation().Vector().GetSafeNormal2D();
+	AActor* Best = nullptr;
+	float BestDistance = Reach;
+	auto Consider = [&](AActor* Target)
+	{
+		const FVector To = Target->GetActorLocation() - GetActorLocation();
+		const float Distance = To.Size2D();
+		if (Distance > BestDistance || FMath::Abs(To.Z) > FPressureMeleeRules::MaxHeight
+			|| FVector::DotProduct(To.GetSafeNormal2D(), Facing) < FPressureMeleeRules::ConeDot)
+		{
+			return;
+		}
+		// Blocked only by something well short of the target: the dummy stands inside its own scenery.
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureMelee), false, this);
+		Params.AddIgnoredActor(Target);
+		if (GetWorld()->LineTraceSingleByChannel(Hit, GetPawnViewLocation(), Target->GetActorLocation(), ECC_Visibility, Params)
+			&& FVector::Dist(Hit.ImpactPoint, Target->GetActorLocation()) > 80.f)
+		{
+			return;
+		}
+		Best = Target;
+		BestDistance = Distance;
+	};
+	// No fighting between players aboard the ship (the game mode's class is known on clients too).
+	const AGameStateBase* GameState = GetWorld()->GetGameState();
+	if (!GameState || !GameState->GameModeClass || !GameState->GameModeClass->IsChildOf(APressureShipGameMode::StaticClass()))
+	{
+		for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It)
+		{
+			if (*It != this && !It->IsDead())
+			{
+				Consider(*It);
+			}
+		}
+	}
+	return Best;
+}
+
+void APressureCharacter::ResolveHit(int32 Punch)
+{
+	if (!HasAuthority() || bDead)
+	{
+		return;
+	}
+	APressureCharacter* Target = Cast<APressureCharacter>(FindMeleeTarget(Punch));
+	if (!Target)
+	{
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	// Both read before this hit is added to the chain.
+	const float Percent = Combo.Percent(Now);
+	const int32 Rank = Combo.IsLive(Now) ? Combo.Rank() : 0;
+	const float Rate = FPressureLoadoutRules::Kit(LoadoutClass).PunchRate;
+	const float Dealt = FPressureMeleeRules::Dealt(FPressureMeleeRules::Damage(Punch, Percent, Rate), Target->GetHealth());
+	if (Dealt <= 0.f)
+	{
+		return;
+	}
+	UGameplayStatics::ApplyDamage(Target, Dealt, GetController(), this, UDamageType::StaticClass());
+
+	// Landing all three in order is the finisher.
+	if (Punch != INDEX_NONE)
+	{
+		ServerPunchesLanded = Punch == 0 ? 1 : (ServerPunchesLanded == Punch ? Punch + 1 : 0);
+	}
+	const bool bFinisher = Punch == 2 && ServerPunchesLanded == 3;
+	AddStrike(Punch, bFinisher);
+	Health = FMath::Min(MaxHealth, Health + Dealt * FPressureMeleeRules::HealShare(Rank));
+	UE_LOG(LogTemp, Log, TEXT("Hit %s for %.1f (combo %.0f%%, rank %d), target health %.1f"),
+		*Target->GetName(), Dealt, Percent * 100.f, Rank, Target->GetHealth());
+	ClientHitConfirmed(static_cast<int8>(Punch), bFinisher, Target->GetHealth() <= 0.f);
+}
+
+void APressureCharacter::ClientHitConfirmed_Implementation(int8 Punch, bool bFinisher, bool bKill)
+{
+	if (!HasAuthority()) // the host already counted it
+	{
+		AddStrike(Punch, bFinisher);
+	}
+}
+
+// ---------------------------------------------------------------- death
+
+void APressureCharacter::Die()
+{
+	bDead = true;
+	OnRep_Dead();
+	FTimerHandle Handle;
+	GetWorldTimerManager().SetTimer(Handle, this, &APressureCharacter::Respawn, FPressureMeleeRules::RespawnDelay, false);
+}
+
+void APressureCharacter::OnRep_Dead()
+{
+	if (!bDead)
+	{
+		return;
+	}
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (IsLocallyControlled())
+	{
+		bPunchQueued = false;
+		EndYoyoThrow();
+		DisableInput(Cast<APlayerController>(GetController()));
+	}
+	else
+	{
+		GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
+		GetMesh()->SetSimulatePhysics(true);
+	}
+}
+
+void APressureCharacter::Respawn()
+{
+	AController* MyController = GetController();
+	AGameModeBase* GameMode = GetWorld()->GetAuthGameMode();
+	const EPressureClass Class = LoadoutClass;
+	const int32 Grapple = GetItemLevel(EPressureItem::Grapple);
+	const int32 Yoyo = GetItemLevel(EPressureItem::Yoyo);
+	if (!MyController || !GameMode)
+	{
+		Destroy();
+		return;
+	}
+	MyController->UnPossess();
+	Destroy();
+	GameMode->RestartPlayer(MyController);
+	if (APressureCharacter* Fresh = Cast<APressureCharacter>(MyController->GetPawn()))
+	{
+		Fresh->SetLoadoutClass(Class);
+		Fresh->ApplyItemUpgrade(EPressureItem::Grapple, Grapple);
+		Fresh->ApplyItemUpgrade(EPressureItem::Yoyo, Yoyo);
+		Fresh->bLoadoutRestored = true; // or the loadout saved on the ship would overwrite this one
+	}
 }

@@ -282,6 +282,10 @@ public:
 	/** A landed hit. Punch 0 right, 1 left, 2 overhead, INDEX_NONE yoyo. bFinisher = all three in order. */
 	void AddStrike(int32 Punch, bool bFinisher);
 
+	bool IsDead() const { return bDead; }
+	/** Who this attack would hit right now: the nearest living target in reach, in front of you and not behind a wall. */
+	AActor* FindMeleeTarget(int32 Punch) const;
+
 	// ---------------------------------------------------------------- items + inspect (PressureCharacterItems.cpp)
 
 	/**
@@ -404,8 +408,25 @@ private:
 
 	void TickWeapons();
 	void PlayPunch();
-	/** Counts a hit on the training dummy for the combo meter, if you're close enough and facing it. */
-	void StrikeDummy(float Range, int32 Punch);
+	/** You started a punch (0 right, 1 left, 2 overhead) or a yoyo throw (-1); the server times and judges the hit. */
+	UFUNCTION(Server, Reliable)
+	void ServerAttack(int8 Punch);
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastAttackAnim(int8 Punch);
+	UFUNCTION(Client, Reliable)
+	void ClientHitConfirmed(int8 Punch, bool bFinisher, bool bKill);
+	void ResolveHit(int32 Punch);
+	void Die();
+	void Respawn();
+	UPROPERTY(ReplicatedUsing=OnRep_Dead)
+	bool bDead = false;
+	UFUNCTION()
+	void OnRep_Dead();
+	double ServerNextAttack = 0.0;
+	double ServerPunchEnd = -100.0;
+	int32 ServerLastPunch = INDEX_NONE;
+	int32 ServerPunchesLanded = 0;
+	float BodyAttackEndTime = -1.f; // other players' bodies: playing an attack clip until then
 	UFUNCTION(Server, Reliable)
 	void ServerDropWeapon();
 	/** Suit colours on every mesh of yours, matching the class bay you picked. */
@@ -420,7 +441,6 @@ private:
 	int32 YoyoAmmo = 8;
 	float ReloadEndTime = -1.f;
 	int32 LastPunch = INDEX_NONE;
-	int32 PunchesLanded = 0;
 	float PunchEndTime = -100.f;
 	bool bPunchQueued = false;
 

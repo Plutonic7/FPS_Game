@@ -272,10 +272,18 @@ void APressureCharacter::OnJumped_Implementation()
 
 float APressureCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
+	if (bDead)
+	{
+		return 0.f;
+	}
 	const float Actual = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	if (HasAuthority() && Actual > 0.f)
 	{
 		Health = FMath::Clamp(Health - Actual, 0.f, MaxHealth);
+		if (Health <= 0.f)
+		{
+			Die();
+		}
 	}
 	return Actual;
 }
@@ -412,6 +420,7 @@ void APressureCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME_CONDITION(APressureCharacter, bRepGrappling, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(APressureCharacter, RepGrappleAnchor, COND_SkipOwner);
 	DOREPLIFETIME(APressureCharacter, Health);
+	DOREPLIFETIME(APressureCharacter, bDead);
 	DOREPLIFETIME(APressureCharacter, ItemLevels);
 	DOREPLIFETIME(APressureCharacter, LoadoutClass);
 }
@@ -547,9 +556,20 @@ void APressureCharacter::UpdateBodyAnimation()
 {
 	USkeletalMeshComponent* Body = GetMesh();
 	const UPressureMovementComponent* PressureMovement = GetPressureMovement();
-	if (!Body || !PressureMovement)
+	if (!Body || !PressureMovement || bDead)
 	{
 		return;
+	}
+	if (BodyAttackEndTime > 0.f)
+	{
+		if (GetWorld()->GetTimeSeconds() < BodyAttackEndTime)
+		{
+			return;
+		}
+		BodyAttackEndTime = -1.f;
+		Body->SetPlayRate(1.f);
+		Body->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+		CurrentBodyAnim = EBodyAnim::Default;
 	}
 
 	// Your own full body is hidden and stays on its normal Anim Blueprint (your first-person arms copy
