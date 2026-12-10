@@ -15,12 +15,13 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMovementTuningDefaults, "Pressure.Movement.Tun
 bool FMovementTuningDefaults::RunTest(const FString&)
 {
 	const UPressureMovementComponent* CMC = GetDefault<UPressureMovementComponent>();
-	TestEqual(TEXT("walk speed"), CMC->MaxWalkSpeed, 650.f, 0.01f);
-	TestEqual(TEXT("gravity scale"), CMC->GravityScale, 0.65f, 0.0001f);
+	TestEqual(TEXT("walk speed"), CMC->MaxWalkSpeed, 520.f, 0.01f);
+	TestEqual(TEXT("gravity scale"), CMC->GravityScale, 0.85f, 0.0001f);
+	TestEqual(TEXT("wall jump push-off (450 x 1.6 speed scale)"), CMC->WallJumpOffSpeed, 720.f, 0.01f);
 	TestEqual(TEXT("slide glide time"), CMC->SlideGlideTime, 3.f, 0.0001f);
 	TestEqual(TEXT("slide friction"), CMC->SlideFriction, 0.06f, 0.0001f);
 	TestEqual(TEXT("slide decay ramp"), CMC->SlideDecayRampTime, 1.f, 0.0001f);
-	TestEqual(TEXT("max slide speed (1000 x 2)"), CMC->MaxSlideSpeed, 2000.f, 0.01f);
+	TestEqual(TEXT("max slide speed (1000 x 1.6 speed scale)"), CMC->MaxSlideSpeed, 1600.f, 0.01f);
 	return true;
 }
 

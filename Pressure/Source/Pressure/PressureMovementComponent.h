@@ -195,9 +195,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump")
 	float WallJumpReach = 35.f;
 
-	/** Speed added away from the wall by a wall jump. */
+	/** Speed added away from the wall by a wall jump. 225 -> 450 (2026-12-10): push off the wall harder. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump", meta=(Units="CentimetersPerSecond"))
-	float WallJumpOffSpeed = 225.f;
+	float WallJumpOffSpeed = 450.f;
 
 	/** Vertical speed of a wall jump (vertical: not halved). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump", meta=(Units="CentimetersPerSecond"))
