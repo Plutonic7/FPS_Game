@@ -99,7 +99,7 @@ A finisher is built from three choices:
 ### Coin
 
 - Using it flicks a coin into the air in front of you. By itself it does no damage.
-- **Shoot it** midair: the coin launches at the target with subtle homing and the homing marker.
+- **Shoot it** midair: the coin launches at the target **much faster**, with subtle homing and the homing marker. It is the quick, single, full-damage option; parrying sends two slower coins.
 - **Parry it** with the shoto (V): two coins launch instead, each at reduced damage (60% of a shot coin **[P]**).
 - **Time dilation:** while your coin is in the air it falls in slow motion and your own screen and sound slow with it. Other players and the match are not slowed **[P]**.
 - Shooting or parrying your own coin is never locked by the lit rule. A coin that hits counts as one combo hit (two coins are still one), with the trick bonus and trick repeat halving; no rank jump and no kill below A **[P]**.
