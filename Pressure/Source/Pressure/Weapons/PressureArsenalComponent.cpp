@@ -17,6 +17,7 @@
 #include "PressureCharacter.h"
 #include "PressureHUD.h"
 #include "Weapons/PressureArsenalSockets.h"
+#include "Weapons/PressureProjectile.h"
 
 namespace
 {
@@ -259,6 +260,14 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 	{
 		ServerHitscan(Origin, Aim, W, Seed, bStylish);
 	}
+	else if (Spec.Mode == EPressureFireMode::Projectile)
+	{
+		const FVector Out = Spec.SpreadDeg > 0.f ? FRandomStream(Seed).VRandCone(Aim, FMath::DegreesToRadians(Spec.SpreadDeg)) : Aim;
+		if (APressureProjectile* Shot = GetWorld()->SpawnActor<APressureProjectile>(Origin, Out.Rotation()))
+		{
+			Shot->Init(W, Owner->GetController(), bStylish);
+		}
+	}
 	else if (Spec.Mode == EPressureFireMode::Melee)
 	{
 		ServerSaw(Origin, Aim, bStylish);
@@ -313,7 +322,7 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 	}
 	for (const FTally& Tally : Tallies)
 	{
-		Damage(Tally.Victim, Tally.Damage, Tally.Dir, Tally.Hit, Tally.bHead, W, bStylish);
+		ServerDamage(Tally.Victim, Tally.Damage, Tally.Dir, Tally.Hit, Tally.bHead, W, bStylish);
 	}
 }
 
@@ -332,12 +341,12 @@ void UPressureArsenalComponent::ServerSaw(const FVector& Origin, const FVector& 
 			&& !GetWorld()->LineTraceTestByChannel(Origin, Victim->GetActorLocation(), ECC_Visibility, Params))
 		{
 			Seen.Add(Victim);
-			Damage(Victim, Spec.Damage, Dir, Hit, false, EPressureWeapon::Saw, bStylish);
+			ServerDamage(Victim, Spec.Damage, Dir, Hit, false, EPressureWeapon::Saw, bStylish);
 		}
 	}
 }
 
-void UPressureArsenalComponent::Damage(AActor* Victim, float Amount, const FVector& Dir, const FHitResult& Hit,
+void UPressureArsenalComponent::ServerDamage(AActor* Victim, float Amount, const FVector& Dir, const FHitResult& Hit,
 	bool bHeadshot, EPressureWeapon W, bool bStylish)
 {
 	APressureCharacter* Owner = Character();

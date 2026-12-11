@@ -43,6 +43,13 @@ struct PRESSURE_API FPressureArsenalRules
 		return static_cast<EPressureWeapon>(((static_cast<int32>(From) + Dir) % N + N) % N);
 	}
 
+	/** Your own rocket: a quarter damage, and it never takes you below 15 health if you had more. */
+	static float SelfDamage(float Raw, float CurrentHealth)
+	{
+		const float Hurt = Raw * 0.25f;
+		return CurrentHealth > 15.f ? FMath::Min(Hurt, CurrentHealth - 15.f) : Hurt;
+	}
+
 	/** Server rate limit. A shot may arrive half an interval early (network jitter), but early shots don't add up. */
 	static bool TakeShot(float& NextShot, float Now, float Interval)
 	{

@@ -30,6 +30,9 @@ public:
 	void FirePressed() { bTriggerHeld = true; }
 	void FireReleased() { bTriggerHeld = false; }
 
+	/** Server: hurt something as this character. Handles charges, hit markers and style. */
+	void ServerDamage(AActor* Victim, float Amount, const FVector& Dir, const FHitResult& Hit, bool bHeadshot, EPressureWeapon W, bool bStylish);
+
 	/** Server: this character dealt damage (any source), for charges, hit markers and style. */
 	void ServerReportHit(AActor* Victim, float Damage, bool bKill, bool bHeadshot, EPressureWeapon W, bool bStylish);
 
@@ -47,7 +50,6 @@ private:
 	void Shoot();
 	void ServerHitscan(const FVector& Origin, const FVector& Dir, EPressureWeapon W, int32 Seed, bool bStylish);
 	void ServerSaw(const FVector& Origin, const FVector& Dir, bool bStylish);
-	void Damage(AActor* Victim, float Amount, const FVector& Dir, const FHitResult& Hit, bool bHeadshot, EPressureWeapon W, bool bStylish);
 	void ShowWeapon();
 	void SendCharges();
 

@@ -112,4 +112,13 @@ bool FArsenalFireRate::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalRocketSelf, "Pressure.Arsenal.RocketSelfDamageFloor", ArsenalFlags)
+bool FArsenalRocketSelf::RunTest(const FString&)
+{
+	TestEqual(TEXT("a quarter of the blast"), FPressureArsenalRules::SelfDamage(60.f, 100.f), 15.f);
+	TestEqual(TEXT("a rocket jump stops at 15 health"), FPressureArsenalRules::SelfDamage(60.f, 20.f), 5.f);
+	TestEqual(TEXT("already that low: no protection"), FPressureArsenalRules::SelfDamage(60.f, 10.f), 15.f);
+	return true;
+}
+
 #endif
