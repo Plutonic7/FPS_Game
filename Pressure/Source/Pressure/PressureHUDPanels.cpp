@@ -14,6 +14,8 @@
 #include "PressureMovementComponent.h"
 #include "Rendering/SlateRenderer.h"
 #include "UI/PressureFont.h"
+#include "Weapons/PressureArsenalComponent.h"
+#include "Weapons/PressureHarpoonComponent.h"
 #include "Weapons/PressureStation.h"
 
 using namespace PressureHUDStyle;
@@ -545,35 +547,31 @@ void APressureHUD::DrawVitals()
 	const float Inner = W - 2.f * Pad;
 	Panel(X, Y, W, H, HudWithAlpha(HudPanelBg, 0.62f), HudRed);
 
-	// ---- weapon and variant (top row)
-	const float WeaponMid = Y + S(22.f);
-	const int32 YoyoLevel = Character->GetItemLevel(EPressureItem::Yoyo);
-	const FLinearColor VariantColors[] = { HudWhite, HudHeatOrange, HudRed, HudGold };
-	const FLinearColor Variant = VariantColors[FMath::Clamp(YoyoLevel, 0, 3)];
-	DrawRect(Variant, X + Pad, WeaponMid - S(6.f), S(12.f), S(12.f));
-	Text(YoyoLevel > 0 ? TEXT("TWIN ORBIT") : TEXT("FISTS"), X + Pad + S(20.f), CapTop(WeaponMid, S(24.f)), S(24.f), HudWhite, 0, true);
-	if (YoyoLevel > 0)
+	// ---- the seven arm weapons (top row): number, short name, charge pips on the power weapons
+	static const TCHAR* Short[] = { TEXT("SAW"), TEXT("CANNON"), TEXT("SHOT"), TEXT("SUPER"), TEXT("NAIL"), TEXT("ROCKET"), TEXT("RAIL") };
+	static_assert(UE_ARRAY_COUNT(Short) == static_cast<int32>(EPressureWeapon::Count), "one label per weapon");
+	const UPressureArsenalComponent* Arsenal = Character->GetArsenal();
+	const float SlotW = Inner / UE_ARRAY_COUNT(Short);
+	for (int32 i = 0; i < UE_ARRAY_COUNT(Short); ++i)
 	{
-		const int32 Ammo = Character->GetYoyoAmmo();
-		const int32 Clip = FPressureLoadoutRules::YoyoClip;
-		const float Pip = S(7.f);
-		const float PipGap = S(3.f);
-		const float PipsW = Clip * (Pip + PipGap) - PipGap;
-		const float PipX = X + W - Pad - PipsW;
-		for (int32 i = 0; i < Clip; ++i)
+		const EPressureWeapon Weapon = static_cast<EPressureWeapon>(i);
+		const int32 Max = FPressureArsenalRules::Spec(Weapon).MaxCharges;
+		const int32 Left = Arsenal->GetCharges().Get(Weapon);
+		const bool bCurrent = Arsenal->GetCurrent() == Weapon;
+		const float SlotX = X + Pad + i * SlotW;
+		if (bCurrent)
 		{
-			DrawRect(i < Ammo ? (Ammo <= 2 ? HudRed : HudWhite) : HudDim, PipX + i * (Pip + PipGap), WeaponMid - S(7.f), Pip, S(14.f));
+			DrawRect(HudWithAlpha(HudRed, 0.8f), SlotX + S(1.f), Y + S(5.f), SlotW - S(2.f), S(34.f));
 		}
-		const bool bReloading = Character->IsReloading();
-		const FString Sub = bReloading ? FString(TEXT("RELOADING")) : FString::Printf(TEXT("V%d"), YoyoLevel);
-		Text(Sub, PipX - S(10.f), CapTop(WeaponMid, S(15.f)), S(15.f),
-			bReloading ? HudWithAlpha(HudHeatOrange, 0.6f + 0.4f * FMath::Sin(Time * 14.f)) : HudWithAlpha(Variant, 0.9f), 2);
-	}
-	else
-	{
-		const FString Key = Settings ? Settings->GetKey(UPressureGameUserSettings::ActionMelee).GetDisplayName(false).ToString().ToUpper() : FString();
-		Text(Key.IsEmpty() ? FString(TEXT("3 HIT CHAIN")) : FString::Printf(TEXT("[%s]  3 HIT CHAIN"), *Key),
-			X + W - Pad, CapTop(WeaponMid, S(15.f)), S(15.f), HudLabel, 2);
+		const FLinearColor Ink = Max > 0 && Left <= 0 ? HudDim : (bCurrent ? HudWhite : HudLabel);
+		Text(FString::FromInt(i + 1), SlotX + SlotW * 0.5f, CapTop(Y + S(13.f), S(11.f)), S(11.f), Ink, 1);
+		Text(Short[i], SlotX + SlotW * 0.5f, CapTop(Y + S(26.f), S(11.f)), S(11.f), Ink, 1);
+		const float Pip = S(6.f);
+		const float PipsX = SlotX + SlotW * 0.5f - Max * (Pip + S(2.f)) * 0.5f;
+		for (int32 p = 0; p < Max; ++p)
+		{
+			DrawRect(p < Left ? HudHeatOrange : HudDim, PipsX + p * (Pip + S(2.f)), Y + S(33.f), Pip, S(4.f));
+		}
 	}
 	DrawRect(HudDim, X + Pad, Y + S(42.f), Inner, FMath::Max(1.f, S(1.f)));
 
@@ -606,9 +604,14 @@ void APressureHUD::DrawVitals()
 	const float SY = Y + S(96.f);
 	const float SH = S(10.f);
 	const bool bHasGrapple = Character->GetItemLevel(EPressureItem::Grapple) > 0;
-	const float GrappleW = bHasGrapple ? S(72.f) : 0.f;
+	const float GrappleW = bHasGrapple ? S(60.f) : 0.f;
+	const float HarpoonW = S(60.f);
+	const float HarpoonX = X + W - Pad - HarpoonW;
 	const float DashX = BarX;
-	const float DashW = X + W - Pad - DashX - (bHasGrapple ? GrappleW + S(10.f) : 0.f);
+	const float DashW = HarpoonX - S(10.f) - DashX - (bHasGrapple ? GrappleW + S(10.f) : 0.f);
+	const float HarpoonReady = Character->GetHarpoon()->GetReadyAlpha();
+	DrawRect(HudWithAlpha(FLinearColor::Black, 0.8f), HarpoonX, SY, HarpoonW, SH);
+	DrawRect(HarpoonReady >= 1.f ? HudRed : HudWithAlpha(HudRed, 0.35f), HarpoonX, SY, HarpoonW * HarpoonReady, SH);
 	const int32 MaxCharges = FMath::Max(1, Move->DashMaxCharges);
 	const float Charges = Move->GetDashCharges();
 	const float SegGap = S(5.f);
@@ -629,7 +632,7 @@ void APressureHUD::DrawVitals()
 	}
 	if (bHasGrapple)
 	{
-		const float GX = X + W - Pad - GrappleW;
+		const float GX = HarpoonX - S(10.f) - GrappleW;
 		const float Remaining = Move->GetGrappleCooldownRemaining();
 		const float Ready = Move->GrappleCooldown > 0.f ? 1.f - FMath::Clamp(Remaining / Move->GrappleCooldown, 0.f, 1.f) : 1.f;
 		DrawRect(HudWithAlpha(FLinearColor::Black, 0.8f), GX, SY, GrappleW, SH);

@@ -16,7 +16,6 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FItemsStartLevels, "Pressure.Items.StartLevels"
 bool FItemsStartLevels::RunTest(const FString&)
 {
 	TestEqual(TEXT("everyone starts with the grapple"), FPressureItemRules::StartLevel(EPressureItem::Grapple), 1);
-	TestEqual(TEXT("yoyo starts unowned"), FPressureItemRules::StartLevel(EPressureItem::Yoyo), 0);
 	TestEqual(TEXT("max level"), FPressureItemRules::MaxLevel, 3);
 	return true;
 }
@@ -59,7 +58,6 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FItemsInspectHand, "Pressure.Items.InspectHand"
 bool FItemsInspectHand::RunTest(const FString&)
 {
 	TestTrue(TEXT("grapple -> left"), FPressureItemRules::InspectHand(EPressureItem::Grapple) == EPressureHand::Left);
-	TestTrue(TEXT("yoyo -> right"), FPressureItemRules::InspectHand(EPressureItem::Yoyo) == EPressureHand::Right);
 	return true;
 }
 
@@ -99,9 +97,7 @@ bool FItemsMeshPath::RunTest(const FString&)
 {
 	TestEqual(TEXT("grapple L2"), FPressureItemRules::MeshPath(EPressureItem::Grapple, 2),
 		FString(TEXT("/Game/Pressure/Weapons/Grapple/SM_Grapple_L2.SM_Grapple_L2")));
-	TestEqual(TEXT("yoyo L3"), FPressureItemRules::MeshPath(EPressureItem::Yoyo, 3),
-		FString(TEXT("/Game/Pressure/Weapons/Yoyo/SM_Yoyo_L3.SM_Yoyo_L3")));
-	TestTrue(TEXT("unowned has no mesh"), FPressureItemRules::MeshPath(EPressureItem::Yoyo, 0).IsEmpty());
+	TestTrue(TEXT("unowned has no mesh"), FPressureItemRules::MeshPath(EPressureItem::Grapple, 0).IsEmpty());
 	return true;
 }
 

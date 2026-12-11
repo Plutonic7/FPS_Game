@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 
-enum class EPressureMove : uint8 { Jump, DoubleJump, Dash, Slide, WallRun, Grapple, Mantle, Bar, Punch, Yoyo, Count };
+enum class EPressureMove : uint8 { Jump, DoubleJump, Dash, Slide, WallRun, Grapple, Mantle, Bar, Punch, Count };
 
 /**
  *  A chain stays alive for Timeout seconds after the last move. Repeating a move is worth less each
@@ -52,8 +52,8 @@ struct FPressureCombo
 			Reset();
 		}
 		static const TCHAR* Names[Num] = { TEXT("JUMP"), TEXT("DOUBLE JUMP"), TEXT("DASH"), TEXT("SLIDE"), TEXT("WALL RUN"),
-			TEXT("GRAPPLE"), TEXT("MANTLE"), TEXT("BAR SWING"), TEXT("PUNCH"), TEXT("YOYO") };
-		static const int32 Base[Num] = { 5, 10, 10, 15, 35, 40, 25, 50, 12, 15 };
+			TEXT("GRAPPLE"), TEXT("MANTLE"), TEXT("BAR SWING"), TEXT("PUNCH") };
+		static const int32 Base[Num] = { 5, 10, 10, 15, 35, 40, 25, 50, 12 };
 		const int32 I = static_cast<int32>(Move);
 		Push(Name ? Name : Names[I], Base[I] / (1 + Counts[I]), Move, false, Now);
 		++Counts[I];
@@ -133,6 +133,6 @@ private:
 
 	TMap<FString, int32> LinkCounts;
 	int32 Counts[Num] = {};
-	double LastSeen[Num] = { -100, -100, -100, -100, -100, -100, -100, -100, -100, -100 };
+	double LastSeen[Num] = { -100, -100, -100, -100, -100, -100, -100, -100, -100 };
 	double LastActivity = -100.0;
 };

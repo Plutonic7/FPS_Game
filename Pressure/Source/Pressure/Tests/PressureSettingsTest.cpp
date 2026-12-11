@@ -13,10 +13,10 @@ bool FSettingsWeaponBinds::RunTest(const FString&)
 	const TArray<FName>& Actions = S::GetRebindableActions();
 	const FName Expected[] = { S::ActionHarpoon, S::ActionWeapon1, S::ActionWeapon2, S::ActionWeapon3, S::ActionWeapon4,
 		S::ActionWeapon5, S::ActionWeapon6, S::ActionWeapon7, S::ActionWeaponNext, S::ActionWeaponPrev };
-	const int32 Drop = Actions.IndexOfByKey(S::ActionDrop);
+	const int32 Last = Actions.IndexOfByKey(S::ActionMelee);
 	for (int32 i = 0; i < UE_ARRAY_COUNT(Expected); ++i)
 	{
-		TestTrue(TEXT("new actions follow Drop, in order"), Actions.IsValidIndex(Drop + 1 + i) && Actions[Drop + 1 + i] == Expected[i]);
+		TestTrue(TEXT("weapon actions follow Punch, in order"), Actions.IsValidIndex(Last + 1 + i) && Actions[Last + 1 + i] == Expected[i]);
 	}
 	TestTrue(TEXT("harpoon F"), S::GetDefaultKey(S::ActionHarpoon) == EKeys::F);
 	TestTrue(TEXT("slot 1"), S::GetDefaultKey(S::ActionWeapon1) == EKeys::One);

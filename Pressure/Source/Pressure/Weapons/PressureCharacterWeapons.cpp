@@ -1,9 +1,8 @@
-// PRESSURE - your class loadout (carried from the ship into the match), punches and the yoyo throw.
+// PRESSURE - your class loadout (carried from the ship into the match), punches, keys, death and the harpoon plumbing.
 //
 // - On the ship you start with nothing; stations hand things out (Weapons/PressureStation.cpp).
 // - Your own machine remembers what you wear on the ship and asks the server for it again in the match.
-// - Attacks are what you see only: no damage yet (STAGGER combat isn't built), and other players
-//   don't see items (no third-person sockets).
+// - Punches are what you see only (no damage); the guns live in PressureArsenalComponent.
 
 #include "PressureCharacter.h"
 #include "Components/CapsuleComponent.h"
@@ -27,14 +26,11 @@
 #include "Materials/MaterialInterface.h"
 #include "PressureHUD.h"
 #include "Weapons/PressureStation.h"
+#include "Weapons/PressureTarget.h"
 
 namespace
 {
 	constexpr float RespawnDelay = 3.f;
-	constexpr float YoyoReachDistance = 450.f; // cm of string
-	constexpr float YoyoFlightScale = 2.f;     // the model is hand-sized; bigger in flight so it reads
-	constexpr float YoyoSpinDegPerSec = 2200.f;
-	constexpr float YoyoStringThickness = 0.5f;
 	constexpr float LoadoutRequestWindow = 10.f; // seconds after spawn the server accepts a carried loadout
 }
 
@@ -48,7 +44,6 @@ void APressureCharacter::BeginPlayWeapons()
 		LoadIfPresent(TEXT("/Game/Pressure/Animations/A_Punch")),
 		LoadIfPresent(TEXT("/Game/Pressure/Animations/A_PunchLeft")),
 		LoadIfPresent(TEXT("/Game/Pressure/Animations/A_PunchOverhead")) };
-	LoadedYoyoThrow = LoadIfPresent(TEXT("/Game/Pressure/Animations/A_YoyoThrow"));
 }
 
 void APressureCharacter::PossessedBy(AController* NewController)
@@ -71,7 +66,6 @@ void APressureCharacter::SetLoadoutClass(EPressureClass NewClass)
 	OnRep_LoadoutClass();
 	const FPressureClassKit& Kit = FPressureLoadoutRules::Kit(NewClass);
 	ApplyItemUpgrade(EPressureItem::Grapple, Kit.GrappleLevel);
-	ApplyItemUpgrade(EPressureItem::Yoyo, Kit.YoyoLevel);
 }
 
 void APressureCharacter::OnRep_LoadoutClass()
@@ -120,7 +114,7 @@ void APressureCharacter::ApplyClassLook()
 	}
 }
 
-void APressureCharacter::ServerRestoreLoadout_Implementation(EPressureClass Class, uint8 GrappleLevel, uint8 YoyoLevel)
+void APressureCharacter::ServerRestoreLoadout_Implementation(EPressureClass Class, uint8 GrappleLevel)
 {
 	// Once, right after spawning, and only level 1: the ship hands out nothing better.
 	if (bLoadoutRestored || GetGameTimeSinceCreation() > LoadoutRequestWindow || GetWorld()->GetAuthGameMode<APressureShipGameMode>())
@@ -130,7 +124,6 @@ void APressureCharacter::ServerRestoreLoadout_Implementation(EPressureClass Clas
 	bLoadoutRestored = true;
 	SetLoadoutClass(Class);
 	ApplyItemUpgrade(EPressureItem::Grapple, FMath::Min<int32>(GrappleLevel, 1));
-	ApplyItemUpgrade(EPressureItem::Yoyo, FMath::Min<int32>(YoyoLevel, 1));
 }
 
 void APressureCharacter::SyncLoadout()
@@ -147,7 +140,7 @@ void APressureCharacter::SyncLoadout()
 		// A map opened directly (gym, reactor) has nothing saved and keeps the default grapple.
 		if (!bOnShip && Session->bHasLoadout)
 		{
-			ServerRestoreLoadout(Session->Class, Session->GrappleLevel, Session->YoyoLevel);
+			ServerRestoreLoadout(Session->Class, Session->GrappleLevel);
 		}
 	}
 	if (bOnShip)
@@ -155,7 +148,6 @@ void APressureCharacter::SyncLoadout()
 		Session->bHasLoadout = true;
 		Session->Class = LoadoutClass;
 		Session->GrappleLevel = static_cast<uint8>(GetItemLevel(EPressureItem::Grapple));
-		Session->YoyoLevel = static_cast<uint8>(GetItemLevel(EPressureItem::Yoyo));
 	}
 }
 
@@ -277,7 +269,6 @@ void APressureCharacter::OnRep_Dead()
 	if (IsLocallyControlled())
 	{
 		bPunchQueued = false;
-		EndYoyoThrow();
 		DisableInput(Cast<APlayerController>(GetController()));
 	}
 	else
@@ -345,18 +336,13 @@ void APressureCharacter::StrikeDummy(float Range, int32 Punch)
 	{
 		return;
 	}
-	for (TActorIterator<APressureStation> It(GetWorld()); It; ++It)
+	for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It)
 	{
 		const FVector To = It->GetActorLocation() - GetActorLocation();
-		if (It->Kind != EPressureStationKind::Dummy || To.Size2D() > Range || FMath::Abs(To.Z) > 200.f
+		if (To.Size2D() > Range || FMath::Abs(To.Z) > 200.f
 			|| FVector::DotProduct(To.GetSafeNormal2D(), GetControlRotation().Vector().GetSafeNormal2D()) < 0.5f)
 		{
 			continue;
-		}
-		if (Punch == INDEX_NONE)
-		{
-			HUD->NotifyStrike(EPressureMove::Yoyo, TEXT("YOYO"), false);
-			return;
 		}
 		// Landing all three in order is the finisher.
 		PunchesLanded = Punch == 0 ? 1 : (PunchesLanded == Punch ? Punch + 1 : 0);
@@ -366,112 +352,10 @@ void APressureCharacter::StrikeDummy(float Range, int32 Punch)
 	}
 }
 
-void APressureCharacter::ReloadPressed()
-{
-	if (!IsReloading() && YoyoAmmo < FPressureLoadoutRules::YoyoClip && GetItemLevel(EPressureItem::Yoyo) > 0)
-	{
-		ReloadEndTime = GetWorld()->GetTimeSeconds() + FPressureLoadoutRules::YoyoReload;
-	}
-}
-
 void APressureCharacter::TickWeapons()
 {
-	const float Now = GetWorld()->GetTimeSeconds();
-	if (IsReloading() && Now >= ReloadEndTime)
-	{
-		ReloadEndTime = -1.f;
-		YoyoAmmo = FPressureLoadoutRules::YoyoClip;
-	}
-	if (YoyoAmmo <= 0 && !bAttacking)
-	{
-		ReloadPressed(); // empty: reload by itself once the last throw is back
-	}
 	if (bPunchQueued && !bAttacking)
 	{
 		PlayPunch();
 	}
-}
-
-void APressureCharacter::DropPressed()
-{
-	if (GetItemLevel(EPressureItem::Yoyo) > 0)
-	{
-		ServerDropWeapon();
-	}
-}
-
-void APressureCharacter::ServerDropWeapon_Implementation()
-{
-	const int32 Level = GetItemLevel(EPressureItem::Yoyo);
-	if (Level <= 0)
-	{
-		return;
-	}
-	// A step ahead of you (short of any wall), then down to the floor.
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureDrop), false, this);
-	const FVector From = GetActorLocation();
-	FVector Spot = From + GetActorForwardVector() * 130.f;
-	FHitResult Hit;
-	if (GetWorld()->LineTraceSingleByChannel(Hit, From, Spot, ECC_Visibility, Params))
-	{
-		Spot = Hit.ImpactPoint - GetActorForwardVector() * 25.f;
-	}
-	if (GetWorld()->LineTraceSingleByChannel(Hit, Spot, Spot - FVector(0.f, 0.f, 2000.f), ECC_Visibility, Params))
-	{
-		Spot = Hit.ImpactPoint;
-	}
-	if (APressurePickup* Pickup = GetWorld()->SpawnActor<APressurePickup>(Spot, GetActorRotation()))
-	{
-		Pickup->SetItem(EPressureItem::Yoyo, Level);
-		ApplyItemUpgrade(EPressureItem::Yoyo, 0);
-	}
-}
-
-void APressureCharacter::TickYoyoThrow(float DeltaSeconds)
-{
-	if (YoyoThrowStart < 0.f)
-	{
-		return;
-	}
-	const float Elapsed = GetWorld()->GetTimeSeconds() - YoyoThrowStart;
-	const float Alpha = FPressureLoadoutRules::YoyoReachAlpha(Elapsed);
-	if (Alpha <= 0.f)
-	{
-		if (Elapsed >= FPressureLoadoutRules::YoyoCatch)
-		{
-			EndYoyoThrow();
-		}
-		return;
-	}
-	const FVector Hand = GetFirstPersonMesh()->GetSocketTransform(YoyoBone).TransformPosition(YoyoOffset.GetLocation());
-	const FRotator View = GetControlRotation();
-	// The end point sits on your crosshair line, so the yoyo drifts from your hand to where you aim.
-	const FVector Aim = GetFirstPersonCameraComponent()->GetComponentLocation() + View.Vector() * YoyoReachDistance;
-	const FVector End = FMath::Lerp(Hand, Aim, Alpha);
-
-	// shortcut: no wall check and drawn as first-person (over walls); trace and draw in world space once it can hit things.
-	if (!YoyoDevice->IsUsingAbsoluteLocation())
-	{
-		YoyoDevice->SetAbsolute(true, true, true);
-		YoyoDevice->SetWorldScale3D(FVector(YoyoFlightScale));
-	}
-	YoyoSpin += YoyoSpinDegPerSec * DeltaSeconds;
-	YoyoDevice->SetWorldLocationAndRotation(End, FQuat(View) * FQuat(FVector::RightVector, FMath::DegreesToRadians(YoyoSpin)));
-
-	const FVector Line = End - Hand;
-	YoyoString->SetHiddenInGame(false);
-	YoyoString->SetWorldLocationAndRotation(Hand + Line * 0.5f, FRotationMatrix::MakeFromZ(Line.GetSafeNormal()).ToQuat());
-	YoyoString->SetWorldScale3D(FVector(YoyoStringThickness / 100.f, YoyoStringThickness / 100.f, Line.Size() / 100.f));
-}
-
-void APressureCharacter::EndYoyoThrow()
-{
-	if (YoyoThrowStart < 0.f)
-	{
-		return;
-	}
-	YoyoThrowStart = -1.f;
-	YoyoString->SetHiddenInGame(true);
-	YoyoDevice->SetAbsolute(false, false, false);
-	YoyoDevice->SetRelativeTransform(YoyoOffset);
 }

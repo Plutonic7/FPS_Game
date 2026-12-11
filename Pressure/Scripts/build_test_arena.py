@@ -11,8 +11,8 @@ Layout (90 m x 70 m inside the outer walls; +X east, +Y north; you spawn in the 
 
   outer ring    SPEED LOOP: a 5 m lane inside 10 m walls (wall-runnable), chamfered corners
   west          SPAWN BAY + ARMORY (walk up, press E): class bays VESPER / LOOM / BRACE / NO CLASS,
-                GRAPPLE locker, TWIN ORBIT yoyo workshop
-  west, south   DUMMIES: training dummies with floor rings at punch (2.6 m) and yoyo (5 m) range
+                GRAPPLE locker
+  west, south   DUMMIES: training targets with a floor ring at punch (2.6 m) range
   west, north   MONKEY BARS: three bars up to a 16.5 m perch
   south strip   WEAPON RANGE: firing line, targets at 10 / 25 / 50 m, backstop
   south         MANTLE LEDGES: 1.5 / 2.5 / 3.5 / 4 / 5 / 6 m
@@ -23,9 +23,8 @@ Layout (90 m x 70 m inside the outer walls; +X east, +Y north; you spawn in the 
   north         GAP RUN (2 m blocks, gaps sized from the jump numbers) and the DASH LANE (5 m ticks,
                 a forward launch pad at its start)
 
-Weapons: there are no guns yet. Melee (LMB without the yoyo / punch key) and the yoyo only register
-on the training dummies, inside their rings. The range targets are solid blocks at measured distances
-for aim, grapple and future guns. The armory stations are APressureStation actors (the same ones the
+Weapons: everyone carries the 7-slot arsenal and the harpoon. The dummies and range targets are
+APressureTarget actors that show the damage you did. The armory stations are APressureStation actors.
 ship hub used), so swapping a kit is: walk up, press E.
 
 Numbers (UPressureMovementComponent on 2026-12-10, after PR #9): see METRICS below. Change them here
@@ -66,7 +65,7 @@ MIN_WALLRUN = 225.0 * SPEED_SCALE     # 360
 GRAPPLE_RANGE = 3500.0
 BAR_RISE = 1100.0 ** 2 / (2 * GRAVITY)                # ~950: monkey-bar launch
 EYE = 160.0                           # roughly where the grapple trace starts above the floor
-PUNCH_RANGE, YOYO_RANGE = 260.0, 500.0  # APressureCharacter::StrikeDummy
+PUNCH_RANGE = 260.0  # APressureCharacter::StrikeDummy
 
 
 def r50(v):
@@ -306,13 +305,18 @@ def _enum(enum_type, *names):
 
 
 def station(x, y, kind, label, folder, bay_class=None):
-    """An APressureStation (walk up and press E). kind: 'ClassBay', 'Locker', 'Workshop', 'Dummy'."""
+    """An APressureStation (walk up and press E). kind: 'ClassBay', 'Locker'."""
     a = actors.spawn_actor_from_class(unreal.PressureStation, unreal.Vector(x, y, 0), unreal.Rotator(0, 0, 0))
-    upper = {"ClassBay": "CLASS_BAY", "Locker": "LOCKER", "Workshop": "WORKSHOP", "Dummy": "DUMMY"}[kind]
+    upper = {"ClassBay": "CLASS_BAY", "Locker": "LOCKER"}[kind]
     a.set_editor_property("kind", _enum(unreal.PressureStationKind, upper, kind))
     if bay_class is not None:
         a.set_editor_property("bay_class", _enum(unreal.PressureClass, bay_class.upper(), bay_class, bay_class.upper() + "_"))
     return _finish(a, label, folder)
+
+
+def target(x, y, label, folder):
+    """An APressureTarget: shoot it, saw it, punch it."""
+    return _finish(actors.spawn_actor_from_class(unreal.PressureTarget, unreal.Vector(x, y, 0), unreal.Rotator(0, 0, 0)), label, folder)
 
 
 def zone(x0, x1, y0, y1, z1, name, code, color):
@@ -452,11 +456,10 @@ def build_spawn_and_armory():
     # (x, wall side, kind, class, title, sub, colour)
     bays = (
         (x0 + 200, -1, "ClassBay", "Vesper", "VESPER", "grapple + 3 quick dashes", ORANGE),
-        (x0 + 500, -1, "ClassBay", "Loom", "LOOM", "twin orbit yoyo", ORANGE),
+        (x0 + 500, -1, "ClassBay", "Loom", "LOOM", "harpoon pulls them in", ORANGE),
         (x0 + 800, -1, "ClassBay", "Brace", "BRACE", "1 heavy dash, slow fists", ORANGE),
         (x0 + 200, 1, "ClassBay", "None", "NO CLASS", "fists, standard dash", WHITE),
         (x0 + 500, 1, "Locker", None, "GRAPPLE", "take the grapple (Q)", CYAN),
-        (x0 + 800, 1, "Workshop", None, "TWIN ORBIT", "take the yoyo (LMB)", YELLOW),
     )
     for x, side, kind, cls, title, sub, color in bays:
         wall_y = side * yw
@@ -476,20 +479,15 @@ def build_spawn_and_armory():
 
 
 def build_dummies():
-    """Training dummies. Punches register within 2.6 m, the yoyo within 5 m (APressureCharacter::StrikeDummy)."""
+    """Training targets for punches (they register within 2.6 m, APressureCharacter::StrikeDummy)."""
     f = "Stations/Dummies"
     cx, cy = -XI + 500, -1550
-    sign("DUMMIES: punch inside the inner ring, yoyo inside the outer ring", cx, cy - 650, 300, f, facing="+Y", size=24, color=WHITE)
+    sign("DUMMIES: punch inside the ring, or saw and shoot them", cx, cy - 650, 300, f, facing="+Y", size=24, color=WHITE)
     for i, (x, y) in enumerate(((cx, cy), (cx + 600, cy + 250))):
-        station(x, y, "Dummy", "Dummy_{}".format(i + 1), f)
-        cyl(x, y, 0, 30, 140, "Dummy_{}_Body".format(i + 1), f, "bone")
-        box(x - 25, x + 25, y - 25, y + 25, 140, 190, "Dummy_{}_Head".format(i + 1), f, "red")
-        box(x - 70, x + 70, y - 10, y + 10, 115, 135, "Dummy_{}_Arms".format(i + 1), f, "red")
+        target(x, y, "Dummy_{}".format(i + 1), f)
         strip(x - 40, x + 40, y - 40, y + 40, 0, 2, "Dummy_{}_Base".format(i + 1), f, "e_red")
     ring(cx, cy, PUNCH_RANGE, "Ring_Punch", f, "e_orange")
-    ring(cx, cy, YOYO_RANGE, "Ring_Yoyo", f, "e_yellow")
     sign("2.6 m", cx + PUNCH_RANGE, cy, 8, f, size=20, color=ORANGE, floor=True)
-    sign("5 m", cx + YOYO_RANGE, cy, 8, f, size=20, color=YELLOW, floor=True)
     light(cx + 300, cy, 450, (1.0, 0.3, 0.1), 700, 1200, "Dummies", label="Light_Dummies")
 
 
@@ -502,17 +500,14 @@ def build_range():
     yc = (y0 + y1) / 2.0
     strip(fx - 10, fx + 10, y0, y1, 0, 3, "FiringLine", f, "e_yellow")
     sign("WEAPON RANGE  //  FIRING LINE", fx + 100, yc, 320, f, size=40, color=YELLOW)
-    sign("targets at 10 / 25 / 50 m (guns: not in yet)", fx + 100, yc, 270, f, size=20, color=WHITE)
+    sign("targets at 10 / 25 / 50 m: the number is your damage", fx + 100, yc, 270, f, size=20, color=WHITE)
     box(fx, XI - 1400, y1, y1 + 50, 0, 100, "Range_Divider", f, "hazard")
     for d in (10, 25, 50):
         x = fx + d * 100
         strip(x - 5, x + 5, y0, y1, 0, 3, "Range_Line_{}m".format(d), f, "e_orange")
         sign("{} m".format(d), x - 50, yc, 6, f, size=40, color=ORANGE, floor=True)
-        # A body-sized target (60 x 200 cm) with a glowing core.
         for j, ty in enumerate((yc - 200, yc + 200)):
-            box(x, x + 30, ty - 30, ty + 30, 0, 200, "Target_{}m_{}".format(d, j), f, "bone")
-            strip(x - 2, x, ty - 12, ty + 12, 150, 180, "Target_{}m_{}_Head".format(d, j), f, "e_red")
-            strip(x - 2, x, ty - 20, ty + 20, 90, 120, "Target_{}m_{}_Chest".format(d, j), f, "e_red")
+            target(x, ty, "Target_{}m_{}".format(d, j), f)
         sign("{} M".format(d), x - 5, yc, 260, f, size=50, color=RED)
     bx = fx + 5000 + 300
     box(bx, bx + 200, y0, y1 + 50, 0, 600, "Range_Backstop", f, "wall")

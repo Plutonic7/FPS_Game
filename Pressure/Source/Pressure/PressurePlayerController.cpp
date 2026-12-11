@@ -45,8 +45,6 @@ APressurePlayerController::APressurePlayerController()
 	GrappleAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Grapple"));
 	AttackAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Attack"));
 	MeleeAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Melee"));
-	ReloadAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Reload"));
-	DropAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Drop"));
 	HarpoonAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Harpoon"));
 	for (int32 i = 1; i <= 7; ++i)
 	{
@@ -175,8 +173,6 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(GrappleAction, Settings->GetKey(S::ActionGrapple));
 	Context->MapKey(AttackAction, Settings->GetKey(S::ActionAttack));
 	Context->MapKey(MeleeAction, Settings->GetKey(S::ActionMelee));
-	Context->MapKey(ReloadAction, Settings->GetKey(S::ActionReload));
-	Context->MapKey(DropAction, Settings->GetKey(S::ActionDrop));
 	Context->MapKey(HarpoonAction, Settings->GetKey(S::ActionHarpoon));
 	const FName SlotNames[] = { S::ActionWeapon1, S::ActionWeapon2, S::ActionWeapon3, S::ActionWeapon4, S::ActionWeapon5, S::ActionWeapon6, S::ActionWeapon7 };
 	for (int32 i = 0; i < WeaponActions.Num(); ++i)
@@ -210,8 +206,6 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(GrappleAction, EKeys::Gamepad_LeftShoulder);
 	Context->MapKey(AttackAction, EKeys::Gamepad_RightTrigger);
 	Context->MapKey(MeleeAction, EKeys::Gamepad_RightThumbstick);
-	Context->MapKey(ReloadAction, EKeys::Gamepad_DPad_Right);
-	Context->MapKey(DropAction, EKeys::Gamepad_DPad_Down);
 	Context->MapKey(HarpoonAction, EKeys::Gamepad_RightShoulder);
 	Context->MapKey(WeaponNextAction, EKeys::Gamepad_DPad_Up);
 	Context->MapKey(WeaponPrevAction, EKeys::Gamepad_DPad_Left);

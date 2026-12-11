@@ -10,7 +10,6 @@ UENUM(BlueprintType)
 enum class EPressureItem : uint8
 {
 	Grapple, // wrist launcher on the left forearm
-	Yoyo,    // Twin Orbit yoyo in the right hand
 	Count UMETA(Hidden)
 };
 
@@ -25,7 +24,7 @@ struct PRESSURE_API FPressureItemRules
 {
 	static constexpr int32 MaxLevel = 3;
 
-	/** Grapple: everyone has it (1). Yoyo: found or fused during a match (0). */
+	/** Grapple: everyone has it (1). */
 	static int32 StartLevel(EPressureItem Item);
 
 	/** Clamps to 0..MaxLevel. */

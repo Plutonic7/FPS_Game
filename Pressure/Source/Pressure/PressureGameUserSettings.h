@@ -59,8 +59,6 @@ public:
 	static const FName ActionGrapple;
 	static const FName ActionAttack;
 	static const FName ActionMelee;
-	static const FName ActionReload;
-	static const FName ActionDrop;
 	static const FName ActionHarpoon;
 	static const FName ActionWeapon1;
 	static const FName ActionWeapon2;

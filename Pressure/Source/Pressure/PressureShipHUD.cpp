@@ -7,6 +7,7 @@
 #include "PressureMapMarkers.h"
 #include "PressureShip.h"
 #include "Weapons/PressureStation.h"
+#include "Weapons/PressureTarget.h"
 #include "Engine/Canvas.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -32,9 +33,9 @@ void APressureShipHUD::DrawHUD()
 	// The combo meter stands by while you're at the training dummy.
 	const APressureStation* Station = Pawn ? APressureStation::FindInReach(Pawn) : nullptr;
 	bool bAtDummy = false;
-	for (TActorIterator<APressureStation> It(GetWorld()); It; ++It)
+	for (TActorIterator<APressureTarget> It(GetWorld()); Pawn && It; ++It)
 	{
-		bAtDummy |= It->Kind == EPressureStationKind::Dummy && It->IsInReach(Pawn);
+		bAtDummy |= FVector::Dist2D(It->GetActorLocation(), Pawn->GetActorLocation()) < 300.f;
 	}
 
 	DrawStationMarkers();

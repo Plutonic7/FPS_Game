@@ -315,8 +315,6 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddRow(P)->InitKey(LOCTEXT("KeyGrapple", "Grapple"), S::ActionGrapple);
 		AddRow(P)->InitKey(LOCTEXT("KeyAttack", "Attack"), S::ActionAttack);
 		AddRow(P)->InitKey(LOCTEXT("KeyMelee", "Punch"), S::ActionMelee);
-		AddRow(P)->InitKey(LOCTEXT("KeyReload", "Reload"), S::ActionReload);
-		AddRow(P)->InitKey(LOCTEXT("KeyDrop", "Drop weapon"), S::ActionDrop);
 		AddSectionHeader(P, LOCTEXT("Weapons", "WEAPONS"));
 		AddRow(P)->InitKey(LOCTEXT("KeyHarpoon", "Harpoon"), S::ActionHarpoon);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeapon1", "Saw-Arm (1)"), S::ActionWeapon1);

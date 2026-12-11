@@ -20,7 +20,7 @@ import unreal
 ART = os.path.join(unreal.Paths.project_dir(), "ArtSource", "Weapons")
 DEST_ROOT = "/Game/Pressure/Weapons"
 MAT_DIR = DEST_ROOT + "/Materials"
-ITEMS = ("Grapple", "Yoyo")
+ITEMS = ("Grapple",)
 LEVELS = (1, 2, 3)
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()

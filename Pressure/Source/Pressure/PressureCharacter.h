@@ -308,17 +308,11 @@ public:
 	void SetLoadoutClass(EPressureClass NewClass);
 	EPressureClass GetLoadoutClass() const { return LoadoutClass; }
 
-	/** Left click: throw the yoyo if you have it, otherwise punch. */
+	/** Left click: fire the weapon on your arm. */
 	void AttackPressed();
 	/** Melee key: always a punch. */
 	void MeleePressed();
-	/** Reload key: refill the yoyo (reserves never run out). */
-	void ReloadPressed();
-	/** Drop key: put the yoyo on the floor. */
-	void DropPressed();
 
-	int32 GetYoyoAmmo() const { return YoyoAmmo; }
-	bool IsReloading() const { return ReloadEndTime > 0.f; }
 
 	virtual void PossessedBy(AController* NewController) override;
 
@@ -337,16 +331,12 @@ protected:
 	FName GrappleBone = TEXT("lowerarm_l");
 	UPROPERTY(EditAnywhere, Category="Pressure|Items")
 	FTransform GrappleOffset = FTransform(FRotator(0.f, 0.f, 90.f), FVector(12.f, 0.f, 0.f));
-	UPROPERTY(EditAnywhere, Category="Pressure|Items")
-	FName YoyoBone = TEXT("hand_r");
-	UPROPERTY(EditAnywhere, Category="Pressure|Items")
-	FTransform YoyoOffset = FTransform(FRotator::ZeroRotator, FVector(-10.f, 3.f, 0.f));
 
 	/** Camera eases back onto the head bone over this long after an inspect (s). */
 	UPROPERTY(EditAnywhere, Category="Pressure|Items")
 	float InspectCameraReturnTime = 0.15f;
 
-	/** Console test command "PressureUpgrade 0" (grapple) / "PressureUpgrade 1" (yoyo): plays the upgrade inspect. */
+	/** Console test command "PressureUpgrade 0" (grapple): plays the upgrade inspect. */
 	UFUNCTION(Exec)
 	void PressureUpgrade(int32 Item = 0);
 	UFUNCTION(Server, Reliable) // that command only (does nothing in shipping builds)
@@ -362,8 +352,6 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category="Pressure|Items")
 	TObjectPtr<UStaticMeshComponent> GrappleDevice;
-	UPROPERTY(VisibleAnywhere, Category="Pressure|Items")
-	TObjectPtr<UStaticMeshComponent> YoyoDevice;
 
 	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedInspectLeft;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedInspectRight;
@@ -394,7 +382,7 @@ private:
 	void OnRep_LoadoutClass();
 	/** Your machine asks for what you wore on the ship. */
 	UFUNCTION(Server, Reliable)
-	void ServerRestoreLoadout(EPressureClass Class, uint8 GrappleLevel, uint8 YoyoLevel);
+	void ServerRestoreLoadout(EPressureClass Class, uint8 GrappleLevel);
 	bool bLoadoutRestored = false;
 	bool bLoadoutSyncStarted = false;
 	bool bOnShip = false;
@@ -403,8 +391,6 @@ private:
 	bool PlayArmClip(UAnimSequenceBase* Clip, float Rate, bool bIsAttack);
 	void BeginPlayWeapons();
 	void SyncLoadout();
-	void TickYoyoThrow(float DeltaSeconds);
-	void EndYoyoThrow();
 
 	void TickWeapons();
 	void PlayPunch();
@@ -439,25 +425,16 @@ private:
 	bool bDead = false;
 	UFUNCTION()
 	void OnRep_Dead();
-	UFUNCTION(Server, Reliable)
-	void ServerDropWeapon();
 	/** Suit colours on every mesh of yours, matching the class bay you picked. */
 	void ApplyClassLook();
 
-	int32 YoyoAmmo = 8;
-	float ReloadEndTime = -1.f;
 	int32 LastPunch = INDEX_NONE;
 	int32 PunchesLanded = 0;
 	float PunchEndTime = -100.f;
 	bool bPunchQueued = false;
 
-	UPROPERTY(VisibleAnywhere, Category="Pressure|Items")
-	TObjectPtr<UStaticMeshComponent> YoyoString;
 	/** Right, left, overhead. */
 	UPROPERTY(Transient) TArray<TObjectPtr<UAnimSequenceBase>> LoadedPunches;
-	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedYoyoThrow;
 	bool bAttacking = false;
-	float YoyoThrowStart = -1.f;
-	float YoyoSpin = 0.f;
 };
 

@@ -32,12 +32,6 @@ public:
 	UInputAction* GetGrappleAction() const { return GrappleAction; }
 	UInputAction* GetAttackAction() const { return AttackAction; }
 	UInputAction* GetMeleeAction() const { return MeleeAction; }
-	UInputAction* GetReloadAction() const { return ReloadAction; }
-	UInputAction* GetDropAction() const { return DropAction; }
-	UPROPERTY() TObjectPtr<UInputAction> HarpoonAction;
-	UPROPERTY() TArray<TObjectPtr<UInputAction>> WeaponActions;
-	UPROPERTY() TObjectPtr<UInputAction> WeaponNextAction;
-	UPROPERTY() TObjectPtr<UInputAction> WeaponPrevAction;
 	UInputAction* GetHarpoonAction() const { return HarpoonAction; }
 	UInputAction* GetWeaponAction(int32 Slot) const { return WeaponActions[Slot]; }
 	UInputAction* GetWeaponNextAction() const { return WeaponNextAction; }
@@ -98,8 +92,10 @@ protected:
 	UPROPERTY() TObjectPtr<UInputAction> GrappleAction;
 	UPROPERTY() TObjectPtr<UInputAction> AttackAction;
 	UPROPERTY() TObjectPtr<UInputAction> MeleeAction;
-	UPROPERTY() TObjectPtr<UInputAction> ReloadAction;
-	UPROPERTY() TObjectPtr<UInputAction> DropAction;
+	UPROPERTY() TObjectPtr<UInputAction> HarpoonAction;
+	UPROPERTY() TArray<TObjectPtr<UInputAction>> WeaponActions;
+	UPROPERTY() TObjectPtr<UInputAction> WeaponNextAction;
+	UPROPERTY() TObjectPtr<UInputAction> WeaponPrevAction;
 	UPROPERTY() TObjectPtr<UInputAction> MenuAction;
 
 	/** The mapping context built from the player's key bindings. */
