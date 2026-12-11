@@ -40,10 +40,50 @@ struct FPressureWeaponSpec
 struct PRESSURE_API FPressureArsenalRules
 {
 	static constexpr float SwitchTime = 0.2f;
-	/** The pullout (2026-12-11): the weapon swings up from low and to the right, easing out, over SwitchTime. Alpha 0..1. */
-	static float PulloutEase(float Alpha) { return 1.f - FMath::Square(1.f - FMath::Clamp(Alpha, 0.f, 1.f)); }
-	static FVector PulloutOffset(float Alpha) { return FVector(-18.f, 28.f, -70.f) * (1.f - PulloutEase(Alpha)); }
-	static float PulloutPitch(float Alpha) { return -75.f * (1.f - PulloutEase(Alpha)); }
+	/**
+	 * The pullout: each weapon has its own draw motion, like a knife flick or a heavy drop, easing out with a small overshoot.
+	 * It plays over PulloutTime (longer than SwitchTime, so the flourish reads); firing is allowed from FireAllowedAfter as before.
+	 */
+	static constexpr float PulloutTime = 0.45f;
+	/** Where the weapon starts relative to rest (From, cm), how it is turned (Tilt, degrees), how many extra turns it spins on
+	 *  its long axis (Roll) and end over end (Flip), and how springy it settles (Overshoot, ~0.8 slow to ~2.2 snappy). */
+	struct FPulloutStyle { FVector From; FRotator Tilt; float RollTurns; float FlipTurns; float Overshoot; };
+	struct FPulloutPose { FVector Offset; FRotator Rotation; };
+	static FPulloutStyle PulloutStyle(EPressureWeapon W)
+	{
+		static const FPulloutStyle Styles[] = {
+			{ {-10, 10, -60}, {0, 0, 0}, 0.f, 1.f, 1.2f },       // Saw: spins end over end like a thrown disc
+			{ {-20, 20, -45}, {-60, 0, 15}, 0.f, 1.f, 1.5f },    // HandCannon: a gunslinger twirl
+			{ {-25, 15, -55}, {-80, 0, 0}, 0.f, 0.f, 2.2f },     // Shotgun: cocked up with a kick
+			{ {-30, 25, -60}, {-90, 10, 0}, 0.f, 0.f, 2.2f },    // SuperShotgun: heavier cock and kick
+			{ {-15, 30, -40}, {-30, -40, 30}, 0.f, 0.f, 1.5f },  // Nailgun: swung in from the right
+			{ {-10, 0, 60}, {60, 0, 0}, 0.f, 0.f, 2.2f },        // RocketArm: dropped from above, bounces
+			{ {-40, 0, -20}, {0, -50, 0}, 0.f, 0.f, 0.8f },      // Railcannon: a slow, smooth slide in
+			{ {-10, 15, -55}, {-30, 0, 0}, 2.f, 0.f, 1.5f },     // Knives: two quick flicks
+			{ {-10, 60, -20}, {0, -90, 0}, 0.f, 0.f, 2.0f },     // ChainWhip: whipped in from the side
+			{ {-10, 10, 50}, {50, 0, -30}, 0.f, 0.f, 1.5f },     // FlameArm: swung down from above
+			{ {-20, 30, -30}, {0, 0, 0}, 0.f, 0.5f, 1.8f },      // Axe: half flip up into the hand
+			{ {0, 10, -60}, {0, 0, 0}, 0.f, 2.f, 1.0f },         // Coin: tossed up, spinning
+			{ {-40, 50, -50}, {-20, -70, 40}, 0.25f, 0.f, 1.5f },// Greatsword: a wide sweep
+			{ {-10, 15, -50}, {0, -30, 0}, 1.f, 0.f, 1.5f },     // Shoto: a quick flick
+			{ {0, 40, -30}, {0, -60, 0}, 0.5f, 0.f, 1.8f },      // Grapple: thrown in with a half turn
+		};
+		static_assert(UE_ARRAY_COUNT(Styles) == static_cast<int32>(EPressureWeapon::Count), "one style per attack");
+		return Styles[FMath::Min<int32>(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1)];
+	}
+	/** 0 at the start of the draw, 1 once settled; overshoots a little past 1 on the way. Alpha 0..1. */
+	static float PulloutEase(float Alpha, float Overshoot)
+	{
+		const float T = FMath::Clamp(Alpha, 0.f, 1.f) - 1.f;
+		return 1.f + (Overshoot + 1.f) * T * T * T + Overshoot * T * T;
+	}
+	/** The weapon's offset and rotation (relative to its rest pose) Alpha of the way through its pullout. Zero at Alpha 1. */
+	static FPulloutPose PulloutPose(EPressureWeapon W, float Alpha)
+	{
+		const FPulloutStyle S = PulloutStyle(W);
+		const float Left = 1.f - PulloutEase(Alpha, S.Overshoot);
+		return { S.From * Left, FRotator(S.Tilt.Pitch * Left - 360.f * S.FlipTurns * Left, S.Tilt.Yaw * Left, S.Tilt.Roll * Left + 360.f * S.RollTurns * Left) };
+	}
 	static constexpr float FireAllowedAfter = 0.12f;
 	static constexpr float DamagePerCharge = 100.f;
 	/** A charge comes back this often, so empty weapons recover even without landing damage. */

@@ -477,9 +477,10 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		const float Alpha = GetSwitchAlpha();
 		const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
 		const bool bCalm = Settings && Settings->bReduceMotion;
-		// The pullout swing (or, with Reduce motion, the old quick grow); other players see the grow.
-		ViewBlock->SetRelativeLocation(FVector(55.f, 24.f, -22.f) + (bCalm ? FVector::ZeroVector : FPressureArsenalRules::PulloutOffset(Alpha)));
-		ViewBlock->SetRelativeRotation(FRotator(bCalm ? 0.f : FPressureArsenalRules::PulloutPitch(Alpha), 0.f, 0.f));
+		// This weapon's own pullout (or, with Reduce motion, the old quick grow); other players see the grow.
+		const FPressureArsenalRules::FPulloutPose Pose = FPressureArsenalRules::PulloutPose(Switch.Weapon, FMath::Clamp((Now - Switch.StartTime) / FPressureArsenalRules::PulloutTime, 0.f, 1.f));
+		ViewBlock->SetRelativeLocation(FVector(55.f, 24.f, -22.f) + (bCalm ? FVector::ZeroVector : Pose.Offset));
+		ViewBlock->SetRelativeRotation(bCalm ? FRotator::ZeroRotator : Pose.Rotation);
 		ViewBlock->SetRelativeScale3D(bCalm ? Full * Alpha : Full);
 		BodyBlock->SetWorldScale3D(Full * Alpha);
 		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->IsLocallyControlled());
