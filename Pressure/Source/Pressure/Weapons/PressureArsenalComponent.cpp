@@ -578,6 +578,7 @@ APressureProjectile* UPressureArsenalComponent::Launch(EPressureWeapon W, const 
 	if (Shot)
 	{
 		Shot->Init(W, Character(), Speed, Character()->GetCombo()->GetRank());
+		Shot->SetLitAtFire(Character()->GetCombo()->IsLitNow(W));
 	}
 	return Shot;
 }

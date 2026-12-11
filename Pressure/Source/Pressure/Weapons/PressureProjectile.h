@@ -24,6 +24,8 @@ public:
 	/** Server only, right after spawning. Source is a character or a training target. */
 	void Init(EPressureWeapon InWeapon, AActor* InSource, float Speed, int32 InRank);
 	/** Nails and coins: several of these make one hit. */
+	/** Records whether the weapon was lit when fired, so the combo judges the hit by that. */
+	void SetLitAtFire(bool bLit) { LitAtFire = bLit ? 1 : 0; }
 	void SetVolley(int32 Id, int32 InRank, float InDamageScale);
 	void SetHomingTarget(AActor* Target) { HomingTarget = Target; }
 
@@ -75,6 +77,8 @@ private:
 	UPROPERTY(Replicated) bool bSmackUsed = false;
 
 	int32 SourceRank = 0;
+	/** Was the weapon lit when fired (1/0); -1 = judge at landing. Set by the arsenal after Init. */
+	int32 LitAtFire = -1;
 	int32 VolleyId = 0;
 	float DamageScale = 1.f;
 	float Age = 0.f;

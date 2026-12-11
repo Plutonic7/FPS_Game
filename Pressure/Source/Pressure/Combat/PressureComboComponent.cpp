@@ -358,7 +358,7 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 		Info.bTargetAirborne = Body && Body->GetCharacterMovement()->IsFalling();
 		Info.bLongRange = FVector::Dist(Me->GetActorLocation(), Victim->GetActorLocation()) >= FPressureRules::LongRange;
 		Info.Volley = Strike.Volley;
-		Info.bLit = WasLit(Strike.Attack);
+		Info.bLit = FPressureRules::LitForStrike(Strike.LitAtFire, WasLit(Strike.Attack));
 		Info.Bonus = Strike.Bonus;
 		Info.Trick = Strike.Trick;
 		if (State.Hit(Info))

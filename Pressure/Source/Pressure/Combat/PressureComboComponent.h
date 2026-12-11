@@ -29,6 +29,7 @@ struct FPressureStrike
 	AActor* Victim = nullptr;
 	EPressureWeapon Attack = EPressureWeapon::Saw;
 	int32 SourceRank = -1; // the rank when the shot was made; -1 = now
+	int32 LitAtFire = -1;  // 1/0 = was the weapon lit when the shot was made; -1 = judge at landing
 	FVector Point = FVector::ZeroVector;
 	FVector Dir = FVector::ForwardVector;
 	bool bCountHit = true;   // a sequence step (false: extra victims, second coin)
@@ -69,6 +70,8 @@ public:
 	bool IsBoostCarried() const { return bBoost; }
 	/** May this attack be used now? Always, since the lock was removed (2026-12-11). */
 	bool CanUse(EPressureWeapon W) const;
+	/** Server: was W lit just now (with the short grace after the lights change). Snapshotted by projectiles at fire time. */
+	bool IsLitNow(EPressureWeapon W) const { return WasLit(W); }
 
 	// ---- server
 	int32 GetRank() const { return State.Rank; }

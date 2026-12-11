@@ -283,6 +283,7 @@ void APressureProjectile::TryTrickShot(APressureCharacter* By, const FVector& Or
 	}
 	bTrickShot = true;
 	SourceRank = -1; // judged at your rank when it lands
+	LitAtFire = -1;
 	AActor* Target = PressureCombat::AimedEnemy(By, Origin, Dir, 20.f, 6000.f);
 	HomingTarget = Target;
 	Rally = 1; // burns bright
@@ -409,6 +410,7 @@ void APressureProjectile::Deal(AActor* Victim, const FVector& Dir, const FVector
 	Strike.Victim = Victim;
 	Strike.Attack = Weapon;
 	Strike.SourceRank = SourceRank;
+	Strike.LitAtFire = LitAtFire;
 	Strike.Point = Point;
 	Strike.Dir = Dir;
 	Strike.bCountHit = bCountHit;

@@ -15,6 +15,8 @@ struct FPressureRules
 	static constexpr float ComboTime = 4.5f; // 3.3 -> 4.5 (Quinn 2026-12-11): decays slower
 	/** Points for a hit with a lit (suggested) weapon, after the opening hit. Shoto and grapple never get it. */
 	static constexpr float LitBonus = 1.5f;
+	/** Lit for a landed hit: the snapshot from when the shot was made (1/0), or -1 = judge it now. */
+	static bool LitForStrike(int32 LitAtFire, bool bLitNow) { return LitAtFire >= 0 ? LitAtFire == 1 : bLitNow; }
 	static constexpr float HitPenalty = 1.f;
 	static constexpr float HeadStartTime = 10.f;
 	static constexpr float MovePointsPerSecond = 15.f;

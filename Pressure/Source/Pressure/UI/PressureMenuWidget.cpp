@@ -27,6 +27,7 @@
 #include "PressureCharacter.h"
 #include "PressureGameUserSettings.h"
 #include "Weapons/PressureArsenal.h"
+#include "Weapons/PressureArsenalComponent.h"
 #include "Weapons/PressureLoadout.h"
 #include "PressurePlayerController.h"
 #include "UI/PressureSettingRow.h"
@@ -411,42 +412,12 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddRow(P)->InitSlider(LOCTEXT("Volume", "Master volume"), TEXT("MasterVolume"), 0.f, 1.f, 0.05f, 2);
 	}
 
-	// ---- Loadout: weapons 1-4, any four of the five light weapons. Click a slot to cycle it.
-	{
-		UScrollBox* P = AddTabPage();
-		AddSectionHeader(P, LOCTEXT("LoadoutHeader", "WEAPONS 1-4"));
-		TArray<UButton*> SlotButtons;
-		for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i)
-		{
-			UButton* SlotButton = MakeButton(FText::GetEmpty(), nullptr);
-			if (UScrollBoxSlot* ButtonSlot = Cast<UScrollBoxSlot>(P->AddChild(SlotButton)))
-			{
-				ButtonSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 6.f));
-				ButtonSlot->SetHorizontalAlignment(HAlign_Left);
-			}
-			SlotButtons.Add(SlotButton);
-			LoadoutLabels.Add(Cast<UTextBlock>(SlotButton->GetContent()));
-		}
-		// AddDynamic needs each function name spelled out.
-		SlotButtons[0]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot0);
-		SlotButtons[1]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot1);
-		SlotButtons[2]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot2);
-		SlotButtons[3]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot3);
-		LoadoutNote = UPressureSettingRow::MakeText(WidgetTree,
-			LOCTEXT("LoadoutHint", "Click a slot to change it. Weapons 5-6 are earned, 7 is found."), 13, TextDim);
-		P->AddChild(LoadoutNote);
-		RefreshLoadoutLabels();
-	}
-
 	// ---- Loadout: slots 1-4, any four of the light weapons. Clicking a slot cycles it.
 	{
 		UScrollBox* P = AddTabPage();
 		AddSectionHeader(P, LOCTEXT("LoadoutHeader", "YOUR FOUR WEAPONS"));
 		P->AddChild(UPressureSettingRow::MakeText(WidgetTree,
-			LOCTEXT("LoadoutHint", "Click a slot to swap in the next light weapon you are not carrying. Slots 5 and 6 are earned; 7 is found."), 13, TextDim));
-		using FOnSlot = void (UPressureMenuWidget::*)();
-		const FOnSlot Handlers[FPressureLoadoutRules::LoadoutSize] = { &UPressureMenuWidget::OnLoadoutSlot0,
-			&UPressureMenuWidget::OnLoadoutSlot1, &UPressureMenuWidget::OnLoadoutSlot2, &UPressureMenuWidget::OnLoadoutSlot3 };
+			LOCTEXT("LoadoutHint", "Click a slot for the next light weapon. Slots 5-6 are earned, 7 is found."), 13, TextDim));
 		for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i)
 		{
 			UButton* SlotButton = MakeButton(FText::GetEmpty(), P);
@@ -464,7 +435,6 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 			default: SlotButton->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot3); break;
 			}
 		}
-		(void)Handlers;
 		LoadoutNote = UPressureSettingRow::MakeText(WidgetTree, FText::GetEmpty(), 15, Orange);
 		if (UScrollBoxSlot* NoteSlot = Cast<UScrollBoxSlot>(P->AddChild(LoadoutNote)))
 		{
@@ -638,13 +608,32 @@ void UPressureMenuWidget::RefreshLoadoutLabels()
 	{
 		Settings->GetLoadout(Loadout);
 	}
-	for (int32 i = 0; i < LoadoutLabels.Num(); ++i)
+	for (int32 i = 0; i < FMath::Min(LoadoutLabels.Num(), FPressureLoadoutRules::LoadoutSize); ++i)
 	{
 		if (LoadoutLabels[i])
 		{
 			LoadoutLabels[i]->SetText(FText::FromString(FString::Printf(TEXT("SLOT %d   %s"), i + 1,
 				FPressureArsenalRules::Spec(Loadout[i]).Name)));
 		}
+	}
+
+	// Server truth: the replicated slots say whether the pick is on yet.
+	const APressureCharacter* Pawn = Cast<APressureCharacter>(GetOwningPlayerPawn());
+	if (Pawn && Pawn->GetArsenal())
+	{
+		EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
+		Pawn->GetArsenal()->GetSlots(Slots);
+		SetLoadoutNote(FPressureLoadoutRules::IsEquipped(Loadout, Slots));
+	}
+}
+
+void UPressureMenuWidget::SetLoadoutNote(bool bEquipped)
+{
+	if (LoadoutNote)
+	{
+		LoadoutNote->SetText(bEquipped ? LOCTEXT("LoadoutEquipped", "EQUIPPED")
+			: LOCTEXT("LoadoutWaiting", "APPLIES WHEN YOUR COMBO ENDS"));
+		LoadoutNote->SetColorAndOpacity(bEquipped ? TextMain : Orange);
 	}
 }
 
@@ -661,21 +650,14 @@ void UPressureMenuWidget::CycleLoadoutSlot(int32 SlotIndex)
 	Settings->SetLoadout(Loadout);
 	RefreshLoadoutLabels();
 
-	// The server decides; the note mirrors its rule from the replicated combo state.
-	bool bNow = true;
+	// The new slots haven't replicated back yet, so this note predicts the server's rule.
 	if (APressureCharacter* Pawn = Cast<APressureCharacter>(GetOwningPlayerPawn()))
 	{
 		Pawn->SendSavedLoadout();
 		if (const UPressureComboComponent* Combo = Pawn->GetCombo())
 		{
-			bNow = FPressureLoadoutRules::CanApplyNow(Combo->Get().bTree, Combo->Get().Rank);
+			SetLoadoutNote(FPressureLoadoutRules::CanApplyNow(Combo->Get().bTree, Combo->Get().Rank));
 		}
-	}
-	if (LoadoutNote)
-	{
-		LoadoutNote->SetText(bNow ? LOCTEXT("LoadoutEquipped", "EQUIPPED")
-			: LOCTEXT("LoadoutRespawn", "APPLIES ON RESPAWN"));
-		LoadoutNote->SetColorAndOpacity(bNow ? TextMain : Orange);
 	}
 }
 

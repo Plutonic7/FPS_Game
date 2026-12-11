@@ -53,7 +53,9 @@ private:
 	void RefreshRows();
 	/** Cycles one loadout slot, saves it, sends it to the server, and updates the note. */
 	void CycleLoadoutSlot(int32 SlotIndex);
+	/** Relabels the slots and sets the note from the replicated slots. */
 	void RefreshLoadoutLabels();
+	void SetLoadoutNote(bool bEquipped);
 
 	UFUNCTION() void OnResumeClicked();
 	UFUNCTION() void OnSettingsClicked();

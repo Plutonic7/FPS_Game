@@ -105,7 +105,7 @@ void APressureCharacter::ServerSetLoadout_Implementation(const TArray<EPressureW
 	{
 		PendingLoadout[i] = Clean[i];
 	}
-	bPendingLoadout = true; // no swapping mid-fight: it waits for your respawn
+	bPendingLoadout = true; // no swapping mid-fight: it waits until the combo ends (Tick) or your respawn
 }
 
 void APressureCharacter::SendSavedLoadout()

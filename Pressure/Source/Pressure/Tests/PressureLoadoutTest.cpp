@@ -107,4 +107,28 @@ bool FLoadoutKeepOrFirst::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutPendingApplies, "Pressure.Loadout.PendingApplies", LoadoutFlags)
+bool FLoadoutPendingApplies::RunTest(const FString&)
+{
+	TestTrue(TEXT("waiting, combo over at D: apply now"), LR::ShouldApplyPending(true, false, 0));
+	TestFalse(TEXT("waiting, still in a combo"), LR::ShouldApplyPending(true, true, 2));
+	TestFalse(TEXT("waiting, combo begun at D"), LR::ShouldApplyPending(true, true, 0));
+	TestFalse(TEXT("nothing waiting"), LR::ShouldApplyPending(false, false, 0));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutIsEquipped, "Pressure.Loadout.IsEquipped", LoadoutFlags)
+bool FLoadoutIsEquipped::RunTest(const FString&)
+{
+	LW Saved[LR::LoadoutSize];
+	LR::DefaultLoadout(Saved);
+	LW Slots[FPressureArsenalRules::NumSlots] = { LW::Saw, LW::Shotgun, LW::Knives, LW::ChainWhip, LW::Count, LW::Count, LW::Count };
+	TestTrue(TEXT("slots 1-4 match the pick"), LR::IsEquipped(Saved, Slots));
+	Slots[4] = LW::Railcannon;
+	TestTrue(TEXT("earned slots don't matter"), LR::IsEquipped(Saved, Slots));
+	Saved[3] = LW::FlameArm;
+	TestFalse(TEXT("a pick still waiting"), LR::IsEquipped(Saved, Slots));
+	return true;
+}
+
 #endif

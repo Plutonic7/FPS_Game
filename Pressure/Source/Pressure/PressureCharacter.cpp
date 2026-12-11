@@ -557,6 +557,12 @@ void APressureCharacter::Tick(float DeltaSeconds)
 	UpdateMovementSounds();
 	TickItems(DeltaSeconds);
 
+	// A loadout picked mid-combo goes on as soon as the combo is over.
+	if (HasAuthority() && Combo && FPressureLoadoutRules::ShouldApplyPending(bPendingLoadout, Combo->Get().bTree, Combo->Get().Rank))
+	{
+		ApplyLoadout(PendingLoadout);
+	}
+
 	// Apex-style speed feel: a few extra degrees of FOV while sliding (your own camera only).
 	if (IsLocallyControlled())
 	{

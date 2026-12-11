@@ -250,4 +250,14 @@ bool FRulesLitFollowsTier::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesLitAtFire, "Pressure.Combo.LitAtFire", RulesFlags)
+bool FRulesLitAtFire::RunTest(const FString&)
+{
+	TestTrue(TEXT("lit when fired, unlit when it lands: still lit"), FPressureRules::LitForStrike(1, false));
+	TestFalse(TEXT("unlit when fired, lit when it lands: still unlit"), FPressureRules::LitForStrike(0, true));
+	TestTrue(TEXT("no snapshot (hitscan, melee, trick shot): judged now"), FPressureRules::LitForStrike(-1, true));
+	TestFalse(TEXT("no snapshot, unlit now"), FPressureRules::LitForStrike(-1, false));
+	return true;
+}
+
 #endif
