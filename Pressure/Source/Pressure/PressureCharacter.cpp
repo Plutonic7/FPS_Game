@@ -241,7 +241,6 @@ const TCHAR* APressureCharacter::SfxAssetName(ESfx Sfx)
 	case ESfx::GrappleFire:    return TEXT("S_GrappleFire");
 	case ESfx::GrappleRelease: return TEXT("S_GrappleRelease");
 	case ESfx::WallRunLoop:    return TEXT("S_WallRunLoop");
-	case ESfx::JumpVoice:      return TEXT("S_JumpVoice");
 	case ESfx::BarGrab:        return TEXT("S_BarGrab");
 	default:                   return TEXT("");
 	}
@@ -275,15 +274,13 @@ void APressureCharacter::PlaySfx(ESfx Sfx, float Volume, float Pitch)
 void APressureCharacter::OnJumped_Implementation()
 {
 	Super::OnJumped_Implementation();
-	PlaySfx(ESfx::Jump, 0.7f, FMath::FRandRange(0.95f, 1.05f));
+	PlaySfx(ESfx::Jump, 0.7f, FMath::FRandRange(0.95f, 1.05f)); // the effort grunt was removed (2026-12-11)
+}
 
-	// The "huh" of effort. A jump right after another (a quick double jump) skips it so it doesn't stutter.
-	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
-	if (Now - LastJumpVoiceTime > 0.25f)
-	{
-		PlaySfx(ESfx::JumpVoice, 0.9f, FMath::FRandRange(0.92f, 1.08f));
-		LastJumpVoiceTime = Now;
-	}
+bool APressureCharacter::CanJumpWhileFalling() const
+{
+	const UPressureMovementComponent* PressureMovement = GetPressureMovement();
+	return PressureMovement && UPressureMovementComponent::InJumpWindow(PressureMovement->GetTimeSinceGrounded(), PressureMovement->CoyoteTime);
 }
 
 float APressureCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
@@ -336,6 +333,16 @@ void APressureCharacter::Landed(const FHitResult& Hit)
 	// Louder for harder landings.
 	const float Impact = FMath::Clamp(-GetVelocity().Z / 1000.f, 0.25f, 1.f);
 	PlaySfx(ESfx::Land, Impact, FMath::FRandRange(0.9f, 1.1f));
+
+	// Jump buffer: a jump pressed just before touching down fires now. Only on your own machine:
+	// the jump then goes to the server like any other jump press.
+	const UPressureMovementComponent* PressureMovement = GetPressureMovement();
+	if (IsLocallyControlled() && PressureMovement && !bPressedJump && GetWorld()
+		&& UPressureMovementComponent::InJumpWindow(GetWorld()->GetTimeSeconds() - LastBufferedJumpTime, PressureMovement->JumpBufferTime))
+	{
+		Jump();
+	}
+	LastBufferedJumpTime = -10.f;
 }
 
 bool APressureCharacter::IsGrapplingForEffects() const
@@ -813,6 +820,12 @@ void APressureCharacter::DoJumpStart()
 	{
 		const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
 		PressureMovement->SetWantsToHop(!Settings || Settings->bHoldToBunnyHop);
+	}
+
+	// Jump buffer: a press with no jump left (falling, double jump spent) fires on landing instead.
+	if (GetCharacterMovement() && GetCharacterMovement()->IsFalling() && !CanJump() && GetWorld())
+	{
+		LastBufferedJumpTime = GetWorld()->GetTimeSeconds();
 	}
 
 	// pass Jump to the character

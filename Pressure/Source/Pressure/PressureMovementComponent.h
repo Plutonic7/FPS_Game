@@ -42,6 +42,10 @@ enum class EPressureMovementMode : uint8
  *  lowered (GravityScale 1.4 -> 1.0); jump speeds were kept, so jumps are higher and floatier.
  *  Later on 2026-12-09 (feel pass): walk 650, GravityScale 0.65, wall runs keep your full speed on
  *  entry, longer slide glide, and slide/wall-run speed gains taper near the cap (ApplySoftCap).
+ *  2026-12-11: GravityScale 1.15 with JumpZVelocity 600 (same ~160 cm jump, less hang time), fast fall
+ *  (x1.25 gravity on the way down), wall-run gravity scaled down to match; jump on a wall is always a
+ *  wall bounce (650 out, 450 up), never a plain jump; no crouching in mid-air; coyote time and a
+ *  jump buffer (0.1 s each).
  *
  *  Inputs that change movement travel to the server as custom saved-move flags (all four spare
  *  bits are used: hop, slide, dash, grapple). Timed state is saved in each move and restored on
@@ -177,11 +181,11 @@ public:
 
 	/** Gravity multiplier while moving up the wall, along it with input, and along it without input. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun")
-	float WallRunGravityScaleRising = 1.f;
+	float WallRunGravityScaleRising = 0.74f; // 1.0 / 0.6 / 0.15 x (0.85 / 1.15): same wall runs under the heavier gravity (2026-12-11)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun")
-	float WallRunGravityScaleHolding = 0.15f;
+	float WallRunGravityScaleHolding = 0.11f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun")
-	float WallRunGravityScaleIdle = 0.6f;
+	float WallRunGravityScaleIdle = 0.44f;
 
 	/** Pushing away from the wall by more than this angle ends the run. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun", meta=(Units="Degrees"))
@@ -195,13 +199,28 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump")
 	float WallJumpReach = 35.f;
 
-	/** Speed added away from the wall by a wall jump. 225 -> 450 (2026-12-10): push off the wall harder. */
+	/** Speed away from the wall in a wall bounce (any jump on a wall). 225 -> 450 (2026-12-10) -> 650 (2026-12-11): a bounce, not a climb.
+	 *  650 -> 500 (2026-12-11, Quinn): bounce a bit softer. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump", meta=(Units="CentimetersPerSecond"))
-	float WallJumpOffSpeed = 450.f;
+	float WallJumpOffSpeed = 500.f;
 
-	/** Vertical speed of a wall jump (vertical: not halved). */
+	/** Vertical speed of a wall bounce (vertical: not speed-scaled). 560 -> 450 (2026-12-11). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump", meta=(Units="CentimetersPerSecond"))
-	float WallJumpUpSpeed = 560.f;
+	float WallJumpUpSpeed = 450.f;
+
+	// ---------------------------------------------------------------- jump assists (2026-12-11)
+
+	/** Gravity multiplier while falling (Velocity.Z < 0, Falling mode only): a punchier arc. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Jump")
+	float FastFallGravityMultiplier = 1.25f;
+
+	/** A normal jump still works this long after walking off a ledge. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Jump", meta=(Units="Seconds"))
+	float CoyoteTime = 0.1f;
+
+	/** A jump pressed this long before landing fires on landing. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Jump", meta=(Units="Seconds"))
+	float JumpBufferTime = 0.1f;
 
 	// ---------------------------------------------------------------- dash
 
@@ -427,6 +446,33 @@ public:
 	 */
 	static FVector RedirectAlongWall(const FVector& Velocity, const FVector& WallNormal);
 
+	/** Wall bounce: drops speed into the wall, pushes OffSpeed away from it, sets Z to UpSpeed. Speed along the wall stays. */
+	static FVector WallBounceVelocity(const FVector& Velocity, const FVector& WallNormal, float OffSpeed, float UpSpeed);
+	/** Gravity multiplier in the air: FastFall on the way down, 1 on the way up. */
+	static float FallingGravityScale(float VelocityZ, float FastFall) { return VelocityZ < 0.f ? FastFall : 1.f; }
+	/** The slide key crouches only on the ground: no crouching in mid-air. */
+	static bool ShouldCrouch(bool bWantsToSlide, bool bInAir) { return bWantsToSlide && !bInAir; }
+	/** True if Elapsed (seconds since the event; negative = never) is inside Window. Coyote time and jump buffer. */
+	static bool InJumpWindow(float Elapsed, float Window) { return Elapsed >= 0.f && Elapsed <= Window; }
+
+	/** Seconds since you were last on the ground (walking or sliding); -1 before the first landing. */
+	float GetTimeSinceGrounded() const { return TimeSinceGrounded; }
+	virtual float GetGravityZ() const override;
+
+	/**
+	 *  Wall run: true when a wall the side trace found faces the way you're travelling, i.e. it's the
+	 *  END face of the wall you just ran past, not a wall to run on. Taking it as the new wall would
+	 *  project your forward speed away. Inside corners (faces pointing back at you) are not the end.
+	 */
+	static bool IsPastWallEnd(const FVector& Velocity, const FVector& WallNormal);
+
+	/**
+	 *  Wall-run entry: true when you're moving away from this wall at wall-jump speed (over half of
+	 *  WallJumpOffSpeed), i.e. you just kicked off it. Holding toward the wall must not re-grab it and
+	 *  flatten the kick. Independent of speed along the wall; other walls are judged by their own normal.
+	 */
+	static bool IsKickingOffWall(const FVector& Velocity, const FVector& WallNormal, float WallJumpOffSpeed);
+
 private:
 	bool IsCustomMode(EPressureMovementMode Mode) const;
 	/** Quake's accelerate: only speed *along* WishDir is capped, so steering adds speed. */
@@ -469,6 +515,7 @@ private:
 	TArray<TWeakObjectPtr<class APressureMapZone>> ShipZones;
 	/** Stops you being caught again right after stepping off. */
 	float LadderCooldown = 0.f;
+	float TimeSinceGrounded = -1.f;
 
 	FCollisionQueryParams IgnoreOwnerParams() const;
 	float CapsuleRadius() const;

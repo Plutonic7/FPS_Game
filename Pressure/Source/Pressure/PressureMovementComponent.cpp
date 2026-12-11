@@ -179,8 +179,8 @@ UPressureMovementComponent::UPressureMovementComponent()
 	// Distances (ranges, reach, heights) and vertical speeds are not scaled.
 	MaxWalkSpeed = 325.f;
 	MaxAcceleration = 1024.f;
-	JumpZVelocity = 520.f;
-	GravityScale = 0.85f;             // 1.4 -> 1.0 -> 0.65 (2026-12-09) -> 0.85 (2026-12-10): 0.65 felt too floaty
+	JumpZVelocity = 600.f;             // 520 -> 600 (2026-12-11): ~160 cm jumps kept under the heavier gravity
+	GravityScale = 1.15f;             // 1.4 -> 1.0 -> 0.65 (2026-12-09) -> 0.85 (2026-12-10) -> 1.15 (2026-12-11): less floaty
 
 	// Ground grip (2026-12-10: "friction is way too high"). Engine defaults were 8 / 2 / 2048, which
 	// stopped you in about 0.05 s. Now a stop from walk speed takes about 0.3 s, and moving faster
@@ -441,8 +441,9 @@ bool UPressureMovementComponent::IsNearFloor(float ExtraDistance) const
 
 void UPressureMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaSeconds)
 {
-	// The slide key always crouches (smaller capsule); sliding also needs speed.
-	bWantsToCrouch = bWantsToSlide;
+	// The slide key crouches (smaller capsule) on the ground only; sliding also needs speed.
+	bWantsToCrouch = ShouldCrouch(bWantsToSlide, IsFalling() || IsWallRunning() || IsOnMonkeyBar()); // no crouching in mid-air
+	TimeSinceGrounded = IsMovingOnGround() ? 0.f : (TimeSinceGrounded >= 0.f ? TimeSinceGrounded + DeltaSeconds : -1.f);
 
 	DashTimeRemaining = FMath::Max(0.f, DashTimeRemaining - DeltaSeconds);
 	SlideBoostCooldownRemaining = FMath::Max(0.f, SlideBoostCooldownRemaining - DeltaSeconds);
@@ -629,6 +630,26 @@ FVector UPressureMovementComponent::RedirectAlongWall(const FVector& Velocity, c
 	return Result;
 }
 
+bool UPressureMovementComponent::IsPastWallEnd(const FVector& Velocity, const FVector& WallNormal)
+{
+	// The wall you're on is side-on to your travel (dot ~0); an inside corner faces back at you (< 0).
+	// A face within 60 degrees of your travel direction (> 0.5) is the end you just ran past.
+	const FVector TravelDir = Velocity.GetSafeNormal2D();
+	if (TravelDir.IsNearlyZero())
+	{
+		return false; // no horizontal speed: nothing to judge (and no momentum to protect)
+	}
+	return FVector::DotProduct(TravelDir, WallNormal.GetSafeNormal2D()) > 0.5f;
+}
+
+bool UPressureMovementComponent::IsKickingOffWall(const FVector& Velocity, const FVector& WallNormal, float WallJumpOffSpeed)
+{
+	// A wall jump always leaves you moving away from the wall at exactly WallJumpOffSpeed (DoJump drops
+	// any into-wall speed first), so half of it separates a kick from wall-run entry drift.
+	const FVector Horizontal(Velocity.X, Velocity.Y, 0.f);
+	return FVector::DotProduct(Horizontal, WallNormal.GetSafeNormal2D()) > WallJumpOffSpeed * 0.5f;
+}
+
 void UPressureMovementComponent::ApplyQuakeAcceleration(const FVector& WishDir, float WishSpeedCap, float Accelerate, float DeltaTime)
 {
 	// Quake's SV_AirAccelerate. Only the speed *along* WishDir is capped (WishSpeedCap), so
@@ -647,6 +668,30 @@ void UPressureMovementComponent::ApplyQuakeAcceleration(const FVector& WishDir, 
 
 // ---------------------------------------------------------------- jumping
 
+FVector UPressureMovementComponent::WallBounceVelocity(const FVector& InVelocity, const FVector& WallNormal, float OffSpeed, float UpSpeed)
+{
+	FVector Horizontal(InVelocity.X, InVelocity.Y, 0.f);
+	const float IntoWall = FVector::DotProduct(Horizontal, WallNormal);
+	if (IntoWall < 0.f)
+	{
+		Horizontal -= IntoWall * WallNormal;
+	}
+	FVector Out = Horizontal + WallNormal * OffSpeed;
+	Out.Z = UpSpeed;
+	return Out;
+}
+
+float UPressureMovementComponent::GetGravityZ() const
+{
+	// Fast fall: heavier on the way down, only in plain falling (not wall runs, grapple swings or bars).
+	const float Base = Super::GetGravityZ();
+	if (MovementMode == MOVE_Falling && !IsGrappling())
+	{
+		return Base * FallingGravityScale(Velocity.Z, FastFallGravityMultiplier);
+	}
+	return Base;
+}
+
 bool UPressureMovementComponent::CanAttemptJump() const
 {
 	// Unlike the engine's version, jumping while crouched is allowed (jumping out of a slide).
@@ -659,7 +704,18 @@ bool UPressureMovementComponent::FindWallJumpWall(FVector& OutWallNormal) const
 	{
 		return false;
 	}
-	if (!IsWallRunning() && IsNearFloor(20.f))
+	if (IsWallRunning())
+	{
+		// The wall you are running on: the same trace the wall run uses, so a bounce never misses it.
+		FHitResult RunWall;
+		bool bRight = false;
+		if (FindRunnableWall(RunWall, bRight))
+		{
+			OutWallNormal = RunWall.ImpactNormal.GetSafeNormal2D();
+			return true;
+		}
+	}
+	else if (IsNearFloor(20.f))
 	{
 		return false; // just above the floor a normal jump is what you want
 	}
@@ -689,6 +745,10 @@ bool UPressureMovementComponent::DoJump(bool bReplayingMoves, float DeltaTime)
 	const bool bFromBar = IsOnMonkeyBar();
 	FVector WallNormal = FVector::ZeroVector;
 	const bool bWallJump = !bFromBar && FindWallJumpWall(WallNormal);
+	if (IsWallRunning() && !bWallJump)
+	{
+		return false; // on a wall, jump only ever bounces off it (2026-12-11)
+	}
 
 	if (!Super::DoJump(bReplayingMoves, DeltaTime))
 	{
@@ -716,15 +776,8 @@ bool UPressureMovementComponent::DoJump(bool bReplayingMoves, float DeltaTime)
 
 	if (bWallJump)
 	{
-		// Drop any velocity into the wall, then kick away from it and up.
-		FVector Horizontal(Velocity.X, Velocity.Y, 0.f);
-		const float IntoWall = FVector::DotProduct(Horizontal, WallNormal);
-		if (IntoWall < 0.f)
-		{
-			Horizontal -= IntoWall * WallNormal;
-		}
-		Velocity = Horizontal + WallNormal * WallJumpOffSpeed;
-		Velocity.Z = WallJumpUpSpeed;
+		// Wall bounce: drop any velocity into the wall, then kick away from it and a little up.
+		Velocity = WallBounceVelocity(Velocity, WallNormal, WallJumpOffSpeed, WallJumpUpSpeed);
 
 		// A wall jump doesn't use up the double jump: CheckJumpInput adds 1 after we return.
 		CharacterOwner->JumpCurrentCount = 0;
@@ -978,6 +1031,11 @@ bool UPressureMovementComponent::TryWallRun()
 	{
 		return false;
 	}
+	// Just kicked off this wall: holding toward it must not re-grab it and flatten the kick.
+	if (IsKickingOffWall(Velocity, WallNormal, WallJumpOffSpeed))
+	{
+		return false;
+	}
 
 	const FVector AlongWall = FVector::VectorPlaneProject(Velocity, WallNormal);
 	if (AlongWall.SizeSquared2D() < FMath::Square(MinWallRunSpeed))
@@ -1024,7 +1082,8 @@ void UPressureMovementComponent::PhysWallRun(float deltaTime, int32 Iterations)
 
 		FHitResult WallHit;
 		bool bRight = false;
-		const bool bHasWall = FindRunnableWall(WallHit, bRight);
+		// A face pointing the way you run is the wall's end, not a new wall: fall off with your speed.
+		const bool bHasWall = FindRunnableWall(WallHit, bRight) && !IsPastWallEnd(Velocity, WallHit.ImpactNormal);
 		const bool bPullingAway = bHasWall && !Acceleration.IsNearlyZero()
 			&& FVector::DotProduct(Acceleration.GetSafeNormal(), WallHit.ImpactNormal) > PullAwayDot;
 		if (!bHasWall || bPullingAway)
