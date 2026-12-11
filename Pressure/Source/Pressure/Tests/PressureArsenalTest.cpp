@@ -1,0 +1,90 @@
+// The built-in arsenal's pure rules: weapon table, slot cycling, power-weapon charges.
+
+#include "Misc/AutomationTest.h"
+#include "Weapons/PressureArsenal.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+namespace
+{
+	constexpr EAutomationTestFlags ArsenalFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+
+	void EmptyAll(FPressureCharges& C)
+	{
+		for (const EPressureWeapon W : { EPressureWeapon::SuperShotgun, EPressureWeapon::RocketArm, EPressureWeapon::Railcannon })
+		{
+			while (C.TrySpend(W)) {}
+		}
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalSpecs, "Pressure.Arsenal.Specs", ArsenalFlags)
+bool FArsenalSpecs::RunTest(const FString&)
+{
+	using R = FPressureArsenalRules;
+	TestEqual(TEXT("7 weapons"), static_cast<int32>(EPressureWeapon::Count), 7);
+	TestEqual(TEXT("super shotgun charges"), R::Spec(EPressureWeapon::SuperShotgun).MaxCharges, 2);
+	TestEqual(TEXT("rocket charges"), R::Spec(EPressureWeapon::RocketArm).MaxCharges, 3);
+	TestEqual(TEXT("rail charges"), R::Spec(EPressureWeapon::Railcannon).MaxCharges, 1);
+	for (const EPressureWeapon W : { EPressureWeapon::Saw, EPressureWeapon::HandCannon, EPressureWeapon::Shotgun, EPressureWeapon::Nailgun })
+	{
+		TestEqual(TEXT("basic weapons are unlimited"), R::Spec(W).MaxCharges, 0);
+	}
+	TestEqual(TEXT("10 pellets"), R::Spec(EPressureWeapon::Shotgun).Pellets, 10);
+	TestTrue(TEXT("rail pierces"), R::Spec(EPressureWeapon::Railcannon).bPierces);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalCycle, "Pressure.Arsenal.Cycle", ArsenalFlags)
+bool FArsenalCycle::RunTest(const FString&)
+{
+	TestTrue(TEXT("wraps up"), FPressureArsenalRules::Cycle(EPressureWeapon::Railcannon, 1) == EPressureWeapon::Saw);
+	TestTrue(TEXT("wraps down"), FPressureArsenalRules::Cycle(EPressureWeapon::Saw, -1) == EPressureWeapon::Railcannon);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalChargesClamp, "Pressure.Arsenal.ChargesClamp", ArsenalFlags)
+bool FArsenalChargesClamp::RunTest(const FString&)
+{
+	FPressureCharges C;
+	TestTrue(TEXT("starts full"), C.TrySpend(EPressureWeapon::Railcannon));
+	TestFalse(TEXT("nothing left"), C.TrySpend(EPressureWeapon::Railcannon));
+	TestEqual(TEXT("never negative"), C.Get(EPressureWeapon::Railcannon), 0);
+	C.AddDamage(1000.f);
+	TestEqual(TEXT("never above max"), C.Get(EPressureWeapon::Railcannon), 1);
+	TestTrue(TEXT("unlimited weapons always fire"), C.TrySpend(EPressureWeapon::Shotgun) && C.TrySpend(EPressureWeapon::Shotgun));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalChargesFromDamage, "Pressure.Arsenal.ChargesFromDamage", ArsenalFlags)
+bool FArsenalChargesFromDamage::RunTest(const FString&)
+{
+	FPressureCharges C;
+	EmptyAll(C);
+	C.AddDamage(60.f);
+	TestEqual(TEXT("60 is not enough"), C.Get(EPressureWeapon::RocketArm), 0);
+	C.AddDamage(60.f);
+	TestEqual(TEXT("120 gives one"), C.Get(EPressureWeapon::RocketArm), 1);
+	TestEqual(TEXT("to every power weapon"), C.Get(EPressureWeapon::SuperShotgun), 1);
+	C.AddDamage(80.f);
+	TestEqual(TEXT("the spare 20 carried over"), C.Get(EPressureWeapon::RocketArm), 2);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalKills, "Pressure.Arsenal.SawKillRefills", ArsenalFlags)
+bool FArsenalKills::RunTest(const FString&)
+{
+	FPressureCharges C;
+	EmptyAll(C);
+	C.OnKill(false, true);
+	TestEqual(TEXT("saw kill fills rockets"), C.Get(EPressureWeapon::RocketArm), 3);
+	TestEqual(TEXT("saw kill fills super shotgun"), C.Get(EPressureWeapon::SuperShotgun), 2);
+	EmptyAll(C);
+	C.OnKill(true, false);
+	TestEqual(TEXT("stylish kill gives one"), C.Get(EPressureWeapon::RocketArm), 1);
+	C.OnKill(false, false);
+	TestEqual(TEXT("plain kill gives nothing"), C.Get(EPressureWeapon::RocketArm), 1);
+	return true;
+}
+
+#endif
