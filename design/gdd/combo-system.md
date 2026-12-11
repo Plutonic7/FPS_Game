@@ -90,7 +90,8 @@ A finisher is built from three choices:
 
 - Thrown forward, it flies out and returns to you. Only one can be out **[P]**.
 - Swinging the shoto (V) at your returning axe fires it forward again, much faster. This is never locked by the lit rule and shows the parry prompt **[P]**.
-- It counts as a trick: score as a normal parry, repeats halving, no rank jump and no kill below A **[P]**. Speed has a ceiling **[P]**.
+- A smacked axe that hits an enemy **counts as a combo hit**: toward the meter and the 13-15, as an intermediate hit with the trick bonus, whatever is lit **[P]**. Repeats follow the trick halving. No automatic rank jump and no kill below A **[P]**. Speed has a ceiling **[P]**.
+- If that hit reaches S, it unlocks a finisher only the smacked axe can give: **CYCLONE** **[P: name]**, an ultimate attack with the same dash-only escape. Its effect is not designed yet.
 - Enemies can parry the axe like any other flying attack **[P]**.
 
 ### Tricks
