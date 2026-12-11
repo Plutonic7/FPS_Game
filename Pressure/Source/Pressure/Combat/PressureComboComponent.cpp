@@ -20,7 +20,7 @@
 
 namespace
 {
-	constexpr float LitGrace = 0.25f; // a shot sent just before the lights changed still counts
+	constexpr float LitGrace = 0.25f; // a shot sent just before the lights changed still counts as lit
 
 	APressureHUD* HudOf(const APressureCharacter* Who)
 	{
@@ -138,13 +138,16 @@ void UPressureComboComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(UPressureComboComponent, bBoost); // enemies can see you carry it
 }
 
-bool UPressureComboComponent::CanUse(EPressureWeapon W) const
+bool UPressureComboComponent::CanUse(EPressureWeapon /*W*/) const
+{
+	// No weapon lock since 2026-12-11 (Quinn): lit weapons are advice worth FPressureRules::LitBonus.
+	// Kept as the one hook a future rule (a mode, a single weapon) could veto through.
+	return true;
+}
+
+bool UPressureComboComponent::WasLit(EPressureWeapon W) const
 {
 	const uint32 Bit = FPressureRules::Bit(W);
-	if (!GetOwner()->HasAuthority())
-	{
-		return (Net.Lit & Bit) != 0;
-	}
 	return (Net.Lit & Bit) != 0 || (GetWorld()->GetTimeSeconds() - LitChanged < LitGrace && (PrevLit & Bit) != 0);
 }
 
@@ -191,7 +194,7 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 
 	// ---- grapple step: latching near the last enemy you hurt counts as a hit, with no damage
 	AActor* Victim = LastVictim.Get();
-	if (bLatched && State.bTree && CanUse(EPressureWeapon::Grapple) && Victim && PressureCombat::IsAlive(Victim)
+	if (bLatched && State.bTree && WasLit(EPressureWeapon::Grapple) && Victim && PressureCombat::IsAlive(Victim)
 		&& FVector::Dist(Me->GetActorLocation(), Victim->GetActorLocation()) <= FPressureRules::GrappleStepRange
 		&& PressureCombat::CanSee(GetWorld(), Me->GetPawnViewLocation(), Victim))
 	{
@@ -355,6 +358,7 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 		Info.bTargetAirborne = Body && Body->GetCharacterMovement()->IsFalling();
 		Info.bLongRange = FVector::Dist(Me->GetActorLocation(), Victim->GetActorLocation()) >= FPressureRules::LongRange;
 		Info.Volley = Strike.Volley;
+		Info.bLit = FPressureRules::LitForStrike(Strike.LitAtFire, WasLit(Strike.Attack));
 		Info.Bonus = Strike.Bonus;
 		Info.Trick = Strike.Trick;
 		if (State.Hit(Info))

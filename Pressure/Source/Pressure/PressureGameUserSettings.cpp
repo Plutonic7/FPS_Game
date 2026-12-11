@@ -23,6 +23,7 @@ const FName UPressureGameUserSettings::ActionWeapon3(TEXT("Weapon3"));
 const FName UPressureGameUserSettings::ActionWeapon4(TEXT("Weapon4"));
 const FName UPressureGameUserSettings::ActionWeapon5(TEXT("Weapon5"));
 const FName UPressureGameUserSettings::ActionWeapon6(TEXT("Weapon6"));
+const FName UPressureGameUserSettings::ActionWeapon7(TEXT("Weapon7"));
 const FName UPressureGameUserSettings::ActionWeaponNext(TEXT("WeaponNext"));
 const FName UPressureGameUserSettings::ActionWeaponPrev(TEXT("WeaponPrev"));
 
@@ -77,7 +78,7 @@ const TArray<FName>& UPressureGameUserSettings::GetRebindableActions()
 {
 	static const TArray<FName> Actions = {
 		ActionMoveForward, ActionMoveBackward, ActionMoveLeft, ActionMoveRight, ActionJump, ActionSlide, ActionDash, ActionGrapple, ActionAttack, ActionMelee, 
-		ActionWeapon1, ActionWeapon2, ActionWeapon3, ActionWeapon4, ActionWeapon5, ActionWeapon6, ActionWeaponNext, ActionWeaponPrev };
+		ActionWeapon1, ActionWeapon2, ActionWeapon3, ActionWeapon4, ActionWeapon5, ActionWeapon6, ActionWeapon7, ActionWeaponNext, ActionWeaponPrev };
 	return Actions;
 }
 
@@ -99,6 +100,7 @@ FKey UPressureGameUserSettings::GetDefaultKey(FName Action)
 	if (Action == ActionWeapon4) return EKeys::Four;
 	if (Action == ActionWeapon5) return EKeys::Five;
 	if (Action == ActionWeapon6) return EKeys::Six;
+	if (Action == ActionWeapon7) return EKeys::Seven;
 	if (Action == ActionWeaponNext) return EKeys::MouseScrollUp;
 	if (Action == ActionWeaponPrev) return EKeys::MouseScrollDown;
 	return EKeys::Invalid;
@@ -171,4 +173,17 @@ void UPressureGameUserSettings::ApplyGameplaySettings(APlayerController* PC)
 			Character->ApplyUserSettings();
 		}
 	}
+}
+
+void UPressureGameUserSettings::GetLoadout(EPressureWeapon (&Out)[FPressureLoadoutRules::LoadoutSize]) const
+{
+	FPressureLoadoutRules::FromArray(Loadout, Out);
+}
+
+void UPressureGameUserSettings::SetLoadout(const EPressureWeapon (&In)[FPressureLoadoutRules::LoadoutSize])
+{
+	EPressureWeapon Clean[FPressureLoadoutRules::LoadoutSize];
+	FPressureLoadoutRules::FromArray(TArray<EPressureWeapon>(In, FPressureLoadoutRules::LoadoutSize), Clean);
+	Loadout = TArray<EPressureWeapon>(Clean, FPressureLoadoutRules::LoadoutSize);
+	SaveSettings();
 }

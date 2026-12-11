@@ -19,7 +19,8 @@ class UWidgetSwitcher;
  *  Pause page: Return to game / Multiplayer / Settings / Quit game, over the dimmed game.
  *  Look: black boxes with square edges and red accents (PressureMenuStyle.h), PressureTech text.
  *  Multiplayer page: host, or join by address.
- *  Settings page: Gameplay, Controls, Crosshair, Video and Audio tabs.
+ *  Settings page: Gameplay, Controls, Crosshair, Video, Audio and Loadout tabs.
+ *  Loadout: click a slot to cycle it through the light weapons; saved and sent to the server.
  *  Gameplay/controls/crosshair/audio changes apply immediately; video changes apply with
  *  "Apply video". Everything is saved when the menu closes.
  */
@@ -50,6 +51,11 @@ private:
 	void SelectTab(int32 Index);
 	void OnSettingChanged();
 	void RefreshRows();
+	/** Cycles one loadout slot, saves it, sends it to the server, and updates the note. */
+	void CycleLoadoutSlot(int32 SlotIndex);
+	/** Relabels the slots and sets the note from the replicated slots. */
+	void RefreshLoadoutLabels();
+	void SetLoadoutNote(bool bEquipped);
 
 	UFUNCTION() void OnResumeClicked();
 	UFUNCTION() void OnSettingsClicked();
@@ -65,6 +71,11 @@ private:
 	UFUNCTION() void OnTab2();
 	UFUNCTION() void OnTab3();
 	UFUNCTION() void OnTab4();
+	UFUNCTION() void OnTab5();
+	UFUNCTION() void OnLoadoutSlot0();
+	UFUNCTION() void OnLoadoutSlot1();
+	UFUNCTION() void OnLoadoutSlot2();
+	UFUNCTION() void OnLoadoutSlot3();
 
 	UPROPERTY() TObjectPtr<UWidgetSwitcher> PageSwitcher;
 	UPROPERTY() TObjectPtr<UTextBlock> QuitLabel;
@@ -72,4 +83,6 @@ private:
 	UPROPERTY() TObjectPtr<UWidgetSwitcher> TabSwitcher;
 	UPROPERTY() TArray<TObjectPtr<UButton>> TabButtons;
 	UPROPERTY() TArray<TObjectPtr<UPressureSettingRow>> Rows;
+	UPROPERTY() TArray<TObjectPtr<UTextBlock>> LoadoutLabels;
+	UPROPERTY() TObjectPtr<UTextBlock> LoadoutNote;
 };

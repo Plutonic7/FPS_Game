@@ -10,8 +10,8 @@ anything by eye), bold red/orange/bone blocks, red and orange emissive strips, h
 Layout (90 m x 70 m inside the outer walls; +X east, +Y north; you spawn in the west bay facing +X):
 
   outer ring    SPEED LOOP: a 5 m lane inside 10 m walls (wall-runnable), chamfered corners
-  west          SPAWN BAY + ARMORY (walk up, press E): class bays VESPER / LOOM / BRACE / NO CLASS,
-                GRAPPLE locker
+  west          SPAWN BAY + ARMORY (walk up, press E): GRAPPLE locker, weapon rack for slots 5 and 6.
+                Weapons 1-4 come from your loadout (Esc > LOADOUT).
   west, south   DUMMIES: training targets with a floor ring at punch (2.6 m) range
   west, north   MONKEY BARS: three bars up to a 16.5 m perch
   south strip   WEAPON RANGE: firing line, targets at 10 / 25 / 50 m, backstop
@@ -304,13 +304,11 @@ def _enum(enum_type, *names):
     raise RuntimeError("no {} in {}".format(names, enum_type))
 
 
-def station(x, y, kind, label, folder, bay_class=None):
-    """An APressureStation (walk up and press E). kind: 'ClassBay', 'Locker'."""
+def station(x, y, kind, label, folder):
+    """An APressureStation (walk up and press E). kind: 'Locker' (the grapple)."""
     a = actors.spawn_actor_from_class(unreal.PressureStation, unreal.Vector(x, y, 0), unreal.Rotator(0, 0, 0))
-    upper = {"ClassBay": "CLASS_BAY", "Locker": "LOCKER"}[kind]
+    upper = {"Locker": "LOCKER"}[kind]
     a.set_editor_property("kind", _enum(unreal.PressureStationKind, upper, kind))
-    if bay_class is not None:
-        a.set_editor_property("bay_class", _enum(unreal.PressureClass, bay_class.upper(), bay_class, bay_class.upper() + "_"))
     return _finish(a, label, folder)
 
 
@@ -435,16 +433,16 @@ def build_lighting():
 # ================================================================ spawn, armory, dummies
 
 def build_weapon_rack():
-    """Slots 4 and 5 on the back wall of the bay, behind spawn: walk up and press E."""
+    """Slots 5 and 6 on the back wall of the bay, behind spawn: walk up and press E."""
     f = "Stations/WeaponRack"
     x0 = -XI
-    # y stays within 450 so no weapon is in reach of the class bays on the side walls.
+    # y stays within 450 so no weapon is in reach of the stations on the side walls.
     for i, name in enumerate(("HAND_CANNON", "SUPER_SHOTGUN", "NAILGUN", "ROCKET_ARM", "AXE", "COIN")):
         a = actors.spawn_actor_from_class(unreal.PressureWeaponPickup, unreal.Vector(x0 + 60, -450 + 180 * i, 0),
                                           unreal.Rotator(roll=0, pitch=0, yaw=90))
         a.set_editor_property("weapon", getattr(unreal.PressureWeapon, name))
         _finish(a, "Rack_" + name, f)
-    sign("WEAPONS 4 AND 5", x0 + 6, 0, 300, f, facing="+X", size=60, color=RED)
+    sign("WEAPONS 5 AND 6", x0 + 6, 0, 300, f, facing="+X", size=60, color=RED)
     sign("NORMALLY EARNED: FOR EVERY 5 COMBOS THAT REACH RANK S, PICK ONE AT YOUR NEXT DEATH", x0 + 6, 0, 230, f, facing="+X", size=26, color=WHITE)
     sign("here for testing: walk up and press E", x0 + 6, 0, 190, f, facing="+X", size=20, color=ORANGE)
 
@@ -465,21 +463,17 @@ def build_spawn_and_armory():
         start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(x0 + 400, y, 100), unreal.Rotator(0, 0, 0))
         _finish(start, "PlayerStart_{}".format(i + 1), "Spawn")
     sign("PRESSURE  //  TEST ARENA", x0 + 850, 0, 380, f, facing="-X", size=70, color=RED)
-    sign("ARMORY: walk up to a bay, press E", x0 + 850, 0, 310, f, facing="-X", size=28, color=WHITE)
+    sign("LOADOUT: Esc > LOADOUT   //   GRAPPLE: walk up, press E", x0 + 850, 0, 310, f, facing="-X", size=28, color=WHITE)
     sign("console: pressure.MovementDebug 1", x0 + 850, 0, 270, f, facing="-X", size=22, color=WHITE)
 
-    # (x, wall side, kind, class, title, sub, colour)
+    # (x, wall side, kind, title, sub, colour)
     bays = (
-        (x0 + 200, -1, "ClassBay", "Vesper", "VESPER", "grapple + 3 quick dashes", ORANGE),
-        (x0 + 500, -1, "ClassBay", "Loom", "LOOM", "harpoon pulls them in", ORANGE),
-        (x0 + 800, -1, "ClassBay", "Brace", "BRACE", "1 heavy dash, slow fists", ORANGE),
-        (x0 + 200, 1, "ClassBay", "None", "NO CLASS", "fists, standard dash", WHITE),
-        (x0 + 500, 1, "Locker", None, "GRAPPLE", "take the grapple (Q)", CYAN),
+        (x0 + 500, 1, "Locker", "GRAPPLE", "take the grapple (Q)", CYAN),
     )
-    for x, side, kind, cls, title, sub, color in bays:
+    for x, side, kind, title, sub, color in bays:
         wall_y = side * yw
         face = "+Y" if side < 0 else "-Y"
-        station(x, wall_y - side * 150, kind, "Armory_" + title.replace(" ", ""), f, cls)
+        station(x, wall_y - side * 150, kind, "Armory_" + title.replace(" ", ""), f)
         # A glowing frame on the wall and a plinth under the sign.
         inner = wall_y - side * 4
         mat = {ORANGE: "e_orange", WHITE: "e_white", CYAN: "e_cyan", YELLOW: "e_yellow"}[color]

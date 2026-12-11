@@ -35,6 +35,8 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	Arsenal = CreateDefaultSubobject<UPressureArsenalComponent>(TEXT("Arsenal"));
 	Harpoon = CreateDefaultSubobject<UPressureHarpoonComponent>(TEXT("Harpoon"));
 	Combo = CreateDefaultSubobject<UPressureComboComponent>(TEXT("Combo"));
+	FPressureLoadoutRules::DefaultLoadout(Loadout);
+	FPressureLoadoutRules::DefaultLoadout(PendingLoadout);
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(55.f, 96.0f);
 	
@@ -139,6 +141,7 @@ void APressureCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			EnhancedInputComponent->BindAction(PC->GetWeaponAction(3), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<3>);
 			EnhancedInputComponent->BindAction(PC->GetWeaponAction(4), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<4>);
 			EnhancedInputComponent->BindAction(PC->GetWeaponAction(5), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<5>);
+			EnhancedInputComponent->BindAction(PC->GetWeaponAction(6), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<6>);
 			EnhancedInputComponent->BindAction(PC->GetWeaponNextAction(), ETriggerEvent::Started, this, &APressureCharacter::WeaponNext);
 			EnhancedInputComponent->BindAction(PC->GetWeaponPrevAction(), ETriggerEvent::Started, this, &APressureCharacter::WeaponPrev);
 			EnhancedInputComponent->BindAction(PC->GetMeleeAction(), ETriggerEvent::Started, this, &APressureCharacter::MeleePressed);
@@ -440,7 +443,6 @@ void APressureCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(APressureCharacter, Health);
 	DOREPLIFETIME(APressureCharacter, bDead);
 	DOREPLIFETIME(APressureCharacter, ItemLevels);
-	DOREPLIFETIME(APressureCharacter, LoadoutClass);
 }
 
 void APressureCharacter::UpdateGrappleRope()
@@ -554,6 +556,12 @@ void APressureCharacter::Tick(float DeltaSeconds)
 	UpdateGrappleRope();
 	UpdateMovementSounds();
 	TickItems(DeltaSeconds);
+
+	// A loadout picked mid-combo goes on as soon as the combo is over.
+	if (HasAuthority() && Combo && FPressureLoadoutRules::ShouldApplyPending(bPendingLoadout, Combo->Get().bTree, Combo->Get().Rank))
+	{
+		ApplyLoadout(PendingLoadout);
+	}
 
 	// Apex-style speed feel: a few extra degrees of FOV while sliding (your own camera only).
 	if (IsLocallyControlled())
@@ -673,7 +681,6 @@ void APressureCharacter::UpdateLegs()
 			LegsMesh->SetMaterial(i, Body->GetMaterial(i));
 		}
 		bLegsSetUp = true;
-		ApplyClassLook();
 		if (LegsMesh->GetBoneIndex(LegsHiddenFromBone) != INDEX_NONE)
 		{
 			LegsMesh->HideBoneByName(LegsHiddenFromBone, EPhysBodyOp::PBO_None);

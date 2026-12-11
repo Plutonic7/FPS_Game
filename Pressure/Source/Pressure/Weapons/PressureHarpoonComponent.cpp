@@ -247,9 +247,9 @@ void UPressureHarpoonComponent::Attach(APressureCharacter* Victim)
 	{
 		return; // next tick drops the cable
 	}
-	const bool bPulls = FPressureLoadoutRules::Kit(Owner->GetLoadoutClass()).bHarpoonPulls;
-	Reeled = bPulls ? Victim : Owner;
-	Reeled->ServerStartReel(bPulls ? Owner : Victim, bPulls ? FPressureHarpoonRules::PullSpeed : ReelSpeed);
+	// The harpoon always reels you in (Loom's pull went with the classes, 2026-12-11).
+	Reeled = Owner;
+	Reeled->ServerStartReel(Victim, ReelSpeed);
 }
 
 void UPressureHarpoonComponent::Strike(AActor* Victim, const FVector& Point)
@@ -328,11 +328,6 @@ void UPressureHarpoonComponent::ServerAttached()
 void UPressureHarpoonComponent::Kick(APressureCharacter* Victim)
 {
 	APressureCharacter* Owner = Character();
-	if (FPressureLoadoutRules::Kit(Owner->GetLoadoutClass()).bHarpoonPulls)
-	{
-		Victim->ApplyStagger(FPressureHarpoonRules::PullStagger); // Loom's punish window, no kick
-		return;
-	}
 	Reeled = nullptr; // the launch ends your reel, at the same point in your moves on both machines
 	Owner->GetPressureMovement()->FreezeReel(); // before the victim flies off
 	const FVector Forward = Owner->GetControlRotation().Vector();

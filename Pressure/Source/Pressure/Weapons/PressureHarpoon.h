@@ -30,8 +30,6 @@ struct FPressureHarpoonRules
 	static constexpr float Cooldown = 8.f;
 	static constexpr float MissCooldown = 4.f;
 	static constexpr float MaxAttached = 1.5f;
-	static constexpr float PullSpeed = 2500.f;  // Loom drags the victim
-	static constexpr float PullStagger = 0.6f;
 
 	/** Two harpoons on each other: the server hooks the first, the second one misses. */
 	static bool ResolveAttach(bool bTargetAlreadyHarpoonedMe) { return !bTargetAlreadyHarpoonedMe; }

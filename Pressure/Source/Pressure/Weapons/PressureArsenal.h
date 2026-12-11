@@ -46,8 +46,8 @@ struct PRESSURE_API FPressureArsenalRules
 	static constexpr float ChargeRegenTime = 8.f;
 
 	static const FPressureWeaponSpec& Spec(EPressureWeapon W);
-	static constexpr int32 NumSlots = 6;
-	/** The next slot (0..5) holding a usable weapon. UsableMask has one bit per EPressureWeapon. */
+	static constexpr int32 NumSlots = 7;
+	/** The next slot (0..6) holding a usable weapon. UsableMask has one bit per EPressureWeapon. */
 	static int32 CycleSlot(const EPressureWeapon (&Slots)[NumSlots], int32 From, int32 Dir, uint32 UsableMask)
 	{
 		for (int32 i = 1; i <= NumSlots; ++i)

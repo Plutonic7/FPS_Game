@@ -323,9 +323,16 @@ public:
 
 	// ---------------------------------------------------------------- loadout + attacks (Weapons/PressureCharacterWeapons.cpp)
 
-	/** Server only: the class bay's kit replaces whatever you were carrying. */
-	void SetLoadoutClass(EPressureClass NewClass);
-	EPressureClass GetLoadoutClass() const { return LoadoutClass; }
+	/**
+	 *  Server: your loadout (any 4 of the five light weapons) as your machine saved it. Sanitized, then
+	 *  applied now if you're not in a combo, otherwise at your next respawn.
+	 */
+	UFUNCTION(Server, Reliable)
+	void ServerSetLoadout(const TArray<EPressureWeapon>& Weapons);
+	/** Local owner: sends the loadout saved in the settings. */
+	void SendSavedLoadout();
+	/** Server: a loadout is waiting for your respawn. */
+	bool HasPendingLoadout() const { return bPendingLoadout; }
 
 	/** Left click: fire the weapon on your arm. */
 	void AttackPressed();
@@ -395,15 +402,18 @@ private:
 	void ReturnCameraToHead();
 	UStaticMeshComponent* DeviceFor(EPressureItem Item) const;
 
-	UPROPERTY(ReplicatedUsing=OnRep_LoadoutClass)
-	EPressureClass LoadoutClass = EPressureClass::None;
-	UFUNCTION()
-	void OnRep_LoadoutClass();
-	/** Your machine asks for what you wore on the ship. */
+	/** Slots 1-4. Starts as the default; the owner's saved pick replaces it on spawn. */
+	EPressureWeapon Loadout[FPressureLoadoutRules::LoadoutSize];
+	EPressureWeapon PendingLoadout[FPressureLoadoutRules::LoadoutSize];
+	bool bPendingLoadout = false;
+	/** Server: the loadout becomes slots 1-4 now. */
+	void ApplyLoadout(const EPressureWeapon (&NewLoadout)[FPressureLoadoutRules::LoadoutSize]);
+	/** Your machine asks for the grapple level you had on the ship. */
 	UFUNCTION(Server, Reliable)
-	void ServerRestoreLoadout(EPressureClass Class, uint8 GrappleLevel);
+	void ServerRestoreLoadout(uint8 GrappleLevel);
 	bool bLoadoutRestored = false;
 	bool bLoadoutSyncStarted = false;
+	bool bLoadoutSent = false;
 	bool bOnShip = false;
 
 	/** Plays a clip on the first-person arms with the camera held still. False if there is no world. */
@@ -454,8 +464,6 @@ private:
 	bool bDead = false;
 	UFUNCTION()
 	void OnRep_Dead();
-	/** Suit colours on every mesh of yours, matching the class bay you picked. */
-	void ApplyClassLook();
 
 	int32 LastPunch = INDEX_NONE;
 	float PunchEndTime = -100.f;

@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "PressureGameUserSettings.h"
+#include "Weapons/PressureLoadout.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -12,7 +13,7 @@ bool FSettingsWeaponBinds::RunTest(const FString&)
 	using S = UPressureGameUserSettings;
 	const TArray<FName>& Actions = S::GetRebindableActions();
 	const FName Expected[] = { S::ActionWeapon1, S::ActionWeapon2, S::ActionWeapon3, S::ActionWeapon4,
-		S::ActionWeapon5, S::ActionWeapon6, S::ActionWeaponNext, S::ActionWeaponPrev };
+		S::ActionWeapon5, S::ActionWeapon6, S::ActionWeapon7, S::ActionWeaponNext, S::ActionWeaponPrev };
 	const int32 Last = Actions.IndexOfByKey(S::ActionMelee);
 	for (int32 i = 0; i < UE_ARRAY_COUNT(Expected); ++i)
 	{
@@ -20,6 +21,7 @@ bool FSettingsWeaponBinds::RunTest(const FString&)
 	}
 	TestTrue(TEXT("slot 1"), S::GetDefaultKey(S::ActionWeapon1) == EKeys::One);
 	TestTrue(TEXT("slot 6"), S::GetDefaultKey(S::ActionWeapon6) == EKeys::Six);
+	TestTrue(TEXT("slot 7"), S::GetDefaultKey(S::ActionWeapon7) == EKeys::Seven);
 	TestTrue(TEXT("wheel"), S::GetDefaultKey(S::ActionWeaponNext) == EKeys::MouseScrollUp);
 
 	S* Settings = NewObject<S>();
@@ -27,7 +29,28 @@ bool FSettingsWeaponBinds::RunTest(const FString&)
 	TestTrue(TEXT("rebinds"), Settings->GetKey(S::ActionWeapon3) == EKeys::Z);
 	// A save from before these actions existed has no entry for them.
 	Settings->KeyBindings.RemoveAll([&](const FPressureKeyBinding& B) { return B.Action == S::ActionWeapon6; });
+	Settings->KeyBindings.RemoveAll([&](const FPressureKeyBinding& B) { return B.Action == S::ActionWeapon7; });
 	TestTrue(TEXT("old saves get the default"), Settings->GetKey(S::ActionWeapon6) == EKeys::Six);
+	TestTrue(TEXT("old saves get key 7"), Settings->GetKey(S::ActionWeapon7) == EKeys::Seven);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSettingsLoadout, "Pressure.Settings.Loadout",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FSettingsLoadout::RunTest(const FString&)
+{
+	using W = EPressureWeapon;
+	UPressureGameUserSettings* Settings = NewObject<UPressureGameUserSettings>();
+	W Got[FPressureLoadoutRules::LoadoutSize];
+	Settings->Loadout.Empty(); // the object starts with the machine's saved ini; this case is "nothing saved"
+	Settings->GetLoadout(Got);
+	TestTrue(TEXT("nothing saved: the default"), Got[0] == W::Saw && Got[1] == W::Shotgun && Got[2] == W::Knives && Got[3] == W::ChainWhip);
+	Settings->Loadout = { W::FlameArm, W::Knives, W::Saw, W::Shotgun };
+	Settings->GetLoadout(Got);
+	TestTrue(TEXT("a saved pick comes back"), Got[0] == W::FlameArm && Got[1] == W::Knives && Got[2] == W::Saw && Got[3] == W::Shotgun);
+	Settings->Loadout = { W::Saw, W::Saw };
+	Settings->GetLoadout(Got);
+	TestTrue(TEXT("a broken save: the default"), Got[0] == W::Saw && Got[1] == W::Shotgun && Got[2] == W::Knives && Got[3] == W::ChainWhip);
 	return true;
 }
 

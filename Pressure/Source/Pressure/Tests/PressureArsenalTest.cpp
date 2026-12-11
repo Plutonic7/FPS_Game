@@ -45,9 +45,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalCycle, "Pressure.Arsenal.Cycle", Arsena
 bool FArsenalCycle::RunTest(const FString&)
 {
 	using W = EPressureWeapon;
-	const W Slots[] = { W::Saw, W::Shotgun, W::Knives, W::Count, W::Count, W::Railcannon };
-	TestEqual(TEXT("skips empty slots"), FPressureArsenalRules::CycleSlot(Slots, 2, 1, ~0u), 5);
-	TestEqual(TEXT("wraps down"), FPressureArsenalRules::CycleSlot(Slots, 0, -1, ~0u), 5);
+	const W Slots[] = { W::Saw, W::Shotgun, W::Knives, W::ChainWhip, W::Count, W::Count, W::Railcannon };
+	TestEqual(TEXT("skips empty slots 5 and 6"), FPressureArsenalRules::CycleSlot(Slots, 3, 1, ~0u), 6);
+	TestEqual(TEXT("wraps down"), FPressureArsenalRules::CycleSlot(Slots, 0, -1, ~0u), 6);
+	TestEqual(TEXT("wraps up from slot 7"), FPressureArsenalRules::CycleSlot(Slots, 6, 1, ~0u), 0);
 	TestEqual(TEXT("only usable weapons"), FPressureArsenalRules::CycleSlot(Slots, 0, 1, 1u << static_cast<int32>(W::Knives)), 2);
 	return true;
 }

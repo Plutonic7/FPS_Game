@@ -14,8 +14,7 @@ class PRESSURE_API UPressureShipSession : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
-	/** What you wore when you last stood on the ship (kept across the trip to the match). */
+	/** The grapple level you had when you last stood on the ship (kept across the trip to the match). */
 	bool bHasLoadout = false;
-	EPressureClass Class = EPressureClass::None;
 	uint8 GrappleLevel = 0;
 };

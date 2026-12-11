@@ -29,6 +29,7 @@ struct FPressureStrike
 	AActor* Victim = nullptr;
 	EPressureWeapon Attack = EPressureWeapon::Saw;
 	int32 SourceRank = -1; // the rank when the shot was made; -1 = now
+	int32 LitAtFire = -1;  // 1/0 = was the weapon lit when the shot was made; -1 = judge at landing
 	FVector Point = FVector::ZeroVector;
 	FVector Dir = FVector::ForwardVector;
 	bool bCountHit = true;   // a sequence step (false: extra victims, second coin)
@@ -67,8 +68,10 @@ public:
 
 	const FPressureComboNet& Get() const { return Net; }
 	bool IsBoostCarried() const { return bBoost; }
-	/** May this attack be used now? The server allows a moment of grace for lag. */
+	/** May this attack be used now? Always, since the lock was removed (2026-12-11). */
 	bool CanUse(EPressureWeapon W) const;
+	/** Server: was W lit just now (with the short grace after the lights change). Snapshotted by projectiles at fire time. */
+	bool IsLitNow(EPressureWeapon W) const { return WasLit(W); }
 
 	// ---- server
 	int32 GetRank() const { return State.Rank; }
@@ -113,6 +116,8 @@ private:
 
 	FPressureComboState State;
 	TWeakObjectPtr<AActor> LastVictim;
+	/** Server: was this attack lit when it was used? Allows a moment of grace for lag. */
+	bool WasLit(EPressureWeapon W) const;
 	uint32 PrevLit = ~0u;
 	float LitChanged = -10.f;
 	bool bWasMoving[static_cast<int32>(EPressureMoveKind::Count)] = {};

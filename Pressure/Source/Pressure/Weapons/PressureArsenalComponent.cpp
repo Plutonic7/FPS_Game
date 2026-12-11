@@ -4,6 +4,7 @@
 #include "Animation/AnimSequenceBase.h"
 #include "Camera/CameraComponent.h"
 #include "Combat/PressureComboComponent.h"
+#include "Weapons/PressureLoadout.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -87,10 +88,13 @@ void UPressureArsenalComponent::ServerSetSlots(const EPressureWeapon (&In)[FPres
 
 void UPressureArsenalComponent::OnRep_Slots()
 {
-	// Lost the weapon on your arm (swapped or dropped): back to the saw.
-	if (!RepSlots.Contains(Switch.Weapon))
+	// Lost the weapon on your arm (a new loadout, a swap or a drop): back to slot 1. Kept weapons stay on.
+	EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
+	GetSlots(Slots);
+	const EPressureWeapon Keep = Slots[FPressureLoadoutRules::KeepOrFirst(Slots, Switch.Weapon)];
+	if (Keep != Switch.Weapon)
 	{
-		Equip(GetSlot(0));
+		Equip(Keep);
 		if (GetOwner()->HasAuthority())
 		{
 			Current = Switch.Weapon;
@@ -226,9 +230,9 @@ void UPressureArsenalComponent::RequestCycle(int32 Dir)
 {
 	EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
 	GetSlots(Slots);
-	// One button steps through what is lit (everything before the opening hit).
+	// Steps through every carried weapon that is ready (no lock since 2026-12-11).
 	const int32 From = FMath::Max(0, RepSlots.IndexOfByKey(Switch.Weapon));
-	RequestSlot(FPressureArsenalRules::CycleSlot(Slots, From, Dir, Character()->GetCombo()->Get().Lit));
+	RequestSlot(FPressureArsenalRules::CycleSlot(Slots, From, Dir, ReadyMask()));
 }
 
 void UPressureArsenalComponent::ServerSetWeapon_Implementation(EPressureWeapon W)
@@ -574,6 +578,7 @@ APressureProjectile* UPressureArsenalComponent::Launch(EPressureWeapon W, const 
 	if (Shot)
 	{
 		Shot->Init(W, Character(), Speed, Character()->GetCombo()->GetRank());
+		Shot->SetLitAtFire(Character()->GetCombo()->IsLitNow(W));
 	}
 	return Shot;
 }
