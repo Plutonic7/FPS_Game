@@ -1,6 +1,6 @@
 # PRESSURE: combo system (design)
 
-Status: APPROVED for the first two build stages before the 13-15 hit guarantee was added; that change is not re-reviewed (Game Studios, 2026-12-11; see `reviews/combo-system-review-log.md`). Decided with Declan in a planning chat. Nothing here is built.
+Status: APPROVED for the first two build stages before the 13-15 hit guarantee was added; that and the advanced-weapon changes are not re-reviewed (Game Studios, 2026-12-11; see `reviews/combo-system-review-log.md`). Decided with Declan in a planning chat. Nothing here is built.
 
 Values marked **[P]** are proposals that nobody has confirmed. All numbers are starting values for playtests.
 
@@ -57,6 +57,14 @@ A finisher is built from three choices:
 - If a parry or trick takes you to S, the payoff is the ultimate. If the hit that reaches S kills, the ultimate has no target and does nothing, but cooldowns still restore **[P]**.
 - Every path shows a short description as it builds, and each finisher has a one-word name. There are hundreds of paths. The names and effects are not written yet.
 - Elements **[P]**, except bleed, heal and boost: Saw bleed, Hand Cannon armour break, Shotgun knockback, Super Shotgun stun, Nailgun slow, Rocket burn, Railcannon mark, shoto heal, Knives poison. Chain Whip, Flame Arm and Greatsword have none yet.
+- **Advanced branches:** an advanced hit that makes a choice (element, shape or payoff) opens a branch that no other weapon reaches, with its own names and effects. Starting names **[P]**:
+
+| Advanced hit as | Railcannon | Greatsword |
+|---|---|---|
+| Element (opening hit) | VERDICT | REQUIEM |
+| Shape (reaches A) | LANCE | CLEAVE |
+| Ultimate (reaches S) | SMITE | GUILLOTINE |
+
 - The Saw route's headline ultimate: the bleed erupts into a large fire.
 - Special named sequences (example: Bash, Shotgun, Super Shotgun, Hand Cannon, Shotgun) may be hand-made on top **[P]**.
 - **Ultimate:** instant kill on the main target after a wind-up under 1 s **[P]**. The only escape is a dash started during the wind-up, of any length **[P]**; it cannot be parried. The target gets a clear sound and visual warning **[P]**. Spreading effects damage others heavily but do not instantly kill them **[P]**.
@@ -118,7 +126,7 @@ Damage grows about 4x per rank. Weapons vary around these values (not yet define
 
 `points = 10 * tier * difficulty * repeat`
 
-- `tier`: basic 1 (including the shoto), intermediate 2, advanced 3. A grapple step scores as tier 1 **[P]**.
+- `tier`: basic 1 (including the shoto), intermediate 2, advanced 6 **[P]** (an advanced hit's first use fills any bar, so it ranks you up at once). A grapple step scores as tier 1 **[P]**.
 - A normal parry adds 25% of the current bar; a trick adds 50% on top of its rank jump **[P]**.
 - `difficulty = min(3, 1 + sum of bonuses)`: you wall running, sliding or grappling +0.5; target airborne +0.5; long range (20 m or more **[P]**) +0.5; different attack from your last +0.5; trick +1.0.
 - `repeat = max(0.5, 1 / (1 + times this attack already used since the last rank up))`.
@@ -176,9 +184,10 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 8. With the server's record at C, a client claiming S deals 2 damage and fires no finisher; a parry claimed for a shot the server never gave a parry window does not reflect it.
 9. All combo text renders in PressureTech.
 10. With reduce-motion on, none of the effects it lists animates, and nothing flashes more than three times a second.
-11. A combo that never earns a difficulty bonus and repeats only two weapons reaches S on exactly hit 15 (basic tree), 14 (intermediate) and 13 (advanced).
+11. A combo with no advanced hits and no difficulty bonuses, repeating only two weapons, reaches S on exactly hit 15 (basic tree) or 14 (intermediate); an advanced tree reaches S by hit 13 at the latest.
 12. A dash started during the wind-up avoids the ultimate; parrying does not.
 13. An idle combo ends after 3.3 s; two hits taken within one second shorten it by 1.0 s, not 2.0.
+14. At C, B or A, an advanced weapon's first hit since the last rank up raises the rank once, and that choice shows its advanced branch name.
 
 ## Open questions
 
@@ -186,5 +195,5 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 - What does the next-S boost actually increase, and by how much?
 - How big are the massive heal and the two weak finishers?
 - Does a +1 rank trick count as that rank's element or shape choice?
-- Is 5 S combos per pick reachable in one match? Declan keeps 5; heavier weapons shorten the route (an intermediate alternated with basics reaches S in about 10 hits; one Railcannon hit saves about 2, as its cooldown stops repeats).
+- Is 5 S combos per pick reachable in one match? Declan keeps 5; heavier weapons shorten the route (an intermediate alternated with basics reaches S in about 10 hits; one advanced hit saves 2 to 5, depending on the rank it lands at).
 - Is it fair that BRACE, with one dash charge, often cannot escape an ultimate?
