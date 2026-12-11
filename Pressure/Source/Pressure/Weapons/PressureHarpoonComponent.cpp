@@ -122,6 +122,10 @@ void UPressureHarpoonComponent::Advance(const FHarpoonEvent& Event)
 	{
 		// A throw that hit nothing recovers faster than one that connected.
 		Net.CooldownLength = Phase() == EHarpoonPhase::Flying ? FPressureHarpoonRules::MissCooldown : FPressureHarpoonRules::Cooldown;
+		if (Event.bTargetDashed && IsValid(Reeled) && Reeled == Net.Target)
+		{
+			Reeled->GetPressureMovement()->StopReel(); // they're the one being pulled: their dash works at once
+		}
 		Release();
 	}
 	Net.Phase = static_cast<uint8>(Next);

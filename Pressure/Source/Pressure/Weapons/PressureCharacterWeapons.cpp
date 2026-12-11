@@ -31,6 +31,7 @@
 namespace
 {
 	constexpr float RespawnDelay = 3.f;
+	constexpr float ReelStopTimeout = 0.5f; // if the owner never answers, the server stops pulling anyway
 	constexpr float LoadoutRequestWindow = 10.f; // seconds after spawn the server accepts a carried loadout
 }
 
@@ -177,6 +178,7 @@ void APressureCharacter::HarpoonPressed() { Harpoon->Throw(); }
 
 void APressureCharacter::ServerStartReel(APressureCharacter* Towards, float Speed)
 {
+	GetWorldTimerManager().ClearTimer(ReelStopTimer);
 	if (IsLocallyControlled())
 	{
 		GetPressureMovement()->StartReel(Towards, Speed);
@@ -208,15 +210,26 @@ void APressureCharacter::ServerReelStarted_Implementation()
 void APressureCharacter::ServerStopReel()
 {
 	PendingReel = nullptr;
-	GetPressureMovement()->StopReel();
-	if (!IsLocallyControlled())
+	if (IsLocallyControlled() || !GetController())
 	{
-		ClientStopReel();
+		GetPressureMovement()->StopReel();
+		return;
 	}
+	// Owner first, like starting: stopping here at once would snap them back over the moves still in flight.
+	ClientStopReel();
+	GetWorldTimerManager().SetTimer(ReelStopTimer, FTimerDelegate::CreateWeakLambda(this,
+		[this] { GetPressureMovement()->StopReel(); }), ReelStopTimeout, false);
 }
 
 void APressureCharacter::ClientStopReel_Implementation()
 {
+	GetPressureMovement()->StopReel();
+	ServerReelStopped();
+}
+
+void APressureCharacter::ServerReelStopped_Implementation()
+{
+	GetWorldTimerManager().ClearTimer(ReelStopTimer);
 	GetPressureMovement()->StopReel();
 }
 

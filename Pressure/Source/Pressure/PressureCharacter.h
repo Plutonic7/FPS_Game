@@ -411,6 +411,9 @@ private:
 	void ServerReelStarted();
 	UFUNCTION(Client, Reliable)
 	void ClientStopReel();
+
+	UFUNCTION(Server, Reliable)
+	void ServerReelStopped();
 	UFUNCTION(Client, Reliable)
 	void ClientStagger(float Seconds);
 	void SetStaggeredFor(float Seconds);
@@ -422,6 +425,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<APressureCharacter> PendingReel;
 	float PendingReelSpeed = 0.f;
 	FTimerHandle StaggerTimer;
+	FTimerHandle ReelStopTimer;
 	template <int32 Slot> void WeaponKey() { SelectWeapon(Slot); }
 	void SelectWeapon(int32 Slot);
 	void WeaponNext();
