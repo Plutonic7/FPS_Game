@@ -266,6 +266,102 @@ void APressureHUD::Letters(const FString& Word, float CentreX, float CentreY, fl
 	}
 }
 
+void APressureHUD::DrawMeterOrnament(float X, float BarY, float W, float H, float FillW, float Live, const FLinearColor& Color, int32 Rank, bool bCalm)
+{
+	// Detail on and around the bar (colours follow the rank): a glossy fill with a sweeping glint, a hot leading edge, flame
+	// wisps and rising embers off the fill, two scrolling vines along the top, feathered wings and studs at the ends, and a
+	// fine double frame. Reduce motion keeps all of it but holds it still.
+	const float T = bCalm ? 0.f : Time;
+	const float Power = 0.4f + 0.15f * Rank;
+	const FLinearColor Bright = FMath::Lerp(Color, HudWhite, 0.55f);
+	auto Line = [&](const FVector2D& A, const FVector2D& B, const FLinearColor& Ink, float Thick) { DrawLine(A.X, A.Y, B.X, B.Y, Ink, Thick); };
+
+	if (FillW > S(2.f))
+	{
+		// Gloss: a light band on top, a shade on the bottom.
+		DrawRect(HudWithAlpha(HudWhite, 0.32f), X, BarY, FillW, H * 0.28f);
+		DrawRect(HudWithAlpha(FLinearColor::Black, 0.28f), X, BarY + H * 0.72f, FillW, H * 0.28f);
+		// A glint sliding across, slanted, clipped to the fill.
+		const float Pos = X + FMath::Fmod(T * W * 0.45f, W * 1.5f) - W * 0.2f;
+		for (int32 Row = 0; Row < 4; ++Row)
+		{
+			const float RowY = BarY + H * (Row + 0.5f) / 4.f;
+			const float X0 = FMath::Clamp(Pos + Row * S(3.f), X, X + FillW);
+			const float X1 = FMath::Clamp(Pos + Row * S(3.f) + S(22.f), X, X + FillW);
+			if (X1 > X0)
+			{
+				Line(FVector2D(X0, RowY), FVector2D(X1, RowY), HudWithAlpha(HudWhite, 0.55f), H / 4.f);
+			}
+		}
+		// Hot leading edge and a glow above the fill.
+		DrawRect(HudWithAlpha(Bright, 0.95f), X + FillW - S(2.f), BarY - S(2.f), S(3.f), H + S(4.f));
+		for (int32 Layer = 0; Layer < 3; ++Layer)
+		{
+			DrawRect(HudWithAlpha(Color, 0.12f * Power / (Layer + 1)), X, BarY - S(3.f) * (Layer + 1), FillW, S(3.f));
+		}
+		// Flame wisps off the top of the fill, taller at higher ranks.
+		for (float Wx = X + S(4.f); Wx < X + FillW - S(3.f); Wx += S(9.f))
+		{
+			const float Flick = 0.5f + 0.5f * FMath::Sin(T * 7.f + Wx * 0.37f);
+			const float Tall = S(4.f + 12.f * Power) * Flick;
+			const float Lean = FMath::Sin(T * 4.f + Wx * 0.21f) * S(3.f);
+			Line(FVector2D(Wx, BarY), FVector2D(Wx + Lean, BarY - Tall), HudWithAlpha(Bright, 0.3f + 0.3f * Flick), S(1.6f));
+		}
+		// Embers drifting up.
+		const int32 Embers = 3 + 3 * Rank;
+		for (int32 i = 0; i < Embers; ++i)
+		{
+			const float Phase = FMath::Frac(T * 0.55f + i * 0.137f);
+			const float Ex = X + FillW * FMath::Frac(i * 0.618f + 0.13f);
+			const float Ey = BarY - S(4.f) - Phase * S(30.f);
+			DrawRect(HudWithAlpha(Bright, 1.f - Phase), Ex + FMath::Sin(T * 2.f + i) * S(3.f), Ey, S(2.f), S(2.f));
+		}
+	}
+
+	// Two vines scrolling along the top edge, crossing each other.
+	for (int32 Vine = 0; Vine < 2; ++Vine)
+	{
+		FVector2D Prev(X, BarY - S(10.f));
+		for (float Vx = X + S(6.f); Vx <= X + W; Vx += S(6.f))
+		{
+			const float Wave = FMath::Sin((Vx - X) * 0.055f + T * 1.4f + Vine * PI);
+			const FVector2D Next(Vx, BarY - S(11.f) - S(4.f) * Wave);
+			Line(Prev, Next, HudWithAlpha(Vx <= X + Live ? Color : HudDim, 0.55f), S(1.4f));
+			Prev = Next;
+		}
+	}
+	// Small curls where the vines cross.
+	for (float Cx = X + S(28.f); Cx < X + W - S(20.f); Cx += S(57.f))
+	{
+		Diamond(FVector2D(Cx, BarY - S(11.f)), S(3.5f), HudWithAlpha(Bright, 0.8f), HudWithAlpha(FLinearColor::Black, 0.6f));
+	}
+
+	// Wings at both ends: four feathers fanning out, flapping a little.
+	for (int32 Side = -1; Side <= 1; Side += 2)
+	{
+		const FVector2D Root(Side < 0 ? X - S(5.f) : X + W + S(5.f), BarY + H * 0.5f);
+		const float Flap = 1.f + 0.08f * FMath::Sin(T * 3.f);
+		for (int32 Feather = 0; Feather < 4; ++Feather)
+		{
+			const float Reach = S(16.f + 7.f * Feather) * Flap;
+			const float Rise = S(-6.f - 9.f * Feather) * Flap;
+			const FVector2D Tip(Root.X + Side * Reach, Root.Y + Rise);
+			Line(Root, Tip, HudWithAlpha(Bright, 0.85f - 0.15f * Feather), S(2.2f - 0.3f * Feather));
+			Line(Root, FVector2D(Tip.X, Root.Y - Rise * 0.35f), HudWithAlpha(Color, 0.5f - 0.1f * Feather), S(1.6f)); // the lower edge
+		}
+		Diamond(Root, S(6.f), Bright, HudWithAlpha(FLinearColor::Black, 0.7f));
+	}
+
+	// A fine double frame and studs on the corners.
+	const FLinearColor Edge = HudWithAlpha(Bright, 0.7f);
+	Frame(X - S(4.f), BarY - S(4.f), W + S(8.f), H + S(8.f), HudWithAlpha(Color, 0.55f), S(1.5f));
+	Frame(X - S(2.f), BarY - S(2.f), W + S(4.f), H + S(4.f), Edge, S(1.f));
+	for (int32 Corner = 0; Corner < 4; ++Corner)
+	{
+		Diamond(FVector2D(X - S(4.f) + (Corner & 1) * (W + S(8.f)), BarY - S(4.f) + (Corner >> 1) * (H + S(8.f))), S(3.f), Bright, HudWithAlpha(FLinearColor::Black, 0.7f));
+	}
+}
+
 void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 {
 	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
@@ -312,10 +408,14 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	{
 		// The finisher's name spells itself out as the A bar fills.
 		BuiltWord = FPressureRules::UltimateWord(Combo.Element, Combo.Shape);
-		const float Size = FMath::Min(S(64.f), S(64.f) * W / FMath::Max(1.f, Measure(BuiltWord, S(64.f), true).X));
-		Letters(BuiltWord, TitleX, TitleY, Size, HudWithAlpha(Color, 0.18f), BuiltWord.Len(), 0.f);
+		// A big white "A" sits right against the word, so the rank reads at a glance.
+		const float Size = FMath::Min(S(64.f), S(64.f) * (W - S(70.f)) / FMath::Max(1.f, Measure(BuiltWord, S(64.f), true).X));
+		const float WordX = TitleX + S(32.f);
+		const float WordW = Measure(BuiltWord, Size, true).X;
+		BigText(TEXT("A"), WordX - WordW * 0.5f - S(34.f) + Shake.X, TitleY + Shake.Y, Size * 1.4f, HudWhite, 1, 1.f, S(4.f));
+		Letters(BuiltWord, WordX, TitleY, Size, HudWithAlpha(Color, 0.18f), BuiltWord.Len(), 0.f);
 		const int32 Count = bCalm ? BuiltWord.Len() : 1 + FMath::FloorToInt(Combo.Bar * BuiltWord.Len());
-		Letters(BuiltWord, TitleX + Shake.X, TitleY + Shake.Y, Size, Color, Count, 0.f);
+		Letters(BuiltWord, WordX + Shake.X, TitleY + Shake.Y, Size, Color, Count, 0.f);
 		Text(TEXT("A  ·  ") + FPressureRules::PathLine(Combo.Element, Combo.Shape), TitleX, Y + S(76.f), S(15.f), HudLabel, 1);
 	}
 	else
@@ -347,17 +447,26 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		BigText(Rest, Left + FirstW, CentreY, Size, Color, 0, Slam, S(4.f));
 	}
 
-	// ---- the rank bar, with the timer (or head start) line draining under it
+	// ---- one bar: the rank charge fills it, and the time (or head start) left burns it away from the right edge
 	const float BarY = Y + S(100.f);
-	DrawRect(HudWithAlpha(FLinearColor::Black, 0.8f), X - S(2.f), BarY - S(2.f), W + S(4.f), S(16.f));
-	DrawRect(Color, X, BarY, W * FMath::Clamp(Combo.Bar, 0.f, 1.f), S(12.f));
+	const float BarH = S(12.f);
 	const bool bHeadStart = Combo.HeadStart > 0.f;
-	const float Left = Combo.bTree ? Combo.TimeLeft / FPressureRules::ComboTime : Combo.HeadStart / FPressureRules::HeadStartTime;
-	if (Combo.bTree || bHeadStart)
+	const bool bTimed = Combo.bTree || bHeadStart;
+	const float Target = !bTimed ? 1.f : FMath::Clamp(Combo.bTree ? Combo.TimeLeft / FPressureRules::ComboTime : Combo.HeadStart / FPressureRules::HeadStartTime, 0.f, 1.f);
+	// Drain smoothly between the server's updates, and jump back up when time is added.
+	ShownLeft = Target > ShownLeft ? Target : FMath::FInterpTo(ShownLeft, Target, GetWorld()->GetDeltaSeconds(), 12.f);
+	const float Live = W * ShownLeft;
+	const FLinearColor Ember = bHeadStart ? HudCyan : ShownLeft < 0.3f ? HudRed : HudWhite;
+	DrawRect(HudWithAlpha(FLinearColor::Black, 0.85f), X - S(2.f), BarY - S(2.f), W + S(4.f), BarH + S(4.f));
+	DrawRect(HudDim, X, BarY, Live, BarH);                                       // what is left of the time
+	const float FillW = FMath::Min(W * FMath::Clamp(Combo.Bar, 0.f, 1.f), Live); // the charge, never past the time left
+	DrawRect(Color, X, BarY, FillW, BarH);
+	if (bTimed)
 	{
-		DrawRect(HudDim, X, BarY + S(18.f), W, S(4.f));
-		DrawRect(bHeadStart ? HudCyan : Left < 0.3f ? HudRed : HudWhite, X, BarY + S(18.f), W * FMath::Clamp(Left, 0.f, 1.f), S(4.f));
+		DrawRect(HudWithAlpha(Ember, 0.9f), X + Live - S(2.f), BarY - S(3.f), S(3.f), BarH + S(6.f)); // the burning edge
+		DrawRect(HudWithAlpha(Ember, 0.25f), X + Live - S(8.f), BarY, S(6.f), BarH);
 	}
+	DrawMeterOrnament(X, BarY, W, BarH, FillW, Live, Color, Rank, bCalm);
 	FString Reward;
 	if (Rank == 3)
 	{

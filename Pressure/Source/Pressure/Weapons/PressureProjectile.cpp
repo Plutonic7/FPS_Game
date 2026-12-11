@@ -13,6 +13,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
 #include "PressureCharacter.h"
+#include "PressureTracer.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -51,6 +52,12 @@ APressureProjectile::APressureProjectile()
 	Mesh->SetStaticMesh(Cube.Object);
 	Mesh->SetCollisionProfileName(TEXT("NoCollision"));
 	Mesh->SetupAttachment(Sphere);
+
+	Trail = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Trail"));
+	Trail->SetStaticMesh(Cube.Object);
+	Trail->SetCollisionProfileName(TEXT("NoCollision"));
+	Trail->SetCastShadow(false);
+	Trail->SetupAttachment(Sphere);
 
 	Movement = CreateDefaultSubobject<UProjectileMovementComponent>(TEXT("Movement"));
 	Movement->ProjectileGravityScale = 0.f;
@@ -122,6 +129,23 @@ void APressureProjectile::OnRep_Look()
 			Mesh->SetMaterial(0, Hot);
 		}
 	}
+	if (Trail && GetNetMode() != NM_DedicatedServer)
+	{
+		FLinearColor Colour(1.f, 0.7f, 0.25f); // nails and blades: amber
+		switch (Weapon)
+		{
+		case EPressureWeapon::RocketArm: Colour = FLinearColor(1.f, 0.4f, 0.08f); break;
+		case EPressureWeapon::Axe:       Colour = FLinearColor(0.75f, 0.85f, 1.f); break;
+		case EPressureWeapon::Coin:      Colour = FLinearColor(1.f, 0.85f, 0.3f); break;
+		case EPressureWeapon::Saw:       Colour = FLinearColor(0.7f, 0.95f, 1.f); break;
+		default: break;
+		}
+		if (Rally > 0)
+		{
+			Colour = FLinearColor(1.f, 0.12f, 0.1f); // a rallied shot burns red
+		}
+		TrailPaint = APressureTracer::Paint(Trail, Colour);
+	}
 	// The returning axe passes through walls to get back to you.
 	Sphere->SetCollisionResponseToChannel(ECC_WorldStatic, bReturning ? ECR_Ignore : ECR_Block);
 	Sphere->SetCollisionResponseToChannel(ECC_WorldDynamic, bReturning ? ECR_Ignore : ECR_Block);
@@ -136,6 +160,14 @@ void APressureProjectile::PostNetReceiveVelocity(const FVector& NewVelocity)
 void APressureProjectile::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// The streak behind it is as long as it travels in a twentieth of a second, so a fast rocket leaves a long one.
+	if (Trail)
+	{
+		const float Length = FPressureTracerRules::TrailLength(GetVelocity().Size());
+		const float Width = Weapon == EPressureWeapon::RocketArm ? 9.f : Weapon == EPressureWeapon::Axe ? 5.f : 2.f;
+		Trail->SetRelativeLocation(FVector(-Length * 0.5f, 0.f, 0.f));
+		Trail->SetRelativeScale3D(FVector(Length / 100.f, Width / 100.f, Width / 100.f));
+	}
 	if (!HasAuthority())
 	{
 		return;

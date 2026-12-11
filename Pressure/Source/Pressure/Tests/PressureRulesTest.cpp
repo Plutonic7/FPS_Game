@@ -3,6 +3,7 @@
 #include "Misc/AutomationTest.h"
 #include "Combat/PressureRules.h"
 #include "PressureAirPuff.h"
+#include "PressureTracer.h"
 #include "PressureMovementComponent.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -438,6 +439,18 @@ bool FRulesSWordsTree::RunTest(const FString&)
 		}
 	}
 	TestEqual(TEXT("each of the 120 reachable words has its own layer combination"), Combos.Num(), 120);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesTracer, "Pressure.Effects.Tracer", RulesFlags)
+bool FRulesTracer::RunTest(const FString&)
+{
+	TestEqual(TEXT("a slow shot still has a short trail"), FPressureTracerRules::TrailLength(100.f), 40.f);
+	TestEqual(TEXT("a very fast one is capped"), FPressureTracerRules::TrailLength(100000.f), 450.f);
+	TestTrue(TEXT("faster is longer"), FPressureTracerRules::TrailLength(4000.f) > FPressureTracerRules::TrailLength(2000.f));
+	TestEqual(TEXT("bright at the start"), FPressureTracerRules::Fade(0.f), 1.f);
+	TestEqual(TEXT("gone at the end"), FPressureTracerRules::Fade(1.f), 0.f);
+	TestTrue(TEXT("fades steadily"), FPressureTracerRules::Fade(0.3f) > FPressureTracerRules::Fade(0.6f));
 	return true;
 }
 

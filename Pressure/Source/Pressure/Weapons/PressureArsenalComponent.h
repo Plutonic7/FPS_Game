@@ -93,6 +93,9 @@ private:
 	void ClientHit(bool bKill);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastFired(EPressureWeapon W);
+	/** Bullet tracers: one streak per pellet from the weapon to where it ended. Cosmetic. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastTracers(EPressureWeapon W, const TArray<FVector_NetQuantize>& Ends);
 	/** The parry cue: heard flat by the parrier (rising with a chain of perfect ones), from the shot by everyone else. */
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastParried(bool bPerfect, int32 Chain, FVector_NetQuantize Where);

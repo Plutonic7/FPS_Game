@@ -86,6 +86,8 @@ protected:
 	void DrawReadouts(const UPressureGameUserSettings& Settings);
 	/** The combo meter. bAlwaysShow: draw it even with no combo yet (at the training dummy). */
 	void DrawComboMeter(const FVector2D& Center, bool bAlwaysShow);
+	/** The detail on and around the combo bar: gloss, glint, wisps, embers, vines, wings and frame. */
+	void DrawMeterOrnament(float X, float BarY, float W, float H, float FillW, float Live, const FLinearColor& Color, int32 Rank, bool bCalm);
 	/** Lit weapons, parry prompt, enemy bar, homing brackets, warnings, weapon choice. */
 	void DrawCombatOverlay(const FVector2D& Center);
 	void DrawPrompts(const FVector2D& Center);
@@ -198,6 +200,7 @@ private:
 	// Hits and health
 	float HitMarkerTime = -10.f;
 	float ParrySwipeTime = -10.f;
+	float ShownLeft = 1.f; // the combo time bar as drawn: smoothed so it drains evenly
 	bool bHitMarkerKill = false;
 	float LastHealth = -1.f;
 	float HealthTrail = -1.f;    // lags behind health after a hit (the dark red chunk on the bar)

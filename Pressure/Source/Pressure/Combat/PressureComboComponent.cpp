@@ -529,7 +529,9 @@ void UPressureComboComponent::WeakFinisher(int32 Rank)
 			Damage(Victim, Dealt, Victim->GetActorLocation(), FVector::UpVector);
 		}
 	}
-	ClientFinisher(FString::Printf(TEXT("WEAK %s"), FPressureRules::ElementWord(State.Element)), true, -1, -1, -1, -1);
+	// Failing at A: the S word it was building, weakened (WEAK TOXIN); at B only the opening weapon is known.
+	const FString Name = Rank == 3 ? FPressureRules::UltimateWord(State.Element, State.Shape) : FString(FPressureRules::ElementWord(State.Element));
+	ClientFinisher(FString::Printf(TEXT("WEAK %s"), *Name), true, -1, -1, -1, -1);
 }
 
 void UPressureComboComponent::Heal(float Amount)

@@ -20,6 +20,7 @@
 #include "PressureCharacter.h"
 #include "PressureGameUserSettings.h"
 #include "PressureHUD.h"
+#include "PressureTracer.h"
 #include "TimerManager.h"
 #include "Weapons/PressureArsenalSockets.h"
 #include "Weapons/PressureBlood.h"
@@ -185,6 +186,39 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 		{
 			BodyModule->PlayAnimation(Clip, false);
 		}
+	}
+}
+
+void UPressureArsenalComponent::MulticastTracers_Implementation(EPressureWeapon W, const TArray<FVector_NetQuantize>& Ends)
+{
+	const APressureCharacter* Owner = Character();
+	if (!Owner || !GetWorld() || GetNetMode() == NM_DedicatedServer || W == EPressureWeapon::FlameArm)
+	{
+		return;
+	}
+	// From the weapon in your hand, or in theirs.
+	const UStaticMeshComponent* Block = Owner->IsLocallyControlled() ? ViewBlock.Get() : BodyBlock.Get();
+	if (!Block)
+	{
+		return;
+	}
+	FLinearColor Colour(1.f, 0.78f, 0.4f);
+	float Thickness = 1.4f;
+	float Life = 0.12f;
+	if (W == EPressureWeapon::Railcannon)
+	{
+		Colour = FLinearColor(0.45f, 0.9f, 1.f);
+		Thickness = 3.f;
+		Life = 0.35f;
+	}
+	else if (W == EPressureWeapon::Shotgun || W == EPressureWeapon::SuperShotgun)
+	{
+		Thickness = 0.8f;
+		Life = 0.08f;
+	}
+	for (const FVector_NetQuantize& End : Ends)
+	{
+		APressureTracer::Spawn(GetWorld(), Block->GetComponentLocation(), FVector(End), Colour, Thickness, Life);
 	}
 }
 
@@ -649,6 +683,7 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 	// Pellets are added up per victim, so one trigger pull is one hit.
 	struct FTally { AActor* Victim; int32 Pellets; FHitResult Hit; FVector Dir; };
 	TArray<FTally, TInlineAllocator<4>> Tallies;
+	TArray<FVector_NetQuantize> TracerEnds;
 	for (int32 Pellet = 0; Pellet < Spec.Pellets; ++Pellet)
 	{
 		const FVector Aim = Spec.SpreadDeg > 0.f ? Random.VRandCone(Dir, FMath::DegreesToRadians(Spec.SpreadDeg)) : Dir;
@@ -658,6 +693,7 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 		{
 			End = Wall.ImpactPoint;
 		}
+		TracerEnds.Add(End);
 		TArray<FHitResult> Hits; // object query: every pawn along the line, nearest first
 		GetWorld()->LineTraceMultiByObjectType(Hits, Origin, End, FCollisionObjectQueryParams(ECC_Pawn), Params);
 		TArray<AActor*, TInlineAllocator<4>> Seen;
@@ -681,6 +717,7 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 			}
 		}
 	}
+	MulticastTracers(W, TracerEnds);
 	const int32 Rank = Owner->GetCombo()->GetRank(); // all victims take the rank the shot was made at
 	for (int32 i = 0; i < Tallies.Num(); ++i)
 	{
