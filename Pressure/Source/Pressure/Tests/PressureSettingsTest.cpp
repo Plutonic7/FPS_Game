@@ -42,6 +42,7 @@ bool FSettingsLoadout::RunTest(const FString&)
 	using W = EPressureWeapon;
 	UPressureGameUserSettings* Settings = NewObject<UPressureGameUserSettings>();
 	W Got[FPressureLoadoutRules::LoadoutSize];
+	Settings->Loadout.Empty(); // the object starts with the machine's saved ini; this case is "nothing saved"
 	Settings->GetLoadout(Got);
 	TestTrue(TEXT("nothing saved: the default"), Got[0] == W::Saw && Got[1] == W::Shotgun && Got[2] == W::Knives && Got[3] == W::ChainWhip);
 	Settings->Loadout = { W::FlameArm, W::Knives, W::Saw, W::Shotgun };
