@@ -186,5 +186,5 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 - What does the next-S boost actually increase, and by how much?
 - How big are the massive heal and the two weak finishers?
 - Does a +1 rank trick count as that rank's element or shape choice?
-- Is 5 S combos per pick reachable in one match? Declan: nothing should need 75 hits; whether one S should earn a pick is unanswered.
+- Is 5 S combos per pick reachable in one match? Declan keeps 5; heavier weapons shorten the route (about 7 hits per S alternating advanced and basic).
 - Is it fair that BRACE, with one dash charge, often cannot escape an ultimate?
