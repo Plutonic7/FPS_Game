@@ -19,7 +19,7 @@ You are a movement fighter who writes your own kill in real time. The game keeps
 | Slots | Weapons | How you get them |
 |---|---|---|
 | 1-3 basic | Saw (fires blades, one per press), Shotgun, and one of Throwing Knives (VESPER), Chain Whip (LOOM) **[P]** or Flame Arm (BRACE) **[P]** | At spawn, set by character |
-| 4-5 intermediate | Hand Cannon, Super Shotgun, Nailgun (fires bursts), Rocket Arm | Every 5 S combos earns one pick, offered at your next death |
+| 4-5 intermediate | Hand Cannon, Super Shotgun, Nailgun (fires bursts), Rocket Arm, Axe (thrown, returns) | Every 5 S combos earns one pick, offered at your next death |
 | 6 advanced | Railcannon, Greatsword (thrown) | Found in the map. Dropped where you die, for anyone to take; picking up another also drops the old one |
 
 - Shoto on V (replaces the punch) and Grapple on Q are always available and use no slot.
@@ -56,7 +56,7 @@ A finisher is built from three choices:
 - On the S step the shoto and grapple always light, and basic weapons also light if nothing heavier is ready, so all three payoffs are always selectable **[P]**. The S step is the whole of rank A.
 - If a parry or trick takes you to S, the payoff is the ultimate. If the hit that reaches S kills, the ultimate has no target and does nothing, but cooldowns still restore **[P]**.
 - Every path shows a short description as it builds, and each finisher has a one-word name. There are hundreds of paths. The names and effects are not written yet.
-- Elements **[P]**, except bleed, heal and boost: Saw bleed, Hand Cannon armour break, Shotgun knockback, Super Shotgun stun, Nailgun slow, Rocket burn, Railcannon mark, shoto heal, Knives poison. Chain Whip, Flame Arm and Greatsword have none yet.
+- Elements **[P]**, except bleed, heal and boost: Saw bleed, Hand Cannon armour break, Shotgun knockback, Super Shotgun stun, Nailgun slow, Rocket burn, Railcannon mark, shoto heal, Knives poison. Chain Whip, Flame Arm, Greatsword and Axe have none yet.
 - **Advanced branches:** an advanced hit that makes a choice (element, shape or payoff) opens a branch that no other weapon reaches, with its own names and effects. Starting names **[P]**:
 
 | Advanced hit as | Railcannon | Greatsword |
@@ -80,11 +80,18 @@ A finisher is built from three choices:
 ### Parry
 
 - V parries while the parry prompt is showing, and swings the shoto otherwise **[P]**.
-- Only travelling projectiles can be parried (rockets, nails, saw blades, knives). Instant-hit weapons cannot.
+- Only travelling projectiles can be parried (rockets, nails, saw blades, knives, the axe). Instant-hit weapons cannot.
 - The prompt appears left of and below the crosshair, lasts under 1 s, and only when there is time to react. A burst gets one prompt.
 - Success reflects the shot, adds score and refills the combo timer. It is not a sequence step. Missing has no extra penalty.
 - **Perfect parry** (within 0.1 s): large score, one rank up, and its returned shot can kill at C or B.
 - A parried shot can be parried back. Each return is faster and burns more visibly, homes gently toward its target, and ends on a wall. Speed has a ceiling.
+
+### Axe
+
+- Thrown forward, it flies out and returns to you. Only one can be out **[P]**.
+- Swinging the shoto (V) at your returning axe fires it forward again, much faster. This is never locked by the lit rule and shows the parry prompt **[P]**.
+- It counts as a trick: score as a normal parry, repeats halving, no rank jump and no kill below A **[P]**. Speed has a ceiling **[P]**.
+- Enemies can parry the axe like any other flying attack **[P]**.
 
 ### Tricks
 
@@ -169,7 +176,7 @@ Damage grows about 4x per rank. Weapons vary around these values (not yet define
 - **Not in the game yet:** teams (needed for 3v3 "enemy" rules; allies take no damage and give no points **[P]**), per-player server state that survives respawn, and lag compensation for parry and midair shots.
 - **Existing code to close first:** `ServerPressureDamage` lets any client heal itself.
 - **Build order:** teams and player state; server combo and damage floor; lit locking with prediction; loadout and shoto; parry; rallies and midair tricks; finishers, unlocks and pickups. Test each at 50, 100 and 150 ms with a playing host.
-- **New work:** Throwing Knives, Chain Whip, Flame Arm, shoto, parry and reflect, shootable rockets and greatsword, map pickups, death-screen weapon pick, health bar, meter rebuild.
+- **New work:** the Axe, Throwing Knives, Chain Whip, Flame Arm, shoto, parry and reflect, shootable rockets and greatsword, map pickups, death-screen weapon pick, health bar, meter rebuild.
 - **Plan.md** conflicts: STAGGER combat, SS team combos and identical base stats are not covered here.
 
 ## Tuning Knobs
