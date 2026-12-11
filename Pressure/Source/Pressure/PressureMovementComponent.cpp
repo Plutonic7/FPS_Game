@@ -1276,8 +1276,17 @@ void UPressureMovementComponent::ReleaseMonkeyBar()
 void UPressureMovementComponent::StartReel(ACharacter* Towards, float Speed)
 {
 	ReelTarget = Towards;
+	ReelFrozenAt.Reset();
 	ReelSpeed = Speed;
 	ReleaseGrapple(); // one rope at a time
+}
+
+void UPressureMovementComponent::FreezeReel()
+{
+	if (const ACharacter* Towards = ReelTarget.Get())
+	{
+		ReelFrozenAt = Towards->GetActorLocation();
+	}
 }
 
 void UPressureMovementComponent::UpdateReel()
@@ -1292,10 +1301,11 @@ void UPressureMovementComponent::UpdateReel()
 		ReelTarget.Reset(); // you hooked a wall mid-reel: the grapple wins
 		return;
 	}
-	const FVector To = Towards->GetActorLocation() - UpdatedComponent->GetComponentLocation();
+	const FVector To = ReelFrozenAt.Get(Towards->GetActorLocation()) - UpdatedComponent->GetComponentLocation();
 	if (To.Size() <= FPressureHarpoonRules::ArriveDistance * 0.9f)
 	{
-		return; // there; the server ends the reel
+		Velocity = FVector::ZeroVector; // there: hold short of them, or the two machines can disagree about the bump
+		return; // the server ends the reel
 	}
 	if (!IsFalling())
 	{

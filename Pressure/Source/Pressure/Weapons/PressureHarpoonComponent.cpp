@@ -154,7 +154,13 @@ void UPressureHarpoonComponent::ServerTick(float DeltaTime)
 	{
 		return;
 	}
-	if (Phase() == EHarpoonPhase::Flying)
+	if (Phase() == EHarpoonPhase::Flying && Owner->IsDead())
+	{
+		FHarpoonEvent Event; // you died with the blade in the air: it drops
+		Event.bHitWorldOrNothing = true;
+		Advance(Event);
+	}
+	else if (Phase() == EHarpoonPhase::Flying)
 	{
 		ServerFly(DeltaTime);
 	}
@@ -265,11 +271,12 @@ void UPressureHarpoonComponent::Kick(APressureCharacter* Victim)
 		Victim->ApplyStagger(FPressureHarpoonRules::PullStagger); // Loom's punish window, no kick
 		return;
 	}
-	Release();
+	Reeled = nullptr; // the launch ends your reel, at the same point in your moves on both machines
+	Owner->GetPressureMovement()->FreezeReel(); // before the victim flies off
 	const FVector Forward = Owner->GetControlRotation().Vector();
-	Victim->LaunchCharacter(Forward * FPressureHarpoonRules::KickKnockback, true, true);
-	Owner->LaunchCharacter(-Forward.GetSafeNormal2D() * FPressureHarpoonRules::SelfLaunchBack
-		+ FVector::UpVector * FPressureHarpoonRules::SelfLaunchUp, true, true);
+	Victim->ServerLaunch(Forward * FPressureHarpoonRules::KickKnockback);
+	Owner->ServerLaunch(-Forward.GetSafeNormal2D() * FPressureHarpoonRules::SelfLaunchBack
+		+ FVector::UpVector * FPressureHarpoonRules::SelfLaunchUp);
 	FHitResult Hit;
 	Hit.ImpactPoint = Victim->GetActorLocation();
 	Hit.ImpactNormal = -Forward;

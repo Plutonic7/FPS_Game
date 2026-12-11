@@ -548,7 +548,7 @@ void APressureHUD::DrawVitals()
 	Panel(X, Y, W, H, HudWithAlpha(HudPanelBg, 0.62f), HudRed);
 
 	// ---- the seven arm weapons (top row): number, short name, charge pips on the power weapons
-	static const TCHAR* Short[] = { TEXT("SAW"), TEXT("CANNON"), TEXT("SHOT"), TEXT("SUPER"), TEXT("NAIL"), TEXT("ROCKET"), TEXT("RAIL") };
+	static const TCHAR* Short[] = { TEXT("SAW"), TEXT("HAND"), TEXT("SHOT"), TEXT("SUPR"), TEXT("NAIL"), TEXT("RCKT"), TEXT("RAIL") };
 	static_assert(UE_ARRAY_COUNT(Short) == static_cast<int32>(EPressureWeapon::Count), "one label per weapon");
 	const UPressureArsenalComponent* Arsenal = Character->GetArsenal();
 	const float SlotW = Inner / UE_ARRAY_COUNT(Short);

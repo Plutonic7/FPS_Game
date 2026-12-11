@@ -29,10 +29,10 @@ APressureTarget::APressureTarget()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Bone(TEXT("/Game/Pressure/Arena/Materials/MI_AR_Bone"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Red(TEXT("/Game/Pressure/Arena/Materials/MI_AR_E_Red"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> HitGlow(TEXT("/Game/Pressure/Arena/Materials/MI_AR_E_Red"));
 	static ConstructorHelpers::FObjectFinder<UFont> Font(TEXT("/Game/Pressure/Fonts/F_PressureSolid"));
 	Calm = Bone.Object;
-	Flash = Red.Object;
+	Flash = HitGlow.Object;
 
 	auto Part = [&](const TCHAR* Name, UStaticMesh* Mesh, float Z, const FVector& Scale)
 	{

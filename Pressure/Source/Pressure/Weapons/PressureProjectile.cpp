@@ -145,7 +145,7 @@ void APressureProjectile::Splash(const FVector& At)
 			APressureCharacter* Self = Cast<APressureCharacter>(Victim);
 			if (Self && !Self->IsDead())
 			{
-				Self->LaunchCharacter(Away.GetSafeNormal() * RocketSelfKnockback * Falloff, false, false);
+				Self->ServerLaunch(Self->GetVelocity() + Away.GetSafeNormal() * RocketSelfKnockback * Falloff); // keeps your momentum
 				const float Hurt = FPressureArsenalRules::SelfDamage(Spec.SplashDamage * Falloff, Self->GetHealth());
 				UGameplayStatics::ApplyDamage(Self, Hurt, Shooter.Get(), this, UDamageType::StaticClass());
 			}

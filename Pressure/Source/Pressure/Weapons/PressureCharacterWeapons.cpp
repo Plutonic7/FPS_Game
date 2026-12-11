@@ -220,6 +220,35 @@ void APressureCharacter::ClientStopReel_Implementation()
 	GetPressureMovement()->StopReel();
 }
 
+void APressureCharacter::ServerLaunch(const FVector& Velocity)
+{
+	if (IsLocallyControlled() || !GetController())
+	{
+		GetPressureMovement()->StopReel();
+		LaunchCharacter(Velocity, true, true);
+		return;
+	}
+	PendingLaunch = FVector(FVector_NetQuantize(Velocity));
+	ClientLaunch(Velocity);
+}
+
+void APressureCharacter::ClientLaunch_Implementation(FVector_NetQuantize Velocity)
+{
+	GetPressureMovement()->StopReel();
+	LaunchCharacter(Velocity, true, true);
+	ServerLaunched();
+}
+
+void APressureCharacter::ServerLaunched_Implementation()
+{
+	if (PendingLaunch.IsSet())
+	{
+		GetPressureMovement()->StopReel(); // here, not earlier, so the reel ends on the same move as on their side
+		LaunchCharacter(PendingLaunch.GetValue(), true, true);
+		PendingLaunch.Reset();
+	}
+}
+
 void APressureCharacter::ApplyStagger(float Seconds)
 {
 	SetStaggeredFor(Seconds);

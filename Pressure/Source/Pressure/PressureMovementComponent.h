@@ -311,7 +311,9 @@ public:
 	 * input, so replayed moves must not rewind it (that would drop a reel that arrived mid-replay).
 	 */
 	void StartReel(ACharacter* Towards, float Speed);
-	void StopReel() { ReelTarget.Reset(); }
+	void StopReel() { ReelTarget.Reset(); ReelFrozenAt.Reset(); }
+	/** Keep reeling to where the target is now, so a knocked-away target doesn't drag you with it. */
+	void FreezeReel();
 	bool IsReeling() const { return ReelTarget.IsValid(); }
 	/** Staggered: no steering, jumping, dashing or grappling. */
 	void SetStaggered(bool bIn) { bStaggered = bIn; }
@@ -454,6 +456,7 @@ private:
 	void UpdateReel();
 	TWeakObjectPtr<ACharacter> ReelTarget;
 	float ReelSpeed = 0.f;
+	TOptional<FVector> ReelFrozenAt;
 	bool bStaggered = false;
 	void ReleaseGrapple();
 

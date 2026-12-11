@@ -282,6 +282,8 @@ public:
 	/** Server: reel this character toward another one. */
 	void ServerStartReel(APressureCharacter* Towards, float Speed);
 	void ServerStopReel();
+	/** Server: launch this character (kick, rocket jump). Their own machine goes first, as with the reel. */
+	void ServerLaunch(const FVector& Velocity);
 	/** Server: no movement or harpoon for a moment (LOOM's pull). */
 	void ApplyStagger(float Seconds);
 	bool IsStaggered() const;
@@ -412,6 +414,11 @@ private:
 	UFUNCTION(Client, Reliable)
 	void ClientStagger(float Seconds);
 	void SetStaggeredFor(float Seconds);
+	UFUNCTION(Client, Reliable)
+	void ClientLaunch(FVector_NetQuantize Velocity);
+	UFUNCTION(Server, Reliable)
+	void ServerLaunched();
+	TOptional<FVector> PendingLaunch;
 	UPROPERTY(Transient) TObjectPtr<APressureCharacter> PendingReel;
 	float PendingReelSpeed = 0.f;
 	FTimerHandle StaggerTimer;
