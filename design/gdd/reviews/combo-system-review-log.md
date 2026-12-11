@@ -50,3 +50,16 @@ Findings:
 - One smack per axe throw.
 - No timer before the opening hit (reviewers noted C can then be held indefinitely).
 - At A, a grapple step needs the enemy near the crosshair.
+
+## Review — 2026-12-11 (confirmation) — Verdict: APPROVED
+Review mode: lean (creative-director confirmation of the full review) · Workflow: full
+Scope signal: XL
+Specialists: creative-director
+Blocking items: 0 | Recommended: 1
+Summary: Approved for build stages 1-3 (teams and player state; server combo and damage floor; lit locking with prediction). Stages 4-7 each need review once their open questions are answered. Existing code and network feasibility were not checked in this pass.
+Prior verdict resolved: Yes
+Findings:
+- [RECOMMENDED] Parry: say whether a perfect-parry return is the opening hit
+Reviewed-Content-Hash: ../FPS_Game-combo/design/gdd/combo-system.md 01a876fc35c1b670ef1e4e6f33cd6eb778d2a8e7
+Reviewed-Content-Hash: design/registry/entities.yaml dfeacb02917f751cb1dfd88cf490c7ec3d8d2d0f
+Reviewed-Content-Hash: .claude/skills/design-review/SKILL.md 4dcc8b81162613c757144532f1b72708ab3ba27f

@@ -1,6 +1,6 @@
 # PRESSURE: combo system (design)
 
-Status: IN REVIEW, decisions applied (Game Studios full review of the whole document, 2026-12-11; see `reviews/combo-system-review-log.md`). Decided with Declan in a planning chat. Nothing here is built.
+Status: APPROVED for build stages 1-3; stages 4-7 need their own review (Game Studios, 2026-12-11; see `reviews/combo-system-review-log.md`). Decided with Declan in a planning chat. Nothing here is built.
 
 Values marked **[P]** are proposals that nobody has confirmed. All numbers are starting values for playtests.
 
@@ -233,4 +233,5 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 - Does a +1 rank trick count as that rank's element or shape choice?
 - Is 5 S combos per pick reachable in one match? Declan keeps 5; heavier weapons shorten the route (an intermediate alternated with basics reaches S in about 10 hits; one advanced hit saves 2 to 5, depending on the rank it lands at).
 - What happens to an axe an enemy parries: does it come back, and can its owner smack it?
+- Does a returned perfect-parry shot that hits at C count as the opening hit? (Reviewer recommends yes; otherwise B can be held with no timer.)
 - Is it fair that BRACE, with one dash charge, often cannot escape an ultimate?
