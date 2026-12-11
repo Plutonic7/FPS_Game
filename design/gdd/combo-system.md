@@ -215,6 +215,10 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 13. An idle combo ends after 3.3 s; two hits taken within one second shorten it by 1.0 s, not 2.0.
 14. At C, B or A, an advanced weapon's first hit since the last rank up raises the rank once, and that choice shows its advanced branch name.
 
+## Later (on the radar, not in the first build)
+
+- **Custom finisher per branch:** reaching S performs a finisher unique to that path, combining all the weapons used to build the combo into one large attack (for example, a CYCLONE route). Deferred because each one needs its own code. Until then finishers are assembled from element, shape and payoff, and the combo should keep a record of every weapon used so this can be added.
+
 ## Open questions
 
 - Can a hit start a combo from D, or only movement?
