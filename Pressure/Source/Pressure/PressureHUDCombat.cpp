@@ -31,12 +31,10 @@ namespace
 	constexpr float ShatterTime = 0.25f;
 	constexpr float EnemyRange = 2500.f;
 	constexpr float MeterTilt = 7.f;     // degrees, rising to the right
+	constexpr float TrailHold = 1.0f;    // health lost stays marked this long before it drains (was 0.35 s)
+	constexpr float TrailDrain = 150.f;  // health per second once it drains (was 250 / 180)
+	const FLinearColor TrailColor(0.5f, 0.04f, 0.04f, 0.9f); // a dark red, not white
 
-	const TCHAR* RankLetter(int32 Rank)
-	{
-		static const TCHAR* Letters[] = { TEXT("D"), TEXT("C"), TEXT("B"), TEXT("A"), TEXT("S") };
-		return Letters[FMath::Clamp(Rank, 0, 4)];
-	}
 	const TCHAR* RankWord(int32 Rank)
 	{
 		static const TCHAR* Words[] = { TEXT("DENTED"), TEXT("CRACKING"), TEXT("BURSTING"), TEXT("ABLAZE"), TEXT("SUPERHEATED") };
@@ -75,6 +73,7 @@ void APressureHUD::AddFeed(const FString& Label, int32 Count, bool bTrick)
 	if (bFeedEnded)
 	{
 		Feed.Reset();
+		FeedOut.Reset();
 		bFeedEnded = false;
 	}
 	FFeedLine Line{ Label, 0, Time, bTrick };
@@ -87,9 +86,11 @@ void APressureHUD::AddFeed(const FString& Label, int32 Count, bool bTrick)
 	}
 	Line.Count += Count;
 	Feed.Insert(Line, 0);
-	if (Feed.Num() > FeedRows)
+	while (Feed.Num() > FeedRows)
 	{
-		Feed.SetNum(FeedRows);
+		FFeedLine Gone = Feed.Pop();
+		Gone.OutTime = Time;
+		FeedOut.Add(Gone);
 	}
 }
 
@@ -100,6 +101,10 @@ void APressureHUD::ShowFinisher(const FString& Word, bool bShatter)
 	bFinisherShatter = bShatter;
 	bFeedEnded = true;
 	FeedEndTime = Time;
+	if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/S_Finisher")))
+	{
+		UGameplayStatics::PlaySound2D(this, Sound);
+	}
 }
 
 void APressureHUD::ShowWarning(const FString& Word, float Seconds)
@@ -125,6 +130,14 @@ void APressureHUD::UpdateCombat(float DeltaTime)
 	{
 		RankUpTime = Time;
 		OldRank = ShownRank;
+		static const TCHAR* RankSounds[] = { TEXT(""), TEXT("S_RankUp_C"), TEXT("S_RankUp_B"), TEXT("S_RankUp_A"), TEXT("") }; // S: the finisher sound covers it
+		const float Duck = Character->GetArsenal() && Character->GetArsenal()->SecondsSincePerfectCue() < 0.35f ? 0.5f : 1.f; // under a perfect parry
+		const TCHAR* RankSound = RankSounds[FMath::Clamp<int32>(Combo.Rank, 0, 4)];
+		if (*RankSound)
+		{
+			USoundBase* Sound = LoadObject<USoundBase>(nullptr, *(FString(TEXT("/Game/Pressure/Audio/")) + RankSound));
+			UGameplayStatics::PlaySound2D(this, Sound, Duck);
+		}
 	}
 	ShownRank = Combo.Rank;
 	const bool bActive = Combo.Rank > 0 || Combo.bTree;
@@ -137,6 +150,7 @@ void APressureHUD::UpdateCombat(float DeltaTime)
 	if (bFeedEnded && Time - FeedEndTime > FeedAfterCombo)
 	{
 		Feed.Reset();
+		FeedOut.Reset();
 	}
 
 	// A beep as each enemy shot closes in. One that turns away and comes back (a rally) beeps again.
@@ -176,9 +190,9 @@ void APressureHUD::UpdateCombat(float DeltaTime)
 	{
 		HealthTrail = Health;
 	}
-	else if (Time - DamageFlashTime > 0.35f)
+	else if (Time - DamageFlashTime > TrailHold)
 	{
-		HealthTrail = FMath::Max(Health, HealthTrail - DeltaTime * 250.f);
+		HealthTrail = FMath::Max(Health, HealthTrail - DeltaTime * TrailDrain);
 	}
 	LastHealth = Health;
 }
@@ -253,17 +267,31 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	}
 	else
 	{
-		const FString Title = FString::Printf(TEXT("%s  %s"), RankLetter(Rank), RankWord(Rank));
-		const float Size = FMath::Min(S(58.f), S(58.f) * W / FMath::Max(1.f, Measure(Title, S(58.f), true).X));
+		// The rank word, first letter big and white, the rest in the rank colour (2026-12-11: no separate rank letter).
+		const FString Word = RankWord(Rank);
+		constexpr float FirstScale = 1.4f;
+		const FString Rest = Word.RightChop(1);
+		const FString First = Word.Left(1);
+		const float Base = S(58.f);
+		const float Wide = Measure(First, Base * FirstScale, true).X + Measure(Rest, Base, true).X;
+		const float Size = FMath::Min(Base, Base * W / FMath::Max(1.f, Wide));
 		const float Age = Time - RankUpTime;
 		const bool bSlam = !bCalm && Age >= 0.f && Age < ShatterTime;
 		if (bSlam)
 		{
-			const FString Old = FString::Printf(TEXT("%s  %s"), RankLetter(OldRank), RankWord(OldRank));
+			const FString Old = RankWord(OldRank);
 			Letters(Old, TitleX, TitleY, Size, HudWithAlpha(HudRankColor(OldRank), 1.f - Age / ShatterTime), Old.Len(), Age / ShatterTime);
 		}
 		const float Slam = bSlam ? 1.f + 0.8f * FMath::Square(1.f - Age / ShatterTime) : 1.f;
-		BigText(Title, TitleX + Shake.X, TitleY + Shake.Y, Size, Color, 1, Slam, S(4.f));
+		const float FirstW = Measure(First, Size * FirstScale, true).X * Slam;
+		const float RestW = Measure(Rest, Size, true).X * Slam;
+		const float RestH = Measure(Rest, Size, true).Y * Slam;
+		const float FirstH = Measure(First, Size * FirstScale, true).Y * Slam;
+		const float Left = TitleX + Shake.X - (FirstW + RestW) * 0.5f;
+		const float CentreY = TitleY + Shake.Y;
+		// Both sit on one baseline: a text box is about 0.3 of its height from its centre to the baseline.
+		BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale, HudWhite, 0, Slam, S(4.f));
+		BigText(Rest, Left + FirstW, CentreY, Size, Color, 0, Slam, S(4.f));
 	}
 
 	// ---- the rank bar, with the timer (or head start) line draining under it
@@ -294,18 +322,36 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 
 	// ---- the feed, newest on top
 	const float Fade = bFeedEnded ? FMath::Clamp((FeedAfterCombo - (Time - FeedEndTime)) / 0.6f, 0.f, 1.f) : 1.f;
-	for (int32 i = 0; i < Feed.Num(); ++i)
+	// Rows fade and shrink toward the bottom of the list, and one that falls off slides down and fades out.
+	auto DrawRow = [&](const FFeedLine& Line, float Position, float Extra, float OutAlpha)
 	{
-		const FFeedLine& Line = Feed[i];
-		const float Pop = bCalm ? 1.f : 1.f + 0.2f * FMath::Clamp(1.f - (Time - Line.Time) / 0.18f, 0.f, 1.f);
-		const float RowY = BarY + S(58.f) + i * S(28.f);
-		const FLinearColor Ink = HudWithAlpha(Line.bTrick ? HudHeatOrange : HudWhite, Fade);
+		const float Down = FMath::Clamp(Position / (FeedRows - 1), 0.f, 1.f);
+		const float Alpha = Fade * OutAlpha * (1.f - 0.85f * Down);
+		const float Size = S(21.f) * (1.f - 0.25f * Down);
+		const float Pop = bCalm || OutAlpha < 1.f ? 1.f : 1.f + 0.2f * FMath::Clamp(1.f - (Time - Line.Time) / 0.18f, 0.f, 1.f);
+		const float RowY = BarY + S(58.f) + Position * S(28.f) + Extra;
+		const FLinearColor Ink = HudWithAlpha(Line.bTrick ? HudHeatOrange : HudWhite, Alpha);
 		const FString Row = Line.Count > 1 ? FString::Printf(TEXT("%s (X%d)"), *Line.Name, Line.Count) : Line.Name;
-		BigText(Row, X + W, RowY, S(21.f), Ink, 2, Pop, S(2.f));
+		BigText(Row, X + W, RowY, Size, Ink, 2, Pop, S(2.f));
 		if (Line.bTrick) // a symbol as well as the colour
 		{
-			Diamond(FVector2D(X + W - Measure(Row, S(21.f), true).X * Pop - S(14.f), RowY), S(7.f), Ink, HudWithAlpha(HudWhite, Fade));
+			Diamond(FVector2D(X + W - Measure(Row, Size, true).X * Pop - S(14.f), RowY), S(7.f), Ink, HudWithAlpha(HudWhite, Alpha));
 		}
+	};
+	for (int32 i = 0; i < Feed.Num(); ++i)
+	{
+		DrawRow(Feed[i], static_cast<float>(i), 0.f, 1.f);
+	}
+	constexpr float SlideOutTime = 0.3f;
+	for (int32 i = FeedOut.Num() - 1; i >= 0; --i)
+	{
+		const float Age = Time - FeedOut[i].OutTime;
+		if (Age >= SlideOutTime)
+		{
+			FeedOut.RemoveAt(i);
+			continue;
+		}
+		DrawRow(FeedOut[i], static_cast<float>(FeedRows - 1), bCalm ? 0.f : Age / SlideOutTime * S(26.f), 1.f - Age / SlideOutTime);
 	}
 	Canvas->Canvas->PopTransform();
 }
@@ -353,6 +399,18 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 		}
 		Row(KeyName(S_::ActionMelee), EPressureWeapon::Shoto);
 		Row(KeyName(S_::ActionGrapple), EPressureWeapon::Grapple);
+	}
+
+	// A wall run is possible: steer along the wall. Shows on the wall's side, the bar fills as you close in.
+	bool bWallRight = false;
+	float WallClose = 0.f;
+	if (const UPressureMovementComponent* Move = Character->GetPressureMovement(); Move && Move->CouldWallRunSoon(bWallRight, WallClose))
+	{
+		const bool bAbout = WallClose > 0.8f;
+		const FLinearColor Ink = bAbout ? HudWhite : HudCyan;
+		const float WX = Center.X + (bWallRight ? S(110.f) : -S(110.f));
+		Text(bWallRight ? TEXT("WALL RUN  >") : TEXT("<  WALL RUN"), WX, Center.Y - S(10.f), S(bAbout ? 26.f : 20.f), Ink, bWallRight ? 0 : 2, true);
+		DrawRect(Ink, bWallRight ? WX : WX - S(120.f), Center.Y + S(22.f), S(120.f) * WallClose, S(5.f));
 	}
 
 	// What V would do, left of and below the crosshair.
@@ -457,17 +515,26 @@ void APressureHUD::DrawEnemyBar(const APressureCharacter& Me)
 	{
 		EnemyShown = Shown;
 		EnemyTrail = Health;
+		EnemyLastHealth = Health;
 	}
 	else
 	{
-		EnemyTrail = FMath::Max(Health, EnemyTrail - GetWorld()->GetDeltaSeconds() * 180.f);
+		if (Health < EnemyLastHealth - 0.5f)
+		{
+			EnemyHoldUntil = Time + TrailHold;
+		}
+		EnemyLastHealth = Health;
+		if (Time >= EnemyHoldUntil)
+		{
+			EnemyTrail = FMath::Max(Health, EnemyTrail - GetWorld()->GetDeltaSeconds() * TrailDrain);
+		}
 	}
 	const float W = S(520.f);
 	const float X = Canvas->ClipX * 0.5f - W * 0.5f;
 	const float Y = HasObjectives() ? S(110.f) : S(34.f); // below the objective strip when there is one
 	Text(PressureCombat::Name(Shown), X + W * 0.5f, Y, S(20.f), HudWhite, 1, true);
 	DrawRect(HudWithAlpha(FLinearColor::Black, 0.8f), X - S(2.f), Y + S(28.f), W + S(4.f), S(18.f));
-	DrawRect(HudWithAlpha(HudWhite, 0.55f), X, Y + S(30.f), W * FMath::Clamp(EnemyTrail / FPressureRules::MaxHealth, 0.f, 1.f), S(14.f));
+	DrawRect(TrailColor, X, Y + S(30.f), W * FMath::Clamp(EnemyTrail / FPressureRules::MaxHealth, 0.f, 1.f), S(14.f));
 	DrawRect(HudRed, X, Y + S(30.f), W * FMath::Clamp(Health / FPressureRules::MaxHealth, 0.f, 1.f), S(14.f));
 }
 
@@ -601,7 +668,7 @@ void APressureHUD::DrawVitals()
 		const float BX = BarX + i * (BlockW + Gap);
 		auto Part = [&](float Amount) { return BlockW * FMath::Clamp((Amount - i * BlockHealth) / BlockHealth, 0.f, 1.f); };
 		DrawRect(HudWithAlpha(FLinearColor::Black, 0.85f), BX, BarY, BlockW, BarH);
-		DrawRect(HudWithAlpha(FLinearColor(1.f, 0.85f, 0.75f), 0.85f), BX, BarY, Part(HealthTrail), BarH);
+		DrawRect(TrailColor, BX, BarY, Part(HealthTrail), BarH);
 		DrawRect(bHealing ? FLinearColor(0.2f, 0.9f, 0.3f) : HudRed, BX, BarY, Part(Health), BarH);
 		if (bHealing)
 		{

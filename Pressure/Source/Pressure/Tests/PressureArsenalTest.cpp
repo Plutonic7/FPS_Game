@@ -131,4 +131,23 @@ bool FArsenalRocketSelf::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalPullout, "Pressure.Arsenal.Pullout", ArsenalFlags)
+bool FArsenalPullout::RunTest(const FString&)
+{
+	TestEqual(TEXT("lasts the switch time"), FPressureArsenalRules::SwitchTime, 0.2f);
+	TestTrue(TEXT("starts low"), FPressureArsenalRules::PulloutOffset(0.f).Z < -20.f);
+	TestTrue(TEXT("starts tilted"), FPressureArsenalRules::PulloutPitch(0.f) < -20.f);
+	TestTrue(TEXT("ends at rest"), FPressureArsenalRules::PulloutOffset(1.f).IsNearlyZero() && FMath::IsNearlyZero(FPressureArsenalRules::PulloutPitch(1.f)));
+	// Eases out: most of the travel is done by the halfway point, and it never goes backwards.
+	TestTrue(TEXT("eased out"), FPressureArsenalRules::PulloutEase(0.5f) > 0.8f);
+	float Last = -1.f;
+	for (int32 i = 0; i <= 10; ++i)
+	{
+		const float E = FPressureArsenalRules::PulloutEase(i / 10.f);
+		TestTrue(TEXT("monotonic"), E >= Last);
+		Last = E;
+	}
+	return true;
+}
+
 #endif

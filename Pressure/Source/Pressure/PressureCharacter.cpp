@@ -15,6 +15,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Pressure.h"
 #include "PressureGameUserSettings.h"
+#include "PressureAirPuff.h"
 #include "PressureMovementComponent.h"
 #include "PressurePlayerController.h"
 #include "PressureHUD.h"
@@ -275,6 +276,28 @@ void APressureCharacter::OnJumped_Implementation()
 {
 	Super::OnJumped_Implementation();
 	PlaySfx(ESfx::Jump, 0.7f, FMath::FRandRange(0.95f, 1.05f)); // the effort grunt was removed (2026-12-11)
+	if (JumpCurrentCount >= 2) // a double jump (a wall bounce or a hop counts as the first)
+	{
+		const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+		const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+		if (IsLocallyControlled())
+		{
+			APressureAirPuff::Spawn(GetWorld(), Feet, Settings && Settings->bReduceMotion);
+		}
+		if (HasAuthority())
+		{
+			MulticastAirPuff(Feet);
+		}
+	}
+}
+
+void APressureCharacter::MulticastAirPuff_Implementation(FVector_NetQuantize Feet)
+{
+	const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+	if (!IsLocallyControlled())
+	{
+		APressureAirPuff::Spawn(GetWorld(), Feet, Settings && Settings->bReduceMotion);
+	}
 }
 
 bool APressureCharacter::CanJumpWhileFalling() const

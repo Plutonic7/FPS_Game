@@ -2,6 +2,8 @@
 
 #include "Misc/AutomationTest.h"
 #include "Combat/PressureRules.h"
+#include "PressureAirPuff.h"
+#include "PressureMovementComponent.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -257,6 +259,121 @@ bool FRulesLitAtFire::RunTest(const FString&)
 	TestFalse(TEXT("unlit when fired, lit when it lands: still unlit"), FPressureRules::LitForStrike(0, true));
 	TestTrue(TEXT("no snapshot (hitscan, melee, trick shot): judged now"), FPressureRules::LitForStrike(-1, true));
 	TestFalse(TEXT("no snapshot, unlit now"), FPressureRules::LitForStrike(-1, false));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesParryTimeNeverRises, "Pressure.Parry.TimeToReachNeverRises", RulesFlags)
+bool FRulesParryTimeNeverRises::RunTest(const FString&)
+{
+	// A full-speed shot closing in from 12 m: the time left must only fall, even across the slow-down point (the parry bar reset).
+	float Previous = 1000.f;
+	float Distance = 1200.f;
+	float Speed = 1500.f;
+	for (int32 Step = 0; Step < 200 && Distance > 60.f; ++Step)
+	{
+		const float Seconds = FPressureRules::SecondsToReach(Distance, Speed);
+		TestTrue(*FString::Printf(TEXT("falls at %.0f cm"), Distance), Seconds <= Previous + 0.0001f);
+		Previous = Seconds;
+		Speed = Distance <= FPressureRules::ShotSlowRange ? FPressureRules::ShotSlowSpeed : 1500.f; // what SlowNearTargets does
+		Distance -= Speed * 0.01f;
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesParryWindow, "Pressure.Parry.WindowIsHalfASecond", RulesFlags)
+bool FRulesParryWindow::RunTest(const FString&)
+{
+	TestEqual(TEXT("window"), FPressureRules::ParryPrompt, 0.5f);
+	// Slowed shot: 0.6 s out is outside the window, 0.4 s out is inside.
+	TestTrue(TEXT("0.6 s out: no prompt"), FPressureRules::SecondsToReach(60.f + 0.6f * FPressureRules::ShotSlowSpeed, FPressureRules::ShotSlowSpeed) >= FPressureRules::ParryPrompt);
+	TestTrue(TEXT("0.4 s out: prompt"), FPressureRules::SecondsToReach(60.f + 0.4f * FPressureRules::ShotSlowSpeed, FPressureRules::ShotSlowSpeed) < FPressureRules::ParryPrompt);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesParryChain, "Pressure.Parry.ChainRisesAndBreaks", RulesFlags)
+bool FRulesParryChain::RunTest(const FString&)
+{
+	int32 Chain = FPressureRules::NextParryChain(true, -1, 100.f);
+	TestEqual(TEXT("first perfect parry"), Chain, 0);
+	Chain = FPressureRules::NextParryChain(true, Chain, 2.f);
+	TestEqual(TEXT("second in a row"), Chain, 1);
+	for (int32 i = 0; i < 10; ++i)
+	{
+		Chain = FPressureRules::NextParryChain(true, Chain, 1.f);
+	}
+	TestEqual(TEXT("capped at 5 steps"), Chain, FPressureRules::MaxParryChain);
+	TestEqual(TEXT("a normal parry breaks it"), FPressureRules::NextParryChain(false, Chain, 1.f), -1);
+	TestEqual(TEXT("then a perfect one starts over"), FPressureRules::NextParryChain(true, -1, 1.f), 0);
+	TestEqual(TEXT("6 s of quiet breaks it"), FPressureRules::NextParryChain(true, 3, 7.f), 0);
+	TestEqual(TEXT("step 0 is unshifted"), FPressureRules::ParryChainPitch(0), 1.f);
+	TestTrue(TEXT("each step is higher"), FPressureRules::ParryChainPitch(2) > FPressureRules::ParryChainPitch(1));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesMovementBursts, "Pressure.Combo.MovementBursts", RulesFlags)
+bool FRulesMovementBursts::RunTest(const FString&)
+{
+	using K = EPressureMoveKind;
+	TestTrue(TEXT("slide-hop pays more than a double jump"), FPressureRules::BurstSeconds(K::SlideHop) > FPressureRules::BurstSeconds(K::DoubleJump));
+	TestTrue(TEXT("wall bounce pays more than a dash"), FPressureRules::BurstSeconds(K::WallBounce) > FPressureRules::BurstSeconds(K::Dash));
+	TestEqual(TEXT("held moves have no burst"), FPressureRules::BurstSeconds(K::Slide), 0.f);
+
+	FPressureComboState C;
+	C.Move(K::DoubleJump, FPressureRules::BurstSeconds(K::DoubleJump), true);
+	const float AfterDouble = C.Bar;
+	TestTrue(TEXT("a double jump moves the bar"), AfterDouble > 0.f);
+	FPressureComboState H;
+	H.Move(K::SlideHop, FPressureRules::BurstSeconds(K::SlideHop), true);
+	TestTrue(TEXT("a slide-hop moves it further"), H.Bar > AfterDouble);
+	// The same move again pays 100%, 50%, 25%.
+	FPressureComboState R;
+	R.Move(K::Dash, 1.f, true);
+	const float First = R.Bar;
+	R.Move(K::Dash, 1.f, true);
+	TestEqual(TEXT("second dash pays half"), R.Bar - First, First * 0.5f, 0.001f);
+	// Enough moves rank D up to C, and then movement stops paying.
+	FPressureComboState Full;
+	for (int32 i = 0; i < 20 && Full.Rank == 0; ++i)
+	{
+		Full.Move(static_cast<K>(static_cast<int32>(K::DoubleJump) + i % 5), 2.f, true);
+	}
+	TestEqual(TEXT("rank C reached by movement"), Full.Rank, 1);
+	const float AtC = Full.Bar;
+	Full.Move(K::SlideHop, 2.f, true);
+	TestEqual(TEXT("no points at C"), Full.Bar, AtC);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesMomentum, "Pressure.Combo.Momentum", RulesFlags)
+bool FRulesMomentum::RunTest(const FString&)
+{
+	TestEqual(TEXT("walking pays nothing"), FPressureRules::MomentumFraction(520.f), 0.f);
+	TestEqual(TEXT("1000 pays nothing yet"), FPressureRules::MomentumFraction(1000.f), 0.f);
+	TestEqual(TEXT("1300 is half"), FPressureRules::MomentumFraction(1300.f), 0.5f);
+	TestEqual(TEXT("1600 and up is the full rate"), FPressureRules::MomentumFraction(2400.f), 1.f);
+	TestTrue(TEXT("words show at D and C"), FPressureRules::ShowsMoveWords(0) && FPressureRules::ShowsMoveWords(1));
+	TestFalse(TEXT("never from B up"), FPressureRules::ShowsMoveWords(2) || FPressureRules::ShowsMoveWords(3) || FPressureRules::ShowsMoveWords(4));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesAirPuff, "Pressure.Effects.AirPuffCurve", RulesFlags)
+bool FRulesAirPuff::RunTest(const FString&)
+{
+	TestTrue(TEXT("starts small, about 30 cm"), APressureAirPuff::PuffScale(0.f) > 0.2f && APressureAirPuff::PuffScale(0.f) < 0.4f);
+	TestTrue(TEXT("swells"), APressureAirPuff::PuffScale(0.4f) > APressureAirPuff::PuffScale(0.f));
+	TestTrue(TEXT("never bigger than 60 cm"), APressureAirPuff::PuffScale(0.5f) <= 0.6f);
+	TestEqual(TEXT("gone at the end"), APressureAirPuff::PuffScale(1.f), 0.f);
+	TestTrue(TEXT("quick"), APressureAirPuff::Life < 0.5f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesWallPrompt, "Pressure.Movement.WallPromptFraction", RulesFlags)
+bool FRulesWallPrompt::RunTest(const FString&)
+{
+	TestEqual(TEXT("far edge is empty"), UPressureMovementComponent::WallPromptFraction(180.f, 60.f, 180.f), 0.f);
+	TestEqual(TEXT("latch distance is full"), UPressureMovementComponent::WallPromptFraction(60.f, 60.f, 180.f), 1.f);
+	TestEqual(TEXT("halfway"), UPressureMovementComponent::WallPromptFraction(120.f, 60.f, 180.f), 0.5f);
+	TestEqual(TEXT("closer than latch is still full"), UPressureMovementComponent::WallPromptFraction(20.f, 60.f, 180.f), 1.f);
 	return true;
 }
 

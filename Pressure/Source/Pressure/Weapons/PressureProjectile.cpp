@@ -25,8 +25,8 @@ namespace
 	constexpr float RallySpeedCap = 2.5f;
 	constexpr float HomingDegrees = 90.f;   // "homes gently": degrees it can turn per second
 	constexpr float ProjectileLife = 5.f;
-	constexpr float SlowRange = 600.f;      // with SlowSpeed, about 0.8 s to press parry
-	constexpr float SlowSpeed = 700.f;
+	constexpr float SlowRange = FPressureRules::ShotSlowRange;
+	constexpr float SlowSpeed = FPressureRules::ShotSlowSpeed;
 }
 
 APressureProjectile::APressureProjectile()
@@ -223,7 +223,7 @@ float APressureProjectile::SecondsToHit(const AActor* Who) const
 	{
 		return 100.f;
 	}
-	return FMath::Max(0.f, To.Size() - 60.f) / Speed;
+	return FPressureRules::SecondsToReach(To.Size(), Speed);
 }
 
 bool APressureProjectile::CanBeSmackedBy(const APressureCharacter* Who) const

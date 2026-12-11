@@ -195,6 +195,9 @@ protected:
 	static const TCHAR* SfxAssetName(ESfx Sfx);
 
 	virtual void OnJumped_Implementation() override;
+	/** The double-jump air cloud, for everyone but the jumper (who spawns their own at once). */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastAirPuff(FVector_NetQuantize Feet);
 	virtual void Landed(const FHitResult& Hit) override;
 
 	/** Other players see your body lean back this far while you slide (degrees). */

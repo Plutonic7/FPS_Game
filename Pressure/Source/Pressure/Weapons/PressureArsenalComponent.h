@@ -19,6 +19,9 @@ class PRESSURE_API UPressureArsenalComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	/** Seconds since this player heard their own perfect-parry cue (the rank-up sound ducks under it). */
+	float SecondsSincePerfectCue() const { return GetWorld() ? GetWorld()->GetTimeSeconds() - PerfectCueAt : 100.f; }
+
 	UPressureArsenalComponent();
 
 	EPressureWeapon GetCurrent() const { return Switch.Weapon; }
@@ -88,6 +91,9 @@ private:
 	void ClientHit(bool bKill);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastFired(EPressureWeapon W);
+	/** The parry cue: heard flat by the parrier (rising with a chain of perfect ones), from the shot by everyone else. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastParried(bool bPerfect, int32 Chain, FVector_NetQuantize Where);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastBlood(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, float Damage, bool bKill);
 
@@ -95,6 +101,9 @@ private:
 	UPROPERTY(ReplicatedUsing=OnRep_Charges) TArray<uint8> RepCharges;
 	UPROPERTY(ReplicatedUsing=OnRep_Slots) TArray<EPressureWeapon> RepSlots;
 
+	float PerfectCueAt = -100.f; // this machine: when the parrier last heard a perfect-parry cue
+	int32 ParryChain = -1;       // server: perfect parries in a row (-1 = none yet)
+	float LastPerfectTime = -100.f; // server
 	FPressureSwitchState Switch;
 	FPressureCharges Charges;   // the server's is the truth; the owner mirrors it
 	float NextShot[static_cast<int32>(EPressureWeapon::Count)] = {};       // owner

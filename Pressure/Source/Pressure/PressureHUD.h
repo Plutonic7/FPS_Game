@@ -166,8 +166,10 @@ private:
 		int32 Count = 0;
 		float Time = 0.f;   // HUD Time of the last bump
 		bool bTrick = false;
+		float OutTime = 0.f; // HUD Time it fell off the bottom (FeedOut only)
 	};
 	TArray<FFeedLine> Feed; // newest first
+	TArray<FFeedLine> FeedOut; // rows sliding off the bottom, fading
 	bool bFeedEnded = false;
 	bool bWasInCombo = false;
 	float FeedEndTime = 0.f;
@@ -184,12 +186,14 @@ private:
 	float NextCueTime = 0.f;
 	TWeakObjectPtr<const AActor> EnemyShown;
 	float EnemyTrail = 0.f;
+	float EnemyLastHealth = 0.f;
+	float EnemyHoldUntil = 0.f;
 
 	// Hits and health
 	float HitMarkerTime = -10.f;
 	bool bHitMarkerKill = false;
 	float LastHealth = -1.f;
-	float HealthTrail = -1.f;    // lags behind health after a hit (the pale chunk on the bar)
+	float HealthTrail = -1.f;    // lags behind health after a hit (the dark red chunk on the bar)
 	float DamageFlashTime = -10.f;
 	float HealFrom = 0.f;
 	float HealTime = -10.f;

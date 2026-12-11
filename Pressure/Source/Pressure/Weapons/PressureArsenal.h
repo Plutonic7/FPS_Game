@@ -40,6 +40,10 @@ struct FPressureWeaponSpec
 struct PRESSURE_API FPressureArsenalRules
 {
 	static constexpr float SwitchTime = 0.2f;
+	/** The pullout (2026-12-11): the weapon swings up from low and to the right, easing out, over SwitchTime. Alpha 0..1. */
+	static float PulloutEase(float Alpha) { return 1.f - FMath::Cube(1.f - FMath::Clamp(Alpha, 0.f, 1.f)); }
+	static FVector PulloutOffset(float Alpha) { return FVector(-8.f, 14.f, -30.f) * (1.f - PulloutEase(Alpha)); }
+	static float PulloutPitch(float Alpha) { return -40.f * (1.f - PulloutEase(Alpha)); }
 	static constexpr float FireAllowedAfter = 0.12f;
 	static constexpr float DamagePerCharge = 100.f;
 	/** A charge comes back this often, so empty weapons recover even without landing damage. */

@@ -87,12 +87,15 @@ public:
 	UFUNCTION(Client, Unreliable)
 	void ClientNote(const FString& Text);
 
+	virtual void BeginPlay() override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
 	APressureCharacter* Character() const;
 	void ServerTick(float DeltaTime);
+	/** Server: a movement burst (double jump, dash, mantle, wall bounce, slide-hop) fills D to C and shows its word. */
+	void OnMoveEvent(EPressureMoveKind Kind);
 	void Finisher(const FPressureStrike& Strike);
 	void WeakFinisher(int32 Rank);
 	void Heal(float Amount);
@@ -121,6 +124,9 @@ private:
 	uint32 PrevLit = ~0u;
 	float LitChanged = -10.f;
 	bool bWasMoving[static_cast<int32>(EPressureMoveKind::Count)] = {};
+	bool bWasDashing = false;
+	bool bWasMantling = false;
+	bool bWasFast = false;
 
 	struct FVolleyRecord { int32 Fired = 1; int32 Landed = 0; float Extra = 0.f; };
 	TMap<int32, FVolleyRecord> Volleys;

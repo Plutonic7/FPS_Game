@@ -13,9 +13,12 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 #include "Misc/PackageName.h"
+#include "Sound/SoundBase.h"
 #include "Net/UnrealNetwork.h"
 #include "PressureCharacter.h"
+#include "PressureGameUserSettings.h"
 #include "PressureHUD.h"
 #include "TimerManager.h"
 #include "Weapons/PressureArsenalSockets.h"
@@ -142,6 +145,7 @@ void UPressureArsenalComponent::BeginPlay()
 	BodyModule->SetOwnerNoSee(true);
 	BodyModule->SetupAttachment(Body, Arm);
 	BodyModule->RegisterComponent();
+	Switch.StartTime = GetWorld()->GetTimeSeconds(); // the pullout plays on spawn and respawn too
 	ShowWeapon();
 }
 
@@ -172,6 +176,26 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 		{
 			BodyModule->PlayAnimation(Clip, false);
 		}
+	}
+}
+
+void UPressureArsenalComponent::MulticastParried_Implementation(bool bPerfect, int32 Chain, FVector_NetQuantize Where)
+{
+	USoundBase* Sound = LoadObject<USoundBase>(nullptr, bPerfect ? TEXT("/Game/Pressure/Audio/S_PerfectParry") : TEXT("/Game/Pressure/Audio/S_Parry"));
+	const APressureCharacter* Owner = Character();
+	if (!Sound || !Owner || !GetWorld() || GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	const float Pitch = bPerfect ? FPressureRules::ParryChainPitch(Chain) : 1.f;
+	if (Owner->IsLocallyControlled())
+	{
+		UGameplayStatics::PlaySound2D(this, Sound, 1.f, Pitch);
+		PerfectCueAt = bPerfect ? GetWorld()->GetTimeSeconds() : PerfectCueAt;
+	}
+	else
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, FVector(Where), 0.8f, Pitch);
 	}
 }
 
@@ -440,10 +464,15 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	}
 	if (ViewBlock && Switch.Weapon < EPressureWeapon::Count)
 	{
-		const FVector Scale = BlockSizes[static_cast<int32>(Switch.Weapon)] / 100.f * GetSwitchAlpha();
-		ViewBlock->SetRelativeLocation(FVector(55.f, 24.f, -22.f));
-		ViewBlock->SetRelativeScale3D(Scale);
-		BodyBlock->SetWorldScale3D(Scale);
+		const FVector Full = BlockSizes[static_cast<int32>(Switch.Weapon)] / 100.f;
+		const float Alpha = GetSwitchAlpha();
+		const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+		const bool bCalm = Settings && Settings->bReduceMotion;
+		// The pullout swing (or, with Reduce motion, the old quick grow); other players see the grow.
+		ViewBlock->SetRelativeLocation(FVector(55.f, 24.f, -22.f) + (bCalm ? FVector::ZeroVector : FPressureArsenalRules::PulloutOffset(Alpha)));
+		ViewBlock->SetRelativeRotation(FRotator(bCalm ? 0.f : FPressureArsenalRules::PulloutPitch(Alpha), 0.f, 0.f));
+		ViewBlock->SetRelativeScale3D(bCalm ? Full * Alpha : Full);
+		BodyBlock->SetWorldScale3D(Full * Alpha);
 		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->IsLocallyControlled());
 	}
 	if (!Owner->IsLocallyControlled() || Owner->IsDead())
@@ -687,6 +716,13 @@ void UPressureArsenalComponent::ServerParry_Implementation(APressureProjectile* 
 	}
 	// Judged from what you saw, checked against where the server has it.
 	const bool bPerfect = SeenSeconds <= FPressureRules::PerfectParry && Shot->SecondsToHit(Owner) <= FPressureRules::PerfectParry + PerfectAllowance;
+	const float Now = GetWorld()->GetTimeSeconds();
+	ParryChain = FPressureRules::NextParryChain(bPerfect, ParryChain, Now - LastPerfectTime);
+	if (bPerfect)
+	{
+		LastPerfectTime = Now;
+	}
+	MulticastParried(bPerfect, FMath::Max(ParryChain, 0), Shot->GetActorLocation());
 	Shot->Reflect(Owner, bPerfect, Owner->GetCombo()->GetRank());
 	Owner->GetCombo()->ServerParried();
 }

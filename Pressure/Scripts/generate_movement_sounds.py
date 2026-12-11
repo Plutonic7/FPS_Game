@@ -178,6 +178,52 @@ def make_sounds():
     # Incoming shot: a quick three-note piano riff (A5, C6, E6), high so it cuts through.
     riff = [[0.0] * seconds(0.075 * i) + piano(f, 0.12 if i < 2 else 0.28) for i, f in enumerate((880.0, 1046.5, 1318.5))]
     sounds["S_Incoming"] = normalize(mix(*riff), 0.8)
+    sounds.update(make_ui_and_combo_sounds())
+    return sounds
+
+
+def bell(f, length, decay=6.0):
+    """A pure bell: a fundamental with a bright inharmonic overtone, quick attack, smooth decay."""
+    n = seconds(length)
+    tone = mix(scale(sine_sweep(n, f, f, decay), 1.0), scale(sine_sweep(n, f * 2.76, f * 2.76, decay * 1.8), 0.22),
+               scale(sine_sweep(n, f * 5.4, f * 5.4, decay * 3.0), 0.08))
+    return [a * e for a, e in zip(tone, envelope(n, seconds(0.002), seconds(0.05), 1.0))]
+
+
+def swell(f, length, glide):
+    """A warm, soft-attack swell: low harmonics only, rising by `glide` Hz. No click, no bell tone."""
+    n = seconds(length)
+    body = mix(sine_sweep(n, f, f + glide, 0.0), scale(sine_sweep(n, 2 * f, 2 * (f + glide), 0.0), 0.35),
+               scale(sine_sweep(n, 3 * f, 3 * (f + glide), 0.0), 0.12))
+    return [a * e for a, e in zip(body, envelope(n, seconds(0.07), seconds(0.16), 1.5))]
+
+
+def make_ui_and_combo_sounds():
+    sounds = {}
+    # Menu: a very soft high tick on hover, a slightly lower, firmer click on press (both quiet).
+    n = seconds(0.03)
+    sounds["S_UiHover"] = normalize(mix(scale(bell(2400, 0.03, 40.0), 0.6), click(n, 0.7, 0.002)), 0.25)
+    n = seconds(0.06)
+    sounds["S_UiClick"] = normalize(mix(scale(sine_sweep(n, 700, 420, 10.0), 0.7), click(n, 0.6, 0.003)), 0.4)
+
+    # Parry: a soft dry tick. Perfect parry: ear candy, a click, two bell notes a fifth apart that resolve
+    # upward, a short low thump and a faint shimmer, all high and bright so nothing else sounds like it.
+    n = seconds(0.09)
+    sounds["S_Parry"] = normalize(mix(click(n, 0.6, 0.004), scale(bell(1500, 0.09, 30.0), 0.5)), 0.45)
+    n = seconds(0.55)
+    shimmer = [a * e for a, e in zip(highpass(noise(n), 0.5), envelope(n, seconds(0.01), seconds(0.45), 2.5))]
+    note1 = bell(1318.5, 0.5)
+    note2 = [0.0] * seconds(0.07) + bell(1975.5, 0.45)
+    thump = scale(sine_sweep(seconds(0.12), 110, 48, 14.0), 0.9)
+    sounds["S_PerfectParry"] = normalize(mix(click(n, 0.8, 0.003), note1, scale(note2, 0.85), thump, scale(shimmer, 0.05)), 0.9)
+
+    # Rank-ups: warm, low and quiet, one step higher per rank (C is barely there). The S finisher settles
+    # with a short low note after the swell.
+    for name, f, length, peak in (("S_RankUp_C", 196.0, 0.22, 0.12), ("S_RankUp_B", 220.0, 0.28, 0.25), ("S_RankUp_A", 247.0, 0.32, 0.3),
+                                  ("S_RankUp_S", 262.0, 0.4, 0.35)):
+        sounds[name] = normalize(swell(f, length, f * 0.18), peak)
+    settle = [0.0] * seconds(0.3) + scale(sine_sweep(seconds(0.2), 130, 98, 9.0), 0.7)
+    sounds["S_Finisher"] = normalize(mix(swell(262.0, 0.4, 47.0), settle), 0.4)
     return sounds
 def resonator(samples, freq, bandwidth):
     """Two-pole resonant filter: a single formant at freq (Hz) with the given bandwidth (Hz)."""

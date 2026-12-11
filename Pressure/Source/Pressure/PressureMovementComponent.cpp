@@ -750,9 +750,22 @@ bool UPressureMovementComponent::DoJump(bool bReplayingMoves, float DeltaTime)
 		return false; // on a wall, jump only ever bounces off it (2026-12-11)
 	}
 
+	const bool bAirJump = IsFalling() && CharacterOwner && CharacterOwner->JumpCurrentCount >= 1 && !bFromBar;
 	if (!Super::DoJump(bReplayingMoves, DeltaTime))
 	{
 		return false;
+	}
+
+	if (CharacterOwner->HasAuthority() && !bReplayingMoves) // combo points are the server's
+	{
+		if (bWallJump)
+		{
+			OnMoveEvent.Broadcast(EPressureMoveKind::WallBounce);
+		}
+		else if (bAirJump)
+		{
+			OnMoveEvent.Broadcast(EPressureMoveKind::DoubleJump);
+		}
 	}
 
 	if (bFromBar)
@@ -803,6 +816,10 @@ void UPressureMovementComponent::ProcessLanded(const FHitResult& Hit, float rema
 		if (MovementMode == MOVE_Walking)
 		{
 			EnterSlide();
+			if (CharacterOwner->HasAuthority())
+			{
+				OnMoveEvent.Broadcast(EPressureMoveKind::SlideHop);
+			}
 		}
 		StartNewPhysics(remainingTime, Iterations);
 		return;
@@ -825,7 +842,7 @@ void UPressureMovementComponent::ProcessLanded(const FHitResult& Hit, float rema
 	CharacterOwner->JumpCurrentCountPreJump = 0;
 	CharacterOwner->JumpCurrentCount = 1;
 
-	Velocity.Z = JumpZVelocity;
+	Velocity = HopVelocity(Velocity, Hit.ImpactNormal, JumpZVelocity);
 	CharacterOwner->OnJumped();
 
 	// Spend the rest of this tick in the air, as the engine's version does after landing.
@@ -1499,4 +1516,32 @@ void UPressureMovementComponent::TickComponent(float DeltaTime, ELevelTick TickT
 			IsGrappling() ? TEXT("ON") : TEXT("off"), Grapple.CooldownRemaining));
 	}
 #endif
+}
+
+bool UPressureMovementComponent::CouldWallRunSoon(bool& bOutRight, float& OutFraction) const
+{
+	if (!IsFalling() || IsWallRunning() || !UpdatedComponent || Velocity.SizeSquared2D() < FMath::Square(MinWallRunSpeed)
+		|| Velocity.Z < -MaxVerticalWallRunSpeed || IsNearFloor(MinWallRunHeight))
+	{
+		return false; // the same conditions TryWallRun needs, minus the wall being right there
+	}
+	const FVector Start = UpdatedComponent->GetComponentLocation();
+	const FVector Right = UpdatedComponent->GetRightVector().GetSafeNormal2D();
+	const float Latch = CapsuleRadius() * 2.f;
+	const float Reach = Latch * PromptReachScale;
+	bool bFound = false;
+	float Best = Reach;
+	for (const bool bRight : { true, false })
+	{
+		FHitResult Hit;
+		if (GetWorld()->LineTraceSingleByObjectType(Hit, Start, Start + (bRight ? Right : -Right) * Reach, WorldGeometry, IgnoreOwnerParams())
+			&& FMath::Abs(Hit.ImpactNormal.Z) < MaxWallNormalZ && Hit.Distance < Best)
+		{
+			Best = Hit.Distance;
+			bOutRight = bRight;
+			bFound = true;
+		}
+	}
+	OutFraction = WallPromptFraction(Best, Latch, Reach);
+	return bFound;
 }

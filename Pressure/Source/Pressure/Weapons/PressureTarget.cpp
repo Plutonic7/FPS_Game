@@ -70,12 +70,22 @@ APressureTarget::APressureTarget()
 	Number->SetHorizontalAlignment(EHTA_Center);
 	Number->SetTextRenderColor(FColor(255, 150, 40));
 	Number->SetText(FText::GetEmpty());
+
+	StateLabel = CreateDefaultSubobject<UTextRenderComponent>(TEXT("StateLabel"));
+	StateLabel->SetupAttachment(Floor);
+	StateLabel->SetRelativeLocation(FVector(0.f, 0.f, 285.f));
+	StateLabel->SetFont(Font.Object);
+	StateLabel->SetWorldSize(18.f);
+	StateLabel->SetHorizontalAlignment(EHTA_Center);
+	StateLabel->SetTextRenderColor(FColor(190, 190, 190));
+	StateLabel->SetText(FText::FromString(TEXT("BLADES OFF  [E]")));
 }
 
 void APressureTarget::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(APressureTarget, LastDamage);
+	DOREPLIFETIME(APressureTarget, bShooting);
 	DOREPLIFETIME(APressureTarget, Hits);
 	DOREPLIFETIME(APressureTarget, Health);
 }
@@ -112,6 +122,7 @@ void APressureTarget::OnRep_Health()
 void APressureTarget::BeginPlay()
 {
 	Super::BeginPlay();
+	OnRep_Shooting();
 	if (HasAuthority())
 	{
 		FTimerHandle Handle;
@@ -121,7 +132,7 @@ void APressureTarget::BeginPlay()
 
 void APressureTarget::ServerShoot()
 {
-	if (IsDown() || !CVarShoots.GetValueOnGameThread())
+	if (IsDown() || !bShooting || !CVarShoots.GetValueOnGameThread())
 	{
 		return;
 	}
@@ -184,4 +195,40 @@ void APressureTarget::Tick(float DeltaSeconds)
 		PC->GetPlayerViewPoint(Eye, Look);
 		Number->SetWorldRotation(FRotator(0.f, (Eye - Number->GetComponentLocation()).Rotation().Yaw, 0.f));
 	}
+}
+
+void APressureTarget::OnRep_Shooting()
+{
+	StateLabel->SetText(FText::FromString(bShooting ? TEXT("BLADES ON  [E]") : TEXT("BLADES OFF  [E]")));
+	StateLabel->SetTextRenderColor(bShooting ? FColor(255, 150, 40) : FColor(190, 190, 190));
+}
+
+void APressureTarget::ServerToggleShooting()
+{
+	bShooting = !bShooting;
+	OnRep_Shooting();
+}
+
+APressureTarget* APressureTarget::FindInReach(const APawn* Pawn)
+{
+	constexpr float Reach = 350.f;
+	constexpr float MinAim = 0.7f; // within about 45 degrees of where you look
+	APressureTarget* Best = nullptr;
+	float BestDistance = TNumericLimits<float>::Max();
+	if (!Pawn || !Pawn->GetWorld())
+	{
+		return nullptr;
+	}
+	const FVector Aim = Pawn->GetBaseAimRotation().Vector();
+	for (TActorIterator<APressureTarget> It(Pawn->GetWorld()); It; ++It)
+	{
+		const FVector To = It->GetActorLocation() + FVector(0.f, 0.f, 100.f) - Pawn->GetPawnViewLocation();
+		const float Distance = To.Size();
+		if (Distance <= Reach && FVector::DotProduct(Aim, To / FMath::Max(Distance, 1.f)) >= MinAim && Distance < BestDistance)
+		{
+			Best = *It;
+			BestDistance = Distance;
+		}
+	}
+	return Best;
 }

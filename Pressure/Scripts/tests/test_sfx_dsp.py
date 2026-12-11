@@ -34,10 +34,27 @@ def test_click_is_short_transient(ns):
     assert len(c) == n, "click must be padded to n samples"
 
 
+def test_ui_and_combo_sounds(ns):
+    s = ns["make_ui_and_combo_sounds"]()
+    peak = lambda name: max(abs(x) for x in s[name])
+    dur = lambda name: len(s[name]) / ns["RATE"]
+    assert peak("S_UiHover") <= 0.26 and peak("S_UiClick") <= 0.41, "menu sounds must stay quiet"
+    assert dur("S_UiHover") <= 0.04 and dur("S_UiClick") <= 0.07, "menu sounds must be short"
+    assert peak("S_PerfectParry") > 2 * peak("S_UiClick"), "perfect parry is the loudest cue"
+    assert peak("S_Parry") < peak("S_PerfectParry"), "a normal parry is quieter than a perfect one"
+    for name in ("S_RankUp_C", "S_RankUp_B", "S_RankUp_A", "S_RankUp_S", "S_Finisher"):
+        assert peak(name) <= 0.41, name + " must stay in the background"
+        assert dur(name) <= 0.62, name + " must be short"
+    assert peak("S_RankUp_C") < peak("S_RankUp_B") < peak("S_RankUp_S"), "ranks step up in level"
+    # Warm vs bright: a rank-up is mostly low frequency, the perfect parry mostly high.
+    zero_cross = lambda xs: sum(1 for a, b in zip(xs, xs[1:]) if (a < 0) != (b < 0)) / (len(xs) / ns["RATE"])
+    assert zero_cross(s["S_RankUp_A"]) < 0.5 * zero_cross(s["S_PerfectParry"]), "rank-up must sound lower than the parry"
+
+
 def main():
     ns = load()
     failures = 0
-    for name, fn in [("test_click_is_short_transient", test_click_is_short_transient)]:
+    for name, fn in [("test_click_is_short_transient", test_click_is_short_transient), ("test_ui_and_combo_sounds", test_ui_and_combo_sounds)]:
         try:
             fn(ns)
             print("PASS", name)
