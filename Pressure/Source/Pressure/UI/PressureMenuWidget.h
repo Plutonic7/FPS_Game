@@ -16,7 +16,8 @@ class UVerticalBox;
 class UWidgetSwitcher;
 
 /**
- *  Pause page: Return to game / Multiplayer / Settings / Quit, over a near-black screen.
+ *  Pause page: Return to game / Multiplayer / Settings / Quit game, over the dimmed game.
+ *  Look: black boxes with square edges and red accents (PressureMenuStyle.h), PressureTech text.
  *  Multiplayer page: host, or join by address.
  *  Settings page: Gameplay, Controls, Crosshair, Video and Audio tabs.
  *  Gameplay/controls/crosshair/audio changes apply immediately; video changes apply with

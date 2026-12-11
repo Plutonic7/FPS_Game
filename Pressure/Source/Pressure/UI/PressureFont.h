@@ -1,4 +1,5 @@
-// PRESSURE - the game's own font (drawn by ArtSource/Fonts/build_font.py).
+// PRESSURE - the game's own font (drawn by ArtSource/Fonts/build_font.py), loaded straight from the TTFs in
+// Content/Pressure/Fonts. Requested by the user for ALL in-game text: do not swap it for another face.
 
 #pragma once
 
@@ -6,7 +7,7 @@
 #include "Fonts/SlateFontInfo.h"
 #include "Misc/Paths.h"
 
-/** HUD and menu text. bTitle picks the hollow detailed weight, which only reads well at large sizes. */
+/** HUD and menu text. bTitle picks the hollow detailed weight, used only at 30 and up: it is unreadable small. */
 inline FSlateFontInfo PressureFont(float Size, bool bTitle = false)
 {
 	// Wrapped in a UFont because canvas (HUD) text is silently skipped without a font object.
@@ -21,5 +22,5 @@ inline FSlateFontInfo PressureFont(float Size, bool bTitle = false)
 	};
 	static const UFont* const Solid = Load(TEXT("PressureTech-Solid.ttf"));
 	static const UFont* const Title = Load(TEXT("PressureTech-Title.ttf"));
-	return FSlateFontInfo(bTitle ? Title : Solid, FMath::Max(1, FMath::RoundToInt(Size)));
+	return FSlateFontInfo(bTitle && Size >= 30.f ? Title : Solid, FMath::Max(1, FMath::RoundToInt(Size)));
 }

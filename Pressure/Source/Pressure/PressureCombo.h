@@ -27,6 +27,9 @@ struct FPressureCombo
 
 	TArray<FEntry> Feed; // newest first
 	int32 Score = 0;
+	/** Lifetime counters that survive Reset(), so a reader can tell what was added since it last looked. */
+	int32 TotalPushes = 0;
+	int64 TotalPoints = 0;
 
 	bool IsLive(double Now) const { return Feed.Num() > 0 && Now - LastActivity < Timeout; }
 	double IdleTime(double Now) const { return Now - LastActivity; }
@@ -123,6 +126,8 @@ private:
 			Feed.SetNum(FeedLength);
 		}
 		Score += Points;
+		++TotalPushes;
+		TotalPoints += Points;
 		LastActivity = Now;
 	}
 
