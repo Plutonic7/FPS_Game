@@ -179,7 +179,134 @@ def make_sounds():
     riff = [[0.0] * seconds(0.075 * i) + piano(f, 0.12 if i < 2 else 0.28) for i, f in enumerate((880.0, 1046.5, 1318.5))]
     sounds["S_Incoming"] = normalize(mix(*riff), 0.8)
     sounds.update(make_ui_and_combo_sounds())
+    sounds.update(make_finisher_sounds())
+    sounds.update(make_combat_feedback_sounds())
     return sounds
+
+
+def thump(f0, f1, length, decay=12.0):
+    return sine_sweep(seconds(length), f0, f1, decay)
+
+
+def noise_burst(length, alpha, attack=0.005, release=0.3):
+    """Low-passed (small alpha = darker) noise with a soft envelope."""
+    n = seconds(length)
+    return [a * e for a, e in zip(lowpass(noise(n), lambda i: alpha), envelope(n, seconds(attack), seconds(release * length), 1.5))]
+
+
+def delayed(samples, delay):
+    return [0.0] * seconds(delay) + samples
+
+
+def make_finisher_sounds():
+    """
+    Finisher sounds, layered from the choices that made the S word (Combat/PressureRules.h, FinisherSoundNames):
+      S_FinTheme_<0-14>  the opening hit's weapon (bleed, armour break, knockback, stun, slow, burn, verdict, poison, chain,
+                         flame, axe, coin, requiem, heal, hook), low and mid, soft
+      S_FinShape_<0-3>   the parent finisher's group (basic, intermediate, advanced, shoto/grapple)
+      S_FinEffect_<0-3>  the variation's effect (bleed, armour break, mark, heal), arriving a moment after the others
+      S_FinSpecial_<0-4> SMITE, GUILLOTINE, RENEWAL, SURGE, CYCLONE
+    All are quiet and short: they assist, they never cover the finisher word or the parry chime (which is high and bright).
+    """
+    s = {}
+    themes = [
+        # 0 bleed: a wet low thud
+        mix(thump(95, 45, 0.3), scale(noise_burst(0.22, 0.05), 0.5)),
+        # 1 armour break: a dull metal clank
+        mix(*(scale(sine_sweep(seconds(0.35), f, f, d), g) for f, d, g in ((310, 9.0, 1.0), (856, 13.0, 0.5), (1670, 18.0, 0.25)))),
+        # 2 knockback: a rushing whoosh with a low push
+        mix(scale(noise_burst(0.4, 0.12, 0.12, 0.6), 0.8), thump(120, 60, 0.25)),
+        # 3 stun: a low electric buzz with a few crackles
+        mix(scale(sine_sweep(seconds(0.35), 62, 62, 6.0), 0.7), scale(sine_sweep(seconds(0.35), 124, 124, 8.0), 0.4),
+            *(delayed(scale(click(seconds(0.03), 0.8, 0.002), 0.5), 0.05 * i) for i in range(1, 6))),
+        # 4 slow: a long falling sweep
+        scale(lowpass(sine_sweep(seconds(0.55), 420, 110, 3.0), lambda i: 0.3), 1.0),
+        # 5 burn: a low roar that swells
+        noise_burst(0.5, 0.06, 0.15, 0.6),
+        # 6 verdict: a gavel knock
+        mix(click(seconds(0.3), 0.5, 0.005), thump(210, 150, 0.3, 14.0)),
+        # 7 poison: a hiss with a sour falling warble
+        mix(scale(highpass(noise_burst(0.4, 0.4, 0.02, 0.9), 0.3), 0.4), scale(sine_sweep(seconds(0.4), 520, 300, 5.0), 0.4)),
+        # 8 chain: a quick rattle of metal links
+        mix(*(delayed(scale(mix(click(seconds(0.04), 0.7, 0.003), bell(1100 + 90 * (i % 3), 0.05, 40.0)), 0.6), 0.045 * i) for i in range(7))),
+        # 9 flame: crackle over a low breath
+        mix(scale(noise_burst(0.45, 0.05, 0.05, 0.7), 0.6), *(delayed(scale(click(seconds(0.02), 0.8, 0.002), 0.5), random.uniform(0.0, 0.4)) for _ in range(9))),
+        # 10 axe: a heavy chop and a short whistle
+        mix(thump(140, 55, 0.3, 11.0), scale(highpass(noise_burst(0.15, 0.5, 0.01, 0.8), 0.4), 0.4)),
+        # 11 coin: two quiet, low-ish coin rings
+        mix(scale(bell(1568, 0.3, 9.0), 0.5), delayed(scale(bell(2093, 0.3, 9.0), 0.4), 0.06)),
+        # 12 requiem: a slow low chord
+        mix(*(scale(sine_sweep(seconds(0.55), f, f, 2.0), g) for f, g in ((110, 1.0), (165, 0.6), (220, 0.4)))),
+        # 13 heal: a soft rising chord
+        mix(*(scale(sine_sweep(seconds(0.5), f, f * 1.03, 2.5), 1.0) for f in (330, 415, 494))),
+        # 14 hook: a string twang
+        mix(click(seconds(0.3), 0.5, 0.004), scale(sine_sweep(seconds(0.35), 220, 214, 6.0), 0.9), scale(sine_sweep(seconds(0.35), 440, 428, 9.0), 0.4)),
+    ]
+    for i, samples in enumerate(themes):
+        n = len(samples)
+        s["S_FinTheme_%d" % i] = normalize([a * e for a, e in zip(samples, envelope(n, seconds(0.004), seconds(0.12), 1.0))], 0.35)
+
+    shapes = [
+        thump(85, 48, 0.2),                                                  # basic: one soft thump
+        mix(thump(95, 50, 0.15), delayed(thump(80, 45, 0.18), 0.09)),        # intermediate: a double thump
+        mix(lowpass(sine_sweep(seconds(0.4), 150, 420, 1.0), lambda i: 0.4), thump(90, 50, 0.2)),  # advanced: a rising sweep and a thump
+        mix(*(scale(sine_sweep(seconds(0.3), f, f, 6.0), 0.6) for f in (523, 659))),  # shoto / grapple: a soft shimmer
+    ]
+    for i, samples in enumerate(shapes):
+        n = len(samples)
+        s["S_FinShape_%d" % i] = normalize([a * e for a, e in zip(samples, envelope(n, seconds(0.004), seconds(0.08), 1.0))], 0.28)
+
+    effects = [
+        mix(*(delayed(scale(sine_sweep(seconds(0.07), 650, 260, 6.0), 0.8), 0.1 * i) for i in range(1, 3))),   # bleed: two drips
+        mix(scale(highpass(noise_burst(0.12, 0.6, 0.002, 0.8), 0.5), 0.5), bell(2400, 0.2, 14.0)),            # armour break: a glassy crack
+        scale(sine_sweep(seconds(0.35), 880, 880, 7.0), 1.0),                                                  # mark: a plain sonar ping
+        mix(*(scale(sine_sweep(seconds(0.4), f, f * 1.05, 3.0), 0.8) for f in (294, 370, 440))),               # heal: a warm rising chord
+    ]
+    for i, samples in enumerate(effects):
+        n = len(samples)
+        body = [a * e for a, e in zip(samples, envelope(n, seconds(0.006), seconds(0.1), 1.0))]
+        s["S_FinEffect_%d" % i] = normalize(delayed(body, 0.1), 0.28)  # arrives just after the theme and shape
+
+    specials = [
+        mix(thump(110, 45, 0.4, 9.0), click(seconds(0.4), 0.7, 0.004)),                      # SMITE: a crack and a boom
+        mix(scale(highpass(noise_burst(0.12, 0.5, 0.01, 0.7), 0.5), 0.6), delayed(thump(100, 45, 0.3), 0.1)),  # GUILLOTINE: a swish, then a thud
+        mix(*(scale(sine_sweep(seconds(0.55), f, f * 1.04, 2.0), 0.8) for f in (392, 494, 587))),  # RENEWAL: a warm chord, higher than heal
+        mix(lowpass(sine_sweep(seconds(0.3), 200, 900, 2.0), lambda i: 0.3), click(seconds(0.3), 0.6, 0.003)),  # SURGE: a rising zap
+        mix(noise_burst(0.55, 0.1, 0.2, 0.5), lowpass(sine_sweep(seconds(0.55), 130, 220, 1.0), lambda i: 0.3)),  # CYCLONE: a whirl
+    ]
+    for i, samples in enumerate(specials):
+        n = len(samples)
+        s["S_FinSpecial_%d" % i] = normalize([a * e for a, e in zip(samples, envelope(n, seconds(0.006), seconds(0.12), 1.0))], 0.35)
+    return s
+
+
+# Sounds that live in a subfolder of /Game/Pressure/Audio (everything else is imported flat).
+SUBFOLDER = {"S_HitMarker": "Combat", "S_Kill": "Combat", "S_ComboFail": "Combat", "S_JumpPad": "Movement"}
+
+
+def make_combat_feedback_sounds():
+    """
+    S_HitMarker  a crisp, quiet dry tick (about 45 ms) so a stream of hits stays pleasant
+    S_Kill       a warm low thump and two short mid notes rising: heavier than a hit, far lower than the perfect-parry bell
+    S_ComboFail  a soft descending deflate (about 0.4 s): the combo word did not land
+    S_JumpPad    a springy rising boing with a short whoosh
+    """
+    s = {}
+    n = seconds(0.045)
+    s["S_HitMarker"] = normalize(mix(click(n, 0.8, 0.002), scale(sine_sweep(n, 1900, 1500, 60.0), 0.35)), 0.22)
+    kill = mix(thump(130, 55, 0.22, 10.0),
+               scale(sine_sweep(seconds(0.14), 520, 520, 12.0), 0.5),
+               delayed(scale(sine_sweep(seconds(0.2), 784, 784, 10.0), 0.5), 0.07))
+    n = len(kill)
+    s["S_Kill"] = normalize([a * e for a, e in zip(kill, envelope(n, seconds(0.003), seconds(0.08), 1.0))], 0.5)
+    fail = mix(lowpass(sine_sweep(seconds(0.4), 330, 90, 2.5), lambda i: 0.35), scale(sine_sweep(seconds(0.4), 660, 180, 3.5), 0.25))
+    n = len(fail)
+    s["S_ComboFail"] = normalize([a * e for a, e in zip(fail, envelope(n, seconds(0.01), seconds(0.15), 1.0))], 0.4)
+    pad = mix(sine_sweep(seconds(0.26), 180, 720, 4.0), scale(sine_sweep(seconds(0.26), 360, 1440, 5.0), 0.3),
+              scale(highpass(noise_burst(0.2, 0.3, 0.02, 0.8), 0.3), 0.25))
+    n = len(pad)
+    s["S_JumpPad"] = normalize([a * e for a, e in zip(pad, envelope(n, seconds(0.005), seconds(0.1), 1.0))], 0.5)
+    return s
 
 
 def bell(f, length, decay=6.0):
@@ -274,13 +401,15 @@ def write_wav(path, samples):
 def import_wav(path, name):
     task = unreal.AssetImportTask()
     task.set_editor_property("filename", path)
-    task.set_editor_property("destination_path", DEST)
+    folder = SUBFOLDER.get(name)
+    dest = DEST + "/" + folder if folder else DEST
+    task.set_editor_property("destination_path", dest)
     task.set_editor_property("destination_name", name)
     task.set_editor_property("automated", True)
     task.set_editor_property("replace_existing", True)
     task.set_editor_property("save", True)
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
-    asset_path = "{}/{}".format(DEST, name)
+    asset_path = "{}/{}".format(dest, name)
     sound = unreal.load_asset(asset_path)
     if not isinstance(sound, unreal.SoundWave):
         raise RuntimeError("Import of {} did not produce a SoundWave (got {})".format(path, sound))

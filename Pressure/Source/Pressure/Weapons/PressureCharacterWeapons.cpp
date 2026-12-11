@@ -244,7 +244,10 @@ void APressureCharacter::ServerLaunch(const FVector& Velocity)
 	if (IsLocallyControlled() || !GetController())
 	{
 		GetPressureMovement()->StopReel();
-		LaunchCharacter(Velocity, true, true);
+		{
+			TGuardValue<bool> Own(bOwnLaunch, true); // ours, not a jump pad's
+			LaunchCharacter(Velocity, true, true);
+		}
 		return;
 	}
 	PendingLaunch = FVector(FVector_NetQuantize(Velocity));
@@ -254,7 +257,10 @@ void APressureCharacter::ServerLaunch(const FVector& Velocity)
 void APressureCharacter::ClientLaunch_Implementation(FVector_NetQuantize Velocity)
 {
 	GetPressureMovement()->StopReel();
-	LaunchCharacter(Velocity, true, true);
+	{
+		TGuardValue<bool> Own(bOwnLaunch, true); // ours, not a jump pad's
+		LaunchCharacter(Velocity, true, true);
+	}
 	ServerLaunched();
 }
 
@@ -263,7 +269,10 @@ void APressureCharacter::ServerLaunched_Implementation()
 	if (PendingLaunch.IsSet())
 	{
 		GetPressureMovement()->StopReel(); // here, not earlier, so the reel ends on the same move as on their side
-		LaunchCharacter(PendingLaunch.GetValue(), true, true);
+		{
+			TGuardValue<bool> Own(bOwnLaunch, true); // ours, not a jump pad's
+			LaunchCharacter(PendingLaunch.GetValue(), true, true);
+		}
 		PendingLaunch.Reset();
 	}
 }

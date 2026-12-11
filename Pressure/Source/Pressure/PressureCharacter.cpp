@@ -243,6 +243,7 @@ const TCHAR* APressureCharacter::SfxAssetName(ESfx Sfx)
 	case ESfx::GrappleRelease: return TEXT("S_GrappleRelease");
 	case ESfx::WallRunLoop:    return TEXT("S_WallRunLoop");
 	case ESfx::BarGrab:        return TEXT("S_BarGrab");
+	case ESfx::JumpPad:        return TEXT("Movement/S_JumpPad");
 	default:                   return TEXT("");
 	}
 }
@@ -864,4 +865,22 @@ void APressureCharacter::DoJumpEnd()
 
 	// pass StopJumping to the character
 	StopJumping();
+}
+
+void APressureCharacter::LaunchCharacter(FVector LaunchVelocity, bool bXYOverride, bool bZOverride)
+{
+	Super::LaunchCharacter(LaunchVelocity, bXYOverride, bZOverride);
+	if (bOwnLaunch)
+	{
+		return;
+	}
+	// A jump pad: the sound on every machine that sees it, the combo points (D only) on the server.
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		PlaySfx(ESfx::JumpPad, 0.8f);
+	}
+	if (HasAuthority() && GetPressureMovement())
+	{
+		GetPressureMovement()->OnMoveEvent.Broadcast(EPressureMoveKind::JumpPad);
+	}
 }

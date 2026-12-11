@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "Combat/PressureRules.h"
 #include "PressureHUD.generated.h"
 
 class APressureCharacter;
@@ -39,10 +40,12 @@ public:
 
 	/** Flashes the hit marker. Call when one of your attacks damages something; bKill for the killing blow. */
 	void ShowHitMarker(bool bKill = false);
+	/** Play a sound under /Game/Pressure/Audio, e.g. "Combat/S_Kill". */
+	void PlayCombatSound(const TCHAR* Name, float Volume = 1.f);
 	/** A line in the combo feed; the same label again ticks its counter. */
 	void AddFeed(const FString& Label, int32 Count, bool bTrick);
 	/** The finisher word crashes into the title spot. bShatter: the weak one, breaking up the unfinished letters. */
-	void ShowFinisher(const FString& Word, bool bShatter);
+	void ShowFinisher(const FString& Word, bool bShatter, const FPressureRules::FFinisherSound& Sound);
 	/** Someone's ultimate is winding up on you. */
 	void ShowWarning(const FString& Word, float Seconds);
 	/** A short line under the crosshair, e.g. why a key did nothing. */

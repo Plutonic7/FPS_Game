@@ -3,12 +3,13 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Combat/PressureSWordData.h"
 #include "Weapons/PressureArsenal.h"
 #include "Weapons/PressureLoadout.h"
 
 enum class EPressureTrick : uint8 { PerfectParry, Rocket, Greatsword, Parry, AxeSmack, Coin, Count };
-/** WallRun, Slide and Grapple are held (points per second); the next five are one-off bursts; Momentum is paid by speed. */
-enum class EPressureMoveKind : uint8 { WallRun, Slide, Grapple, DoubleJump, Dash, Mantle, WallBounce, SlideHop, Momentum, Count };
+/** WallRun, Slide and Grapple are held (points per second); DoubleJump to SlideHop and JumpPad are one-off bursts; Momentum is paid by speed. */
+enum class EPressureMoveKind : uint8 { WallRun, Slide, Grapple, DoubleJump, Dash, Mantle, WallBounce, SlideHop, Momentum, JumpPad, Count };
 
 struct FPressureRules
 {
@@ -117,6 +118,7 @@ struct FPressureRules
 		{
 		case EPressureMoveKind::DoubleJump: return 0.5f;
 		case EPressureMoveKind::Dash:
+		case EPressureMoveKind::JumpPad:
 		case EPressureMoveKind::Mantle:     return 1.f;
 		case EPressureMoveKind::WallBounce: return 1.5f;
 		case EPressureMoveKind::SlideHop:   return 2.f;
@@ -125,7 +127,7 @@ struct FPressureRules
 	}
 	static const TCHAR* MoveWord(EPressureMoveKind Kind)
 	{
-		static const TCHAR* Words[] = { TEXT("WALL RUN"), TEXT("SLIDE"), TEXT("GRAPPLE"), TEXT("DOUBLE JUMP"), TEXT("DASH"), TEXT("MANTLE"), TEXT("WALL BOUNCE"), TEXT("SLIDE HOP"), TEXT("MOMENTUM") };
+		static const TCHAR* Words[] = { TEXT("WALL RUN"), TEXT("SLIDE"), TEXT("GRAPPLE"), TEXT("DOUBLE JUMP"), TEXT("DASH"), TEXT("MANTLE"), TEXT("WALL BOUNCE"), TEXT("SLIDE HOP"), TEXT("MOMENTUM"), TEXT("JUMP PAD") };
 		return Words[static_cast<int32>(Kind)];
 	}
 	/** Speed pays from 1000 (nothing) up to 1600 (the full wall-run rate); only horizontal speed counts. */
@@ -166,14 +168,38 @@ struct FPressureRules
 		return W < EPressureWeapon::Count ? Words[static_cast<int32>(W)] : TEXT("RUPTURE");
 	}
 
+	// ---- the S words tree (Combat/PressureSWordData.h, from the user's tree of 2026-12-11)
+	/** 0 Basic, 1 Intermediate, 2 Advanced, 3 Shoto / Grapple: how a weapon counts in the tree. */
+	static int32 SGroup(EPressureWeapon W)
+	{
+		return W == EPressureWeapon::Shoto || W == EPressureWeapon::Grapple ? 3 : Tier(W) == 2 ? 1 : Tier(W) == 6 ? 2 : 0;
+	}
+	/** The 2nd group's parent finisher for an opening hit (null if either weapon is not set). */
+	static const TCHAR* ParentWord(EPressureWeapon Opening, EPressureWeapon Second)
+	{
+		return Opening < EPressureWeapon::Count && Second < EPressureWeapon::Count ? PressureSWordData::Parents[static_cast<int32>(Opening)][SGroup(Second)] : nullptr;
+	}
+	/** One of the 240 S words (null if any weapon is not set). The 3rd group's variation also adds bleed / armour break / mark / heal. */
+	static const TCHAR* TreeWord(EPressureWeapon Opening, EPressureWeapon Second, EPressureWeapon Third)
+	{
+		return Opening < EPressureWeapon::Count && Second < EPressureWeapon::Count && Third < EPressureWeapon::Count
+			? PressureSWordData::Words[static_cast<int32>(Opening)][SGroup(Second)][SGroup(Third)] : nullptr;
+	}
+
+	/** The word spelled as the A bar fills: the parent finisher; a Railcannon or Greatsword A hit keeps its own word from any path. */
 	static FString UltimateWord(EPressureWeapon Element, EPressureWeapon Shape)
 	{
 		if (Shape == EPressureWeapon::Railcannon) { return TEXT("LANCE"); }
 		if (Shape == EPressureWeapon::Greatsword) { return TEXT("CLEAVE"); }
-		return ElementWord(Element);
+		const TCHAR* Parent = ParentWord(Element, Shape);
+		return Parent ? FString(Parent) : FString(ElementWord(Element));
 	}
 
-	/** What the S hit names the finisher. bCyclone: a smacked axe made it. */
+	/**
+	 *  What the S hit names the finisher. bCyclone: a smacked axe made it. A Railcannon, Greatsword, Shoto or Grapple S hit
+	 *  keeps its own word from any path (the tree's SVG lists them as "special S hits"), so the tree's mark / heal variations
+	 *  are shadowed by them for now; a Basic or Intermediate S hit gives the tree word.
+	 */
 	static FString FinisherWord(EPressureWeapon Element, EPressureWeapon Shape, EPressureWeapon Payoff, bool bCyclone)
 	{
 		if (bCyclone) { return TEXT("CYCLONE"); }
@@ -183,8 +209,62 @@ struct FPressureRules
 		case EPressureWeapon::Grapple: return TEXT("SURGE");
 		case EPressureWeapon::Railcannon: return TEXT("SMITE");
 		case EPressureWeapon::Greatsword: return TEXT("GUILLOTINE");
-		default: return UltimateWord(Element, Shape);
+		default:
+			{
+				const TCHAR* Word = TreeWord(Element, Shape, Payoff);
+				return Word ? FString(Word) : UltimateWord(Element, Shape);
+			}
 		}
+	}
+
+	/**
+	 *  The sound of a finisher is layered from its choices, so each of the 240 words sounds different without 240 files:
+	 *  Theme (the opening hit's weapon, 0-14) + Shape (the parent's group, 0-3) + Effect (the variation's group, 0-3), or one of
+	 *  the five special words (0 SMITE, 1 GUILLOTINE, 2 RENEWAL, 3 SURGE, 4 CYCLONE). All -1: no layers (a weak finisher).
+	 */
+	struct FFinisherSound
+	{
+		int32 Theme = -1;
+		int32 Shape = -1;
+		int32 Effect = -1;
+		int32 Special = -1;
+		bool IsNone() const { return Theme < 0 && Special < 0; }
+	};
+	static FFinisherSound FinisherSoundFor(EPressureWeapon Element, EPressureWeapon Shape, EPressureWeapon Payoff, bool bCyclone)
+	{
+		FFinisherSound Sound;
+		if (bCyclone) { Sound.Special = 4; return Sound; }
+		switch (Payoff)
+		{
+		case EPressureWeapon::Greatsword: Sound.Special = 1; return Sound;
+		case EPressureWeapon::Railcannon: Sound.Special = 0; return Sound;
+		case EPressureWeapon::Shoto: Sound.Special = 2; return Sound;
+		case EPressureWeapon::Grapple: Sound.Special = 3; return Sound;
+		default: break;
+		}
+		if (Element < EPressureWeapon::Count)
+		{
+			Sound.Theme = static_cast<int32>(Element);
+			Sound.Shape = Shape < EPressureWeapon::Count ? SGroup(Shape) : 0;
+			Sound.Effect = Payoff < EPressureWeapon::Count ? SGroup(Payoff) : 0;
+		}
+		return Sound;
+	}
+	/** The sound assets to play together for a finisher (under /Game/Pressure/Audio). */
+	static TArray<FString> FinisherSoundNames(const FFinisherSound& Sound)
+	{
+		TArray<FString> Names;
+		if (Sound.Special >= 0)
+		{
+			Names.Add(FString::Printf(TEXT("S_FinSpecial_%d"), Sound.Special));
+		}
+		else if (Sound.Theme >= 0)
+		{
+			Names.Add(FString::Printf(TEXT("S_FinTheme_%d"), Sound.Theme));
+			Names.Add(FString::Printf(TEXT("S_FinShape_%d"), Sound.Shape));
+			Names.Add(FString::Printf(TEXT("S_FinEffect_%d"), Sound.Effect));
+		}
+		return Names;
 	}
 
 	/** The short path description under the title as it builds. */

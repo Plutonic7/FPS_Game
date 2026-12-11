@@ -377,4 +377,68 @@ bool FRulesWallPrompt::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesSWordsTree, "Pressure.Combo.SWordsTree", RulesFlags)
+bool FRulesSWordsTree::RunTest(const FString&)
+{
+	using W = EPressureWeapon;
+	// The user's own examples: Saw opening, Intermediate second hit = HEMORRHAGE; then a Basic hit = BLEEDOUT (+ bleed).
+	TestEqual(TEXT("parent"), FString(FPressureRules::ParentWord(W::Saw, W::Nailgun)), FString(TEXT("HEMORRHAGE")));
+	TestEqual(TEXT("variation"), FString(FPressureRules::TreeWord(W::Saw, W::Nailgun, W::Shotgun)), FString(TEXT("BLEEDOUT")));
+	TestEqual(TEXT("armour break variation"), FString(FPressureRules::TreeWord(W::Saw, W::Nailgun, W::HandCannon)), FString(TEXT("ARTERIAL")));
+	TestEqual(TEXT("Shotgun opening, Shoto second: WHIRLWIND"), FString(FPressureRules::ParentWord(W::Shotgun, W::Shoto)), FString(TEXT("WHIRLWIND")));
+	TestEqual(TEXT("... then Basic: TWISTER (the SVG's own example)"), FString(FPressureRules::TreeWord(W::Shotgun, W::Grapple, W::Saw)), FString(TEXT("TWISTER")));
+	TestEqual(TEXT("groups"), FPressureRules::SGroup(W::Saw) + 10 * FPressureRules::SGroup(W::Coin) + 100 * FPressureRules::SGroup(W::Greatsword) + 1000 * FPressureRules::SGroup(W::Grapple), 3 * 1000 + 2 * 100 + 1 * 10 + 0);
+
+	// All 240 words and 60 parents are filled in; the words are all different from each other (a repeat would hide a sound).
+	TSet<FString> Seen;
+	int32 Count = 0;
+	for (int32 O = 0; O < 15; ++O)
+	{
+		for (int32 P = 0; P < 4; ++P)
+		{
+			TestTrue(TEXT("parent is a word"), FCString::Strlen(PressureSWordData::Parents[O][P]) > 2);
+			Seen.Add(PressureSWordData::Parents[O][P]);
+			for (int32 V = 0; V < 4; ++V)
+			{
+				TestTrue(TEXT("word is a word"), FCString::Strlen(PressureSWordData::Words[O][P][V]) > 2);
+				Seen.Add(PressureSWordData::Words[O][P][V]);
+				++Count;
+			}
+		}
+	}
+	TestEqual(TEXT("240 words"), Count, 240);
+	TestEqual(TEXT("all 300 words (240 + 60 parents) are different"), Seen.Num(), 300);
+
+	// Special S hits keep their own words from any path; Basic and Intermediate S hits give the tree word.
+	TestEqual(TEXT("SMITE"), FPressureRules::FinisherWord(W::Saw, W::Nailgun, W::Railcannon, false), FString(TEXT("SMITE")));
+	TestEqual(TEXT("CYCLONE"), FPressureRules::FinisherWord(W::Saw, W::Nailgun, W::Shotgun, true), FString(TEXT("CYCLONE")));
+	TestEqual(TEXT("S word from the tree"), FPressureRules::FinisherWord(W::Saw, W::Nailgun, W::Shotgun, false), FString(TEXT("BLEEDOUT")));
+	TestEqual(TEXT("A word is the parent"), FPressureRules::UltimateWord(W::Saw, W::Nailgun), FString(TEXT("HEMORRHAGE")));
+	TestEqual(TEXT("A Railcannon hit is LANCE"), FPressureRules::UltimateWord(W::Saw, W::Railcannon), FString(TEXT("LANCE")));
+	TestEqual(TEXT("a parry S (no payoff) falls back to the parent"), FPressureRules::FinisherWord(W::Saw, W::Nailgun, W::Count, false), FString(TEXT("HEMORRHAGE")));
+
+	// Sounds: three layers for a tree word, one for a special word, none for a weak finisher; every word's layers differ.
+	const FPressureRules::FFinisherSound Bleedout = FPressureRules::FinisherSoundFor(W::Saw, W::Nailgun, W::Shotgun, false);
+	const TArray<FString> Layers = FPressureRules::FinisherSoundNames(Bleedout);
+	TestEqual(TEXT("three layers"), Layers.Num(), 3);
+	TestEqual(TEXT("theme is the opening's"), Layers[0], FString(TEXT("S_FinTheme_0")));
+	TestEqual(TEXT("shape is the parent's group (intermediate)"), Layers[1], FString(TEXT("S_FinShape_1")));
+	TestEqual(TEXT("effect is the variation's group (basic = bleed)"), Layers[2], FString(TEXT("S_FinEffect_0")));
+	TestEqual(TEXT("a special word has one sound"), FPressureRules::FinisherSoundNames(FPressureRules::FinisherSoundFor(W::Saw, W::Nailgun, W::Greatsword, false)).Num(), 1);
+	TestEqual(TEXT("a weak finisher has none"), FPressureRules::FinisherSoundNames(FPressureRules::FFinisherSound()).Num(), 0);
+	TSet<FString> Combos;
+	for (int32 O = 0; O < 15; ++O)
+	{
+		for (int32 P : { static_cast<int32>(W::Saw), static_cast<int32>(W::HandCannon), static_cast<int32>(W::Railcannon), static_cast<int32>(W::Shoto) })
+		{
+			for (int32 V : { static_cast<int32>(W::Saw), static_cast<int32>(W::HandCannon) }) // the two reachable variations
+			{
+				Combos.Add(FString::Join(FPressureRules::FinisherSoundNames(FPressureRules::FinisherSoundFor(static_cast<W>(O), static_cast<W>(P), static_cast<W>(V), false)), TEXT("+")));
+			}
+		}
+	}
+	TestEqual(TEXT("each of the 120 reachable words has its own layer combination"), Combos.Num(), 120);
+	return true;
+}
+
 #endif

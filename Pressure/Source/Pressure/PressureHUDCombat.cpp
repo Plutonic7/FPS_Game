@@ -66,6 +66,15 @@ void APressureHUD::ShowHitMarker(bool bKill)
 {
 	HitMarkerTime = Time;
 	bHitMarkerKill = bKill;
+	PlayCombatSound(bKill ? TEXT("Combat/S_Kill") : TEXT("Combat/S_HitMarker"));
+}
+
+void APressureHUD::PlayCombatSound(const TCHAR* Name, float Volume)
+{
+	if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, *(FString(TEXT("/Game/Pressure/Audio/")) + Name)))
+	{
+		UGameplayStatics::PlaySound2D(this, Sound, Volume);
+	}
 }
 
 void APressureHUD::AddFeed(const FString& Label, int32 Count, bool bTrick)
@@ -94,16 +103,22 @@ void APressureHUD::AddFeed(const FString& Label, int32 Count, bool bTrick)
 	}
 }
 
-void APressureHUD::ShowFinisher(const FString& Word, bool bShatter)
+void APressureHUD::ShowFinisher(const FString& Word, bool bShatter, const FPressureRules::FFinisherSound& Sound)
 {
 	FinisherText = Word;
 	FinisherTime = Time;
 	bFinisherShatter = bShatter;
 	bFeedEnded = true;
 	FeedEndTime = Time;
-	if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/S_Finisher")))
+	// The finisher sound is layered from the choices that made the word (theme + shape + effect), or one of the special words'.
+	// A weak finisher has none of those and stays silent: the combo-failed sound covers it.
+	const TArray<FString> Names = FPressureRules::FinisherSoundNames(Sound);
+	for (const FString& Name : Names)
 	{
-		UGameplayStatics::PlaySound2D(this, Sound);
+		if (USoundBase* Layer = LoadObject<USoundBase>(nullptr, *(FString(TEXT("/Game/Pressure/Audio/")) + Name)))
+		{
+			UGameplayStatics::PlaySound2D(this, Layer);
+		}
 	}
 }
 
@@ -399,6 +414,13 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 		}
 		Row(KeyName(S_::ActionMelee), EPressureWeapon::Shoto);
 		Row(KeyName(S_::ActionGrapple), EPressureWeapon::Grapple);
+	}
+
+	// At C from movement alone, only a weapon hit carries the combo on.
+	if (Combo.Rank == 1 && !Combo.bTree)
+	{
+		const float Pulse = Calm() ? 1.f : 0.65f + 0.35f * FMath::Sin(Time * 2.f * PI * 2.f);
+		Text(TEXT("USE A WEAPON TO CONTINUE THE COMBO"), Center.X, Center.Y + S(95.f), S(20.f), HudWithAlpha(HudWhite, Pulse), 1, true);
 	}
 
 	// A wall run is possible: steer along the wall. Shows on the wall's side, the bar fills as you close in.

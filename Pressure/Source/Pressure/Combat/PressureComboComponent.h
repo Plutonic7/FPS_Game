@@ -106,7 +106,10 @@ private:
 	UFUNCTION(Client, Reliable)
 	void ClientFeed(EPressureWeapon Attack, int32 Count, bool bTrick, const FString& Label);
 	UFUNCTION(Client, Reliable)
-	void ClientFinisher(const FString& Word, bool bShatter);
+	void ClientFinisher(const FString& Word, bool bShatter, int32 Theme, int32 Shape, int32 Effect, int32 Special);
+	/** Owner: the combo ran out before reaching the full S word. */
+	UFUNCTION(Client, Unreliable)
+	void ClientComboFailed();
 	UFUNCTION(Client, Reliable)
 	void ClientWarn(float Seconds, const FString& Word);
 	UFUNCTION(Client, Reliable)

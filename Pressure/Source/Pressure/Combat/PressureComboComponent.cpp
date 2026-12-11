@@ -247,6 +247,7 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 		State.Reset();
 		if (Ended >= 2)
 		{
+			ClientComboFailed();
 			RestoreCooldowns();
 		}
 		else
@@ -473,6 +474,7 @@ void UPressureComboComponent::Finisher(const FPressureStrike& Strike)
 	const bool bParryS = Strike.Trick == EPressureTrick::Parry || Strike.Trick == EPressureTrick::PerfectParry;
 	const EPressureWeapon Payoff = bParryS ? EPressureWeapon::Count : State.Payoff;
 	const FString Word = FPressureRules::FinisherWord(State.Element, State.Shape, Payoff, Strike.bSmacked);
+	const FPressureRules::FFinisherSound Sound = FPressureRules::FinisherSoundFor(State.Element, State.Shape, Payoff, Strike.bSmacked);
 	const bool bHadBoost = bBoost;
 	bBoost = false;
 
@@ -507,7 +509,7 @@ void UPressureComboComponent::Finisher(const FPressureStrike& Strike)
 	}
 	State.Reset();
 	RestoreCooldowns();
-	ClientFinisher(Word, false);
+	ClientFinisher(Word, false, Sound.Theme, Sound.Shape, Sound.Effect, Sound.Special);
 }
 
 void UPressureComboComponent::WeakFinisher(int32 Rank)
@@ -527,7 +529,7 @@ void UPressureComboComponent::WeakFinisher(int32 Rank)
 			Damage(Victim, Dealt, Victim->GetActorLocation(), FVector::UpVector);
 		}
 	}
-	ClientFinisher(FString::Printf(TEXT("WEAK %s"), FPressureRules::ElementWord(State.Element)), true);
+	ClientFinisher(FString::Printf(TEXT("WEAK %s"), FPressureRules::ElementWord(State.Element)), true, -1, -1, -1, -1);
 }
 
 void UPressureComboComponent::Heal(float Amount)
@@ -580,11 +582,24 @@ void UPressureComboComponent::ClientFeed_Implementation(EPressureWeapon Attack, 
 	}
 }
 
-void UPressureComboComponent::ClientFinisher_Implementation(const FString& Word, bool bShatter)
+void UPressureComboComponent::ClientFinisher_Implementation(const FString& Word, bool bShatter, int32 Theme, int32 Shape, int32 Effect, int32 Special)
 {
 	if (APressureHUD* HUD = HudOf(Character()))
 	{
-		HUD->ShowFinisher(Word, bShatter);
+		FPressureRules::FFinisherSound Sound;
+		Sound.Theme = Theme;
+		Sound.Shape = Shape;
+		Sound.Effect = Effect;
+		Sound.Special = Special;
+		HUD->ShowFinisher(Word, bShatter, Sound);
+	}
+}
+
+void UPressureComboComponent::ClientComboFailed_Implementation()
+{
+	if (APressureHUD* HUD = HudOf(Character()))
+	{
+		HUD->PlayCombatSound(TEXT("Combat/S_ComboFail"));
 	}
 }
 
