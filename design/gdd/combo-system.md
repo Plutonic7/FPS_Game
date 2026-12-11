@@ -1,6 +1,6 @@
 # PRESSURE: combo system (design)
 
-Status: APPROVED for the first two build stages before the 13-15 hit guarantee was added; that and the advanced-weapon changes are not re-reviewed (Game Studios, 2026-12-11; see `reviews/combo-system-review-log.md`). Decided with Declan in a planning chat. Nothing here is built.
+Status: NEEDS REVISION (Game Studios full review of the whole document, 2026-12-11; see `reviews/combo-system-review-log.md`). Decided with Declan in a planning chat. Nothing here is built.
 
 Values marked **[P]** are proposals that nobody has confirmed. All numbers are starting values for playtests.
 
@@ -32,16 +32,16 @@ You are a movement fighter who writes your own kill in real time. The game keeps
 2. At C your first hit on an enemy is the **opening hit**.
 3. Weapons then light up in alternating groups: basic (1-3), then heavier (4-6). If no heavier weapon is carried and ready, the shoto and grapple light instead.
 4. Points fill the bar, and landed hits guarantee it: a combo of 13-15 hits, depending on its tree, always reaches S (see Formulas). The hit that ranks you up, by either route, counts as that rank's choice **[P]**.
-5. During a combo only lit weapons can be used. Grapple movement and parry are never locked. The grapple counts as a combo step only when lit. A **grapple step** is a grapple that latches while the last enemy you damaged is within 15 m and in sight; it deals no damage. The grapple's cooldown clears whenever it lights **[P]**.
+5. During a combo only lit weapons can be used. Grapple movement and parry are never locked. The grapple counts as a combo step only when lit. A **grapple step** is a grapple that latches while the last enemy you damaged is within 15 m and in sight; it deals no damage but counts as a landed hit **[P]**. The grapple's cooldown clears whenever it lights **[P]**.
 6. A missed shot does not change what is lit. Weapons lock only from the opening hit onward **[P]**. If no lit weapon is usable, every ready weapon lights **[P]**.
-6a. One trigger pull, swing or burst is at most one hit and one damage event, however many pellets or nails land **[P]**.
+6a. One trigger pull, swing or burst is at most one hit and one damage event, however many pellets or nails land **[P]**. Exception: two parried coins are one hit but two damage events **[P]**.
 7. The combo belongs to the attacker, not to a target: switching enemies keeps it.
 8. Rank only goes up. The meter never steps down.
 9. A combo ends when its timer runs out, when its S finisher fires, or on death. It then resets to D.
 10. If it ends at B or A without reaching S, a weaker finisher fires on the last enemy damaged **[P: target]**, with its type set by the opening hit. Ending at C gives nothing. Death gives nothing.
 11. If a combo reached at least B **[P]**, all weapon cooldowns and charges are restored when it ends.
 
-Typical route, in Declan's own example: basic, advanced, basic (B), advanced, basic (A), advanced (S). It is a rhythm, not a fixed hit count.
+Typical route, in Declan's own example: basic, advanced, basic (B), advanced, basic (A), advanced (S). It shows the rhythm of lit weapons, not the rank at each hit: an advanced hit ranks up at once, so with advanced weapons S can take about 5 hits.
 
 ### Paths and finishers
 
@@ -79,7 +79,8 @@ A finisher is built from three choices:
 
 ### Parry
 
-- V parries while the parry prompt is showing, and swings the shoto otherwise **[P]**.
+- V does one thing per press, in this order: parry an incoming enemy shot, smack your returning axe, parry your hovering coin, swing the shoto **[P]**.
+- Hitting your own axe or coin is not a parry: no parry score, perfect parry or timer refill from it **[P]**. A normal parry's score and refill pay on reflecting; the perfect-parry trick pays when the returned shot hits **[P]**.
 - Only travelling projectiles can be parried (rockets, nails, saw blades, knives, the axe). Instant-hit weapons cannot.
 - The prompt appears left of and below the crosshair, lasts under 1 s, and only when there is time to react. A burst gets one prompt.
 - Success reflects the shot, adds score and refills the combo timer. It is not a sequence step. Missing has no extra penalty.
@@ -89,7 +90,7 @@ A finisher is built from three choices:
 
 ### Axe
 
-- Thrown forward, it flies out and returns to you. Only one can be out **[P]**.
+- Thrown forward, it flies out and returns to you. Only one can be out **[P]**. During a combo, throwing it needs it to be lit **[P]**.
 - Swinging the shoto (V) at your returning axe fires it forward again, much faster. This is never locked by the lit rule and shows the parry prompt **[P]**.
 - The smacked axe homes gently on the enemy nearest your crosshair **[P: which enemy]**, shown by the homing marker as it returns to you.
 - A smacked axe that hits an enemy **counts as a combo hit**: toward the meter and the 13-15, as an intermediate hit with the trick bonus, whatever is lit **[P]**. Repeats follow the trick halving. No automatic rank jump and no kill below A **[P]**. Speed has a ceiling **[P]**.
@@ -99,7 +100,7 @@ A finisher is built from three choices:
 ### Coin
 
 - Using it flicks a coin into the air in front of you. By itself it does no damage.
-- **Shoot it** midair: the coin launches at the target **much faster**, with subtle homing and the homing marker. It is the quick, single, full-damage option; parrying sends two slower coins.
+- **Shoot it** midair: the coin launches at the target **much faster**, with subtle homing and the homing marker. It is the quick, single option; parrying sends two slower coins.
 - **Parry it** with the shoto (V): two coins launch instead, each at reduced damage (60% of a shot coin **[P]**).
 - **Hover:** the flicked coin stays on the middle left of your screen wherever you move or look. It slows slightly as it falls, giving you time to choose, and expires after 1 s. If you do nothing you catch it again: the attack resets and no charge is spent. Nothing else slows down.
 - Because the coin moves with your view you cannot aim at it: while it hovers, fire shoots it and V parries it **[P]**.
@@ -121,12 +122,12 @@ A trick pays only if it hits an enemy. The rank jump and kill apply once per com
 - Meter in the top right, in from the corner, tilted rising to the right: big coloured title, bar with the heal or boost amount, then a feed, newest on top, tilted with the meter and without a background box. Each attack has one line per combo with a counter, such as `NAIL HITS (X5)` after a full five-nail burst and `(X10)` after two; the counter counts every nail or pellet that lands in a hit that counts. Each new one ticks it up, pops it and moves it to the top, even if other attacks came between **[P]**. The counter is display only: a whole burst or blast is still one hit toward the 13-15 and one damage event. Ordinary lines are white; tricks and special moves are orange. The whole meter stays on screen and noticeable in peripheral vision; nothing overlaps it.
 - All text uses the PressureTech font.
 - On a rank up the new word slams into the old one and shatters it (about 0.25 s). The title shakes harder as rank grows.
-- **Finisher word build:** in the PressureTech font, like all combo text, including every letter, the crashing word and the shattered pieces; at A, the title spot spells out the finisher word one letter at a time, in order, as the bar fills (the path name moves to a smaller line under it **[P]**). On reaching S the finished word crashes into the same spot and the finisher goes off. The letters spell the ultimate for your element and shape; if the S hit picks heal, boost or a special finisher, that word smashes through the letters instead **[P]**. A combo that ends at A shatters the unfinished letters as the weak finisher fires **[P]**.
+- **Finisher word build:** in the PressureTech font, like all combo text, including every letter, the crashing word and the shattered pieces; at A, the title spot spells out the finisher word one letter at a time, in order, as the bar fills (the path name moves to a smaller line under it **[P]**). On reaching S the finished word crashes into the same spot and the finisher goes off. The letters spell the ultimate for your element and shape; if the S hit picks heal, boost, SMITE, GUILLOTINE, CYCLONE or another special finisher, that word smashes through the letters instead **[P]**. A combo that ends at A shatters the unfinished letters as the weak finisher fires **[P]**.
 - Lit weapon slots at the bottom get a subtle electric aura noticeable in peripheral vision, fading as time runs out, coloured by tier **[P]**.
 - New segmented health bar: 7 blocks of 50, damage trail, green heal fill, red pulse under 25% **[P]**.
-- **Enemy health bar:** when you can see an enemy within range (25 m **[P]**), a wide bar appears at the top centre, labelled with that player's name, and tracks their health in real time, with a pale trail on fresh damage. It needs line of sight and hides when they leave range or cover. With several in view it shows the one nearest your crosshair **[P]**. It shows health only: no rank or other combo information. It stays clear of the combo meter.
-- One reduce-motion and reduce-flashing setting covers shake, aura, word shatter, rally fire, health pulse and finisher effects; no more than three flashes a second **[P]**.
-- Lit state and tier never rely on colour alone, and the next lit slots also show beside the crosshair **[P]**.
+- **Enemy health bar:** when you can see an enemy within range (25 m **[P]**), a wide bar appears at the top centre, labelled with that player's name, and tracks their health in real time, with a pale trail on fresh damage. It needs line of sight and hides when they leave range or cover. With several in view it shows the one nearest your crosshair, but while your homing attack is flying it follows the bracketed target **[P]**. It shows health only: no rank or other combo information. It stays clear of the combo meter.
+- One reduce-motion and reduce-flashing setting covers shake, aura, word shatter, letter build, word crash, feed pop, bracket tightening, rally fire, health pulse and finisher effects (brackets stay visible); no more than three flashes a second **[P]**.
+- Lit state and tier never rely on colour alone, and the next lit slots also show to the right of the crosshair **[P]**. Trick lines carry a symbol as well as orange, and a draining timer line sits under the meter bar **[P]**.
 - Feedback for: pressing a locked or empty weapon, damage held at 1 health, timer cut by a hit, combo ended, weak finisher, cooldowns restored **[P]**.
 - Controller **[P]**: one button cycles lit weapons, dedicated parry/shoto and grapple buttons, all remappable.
 
@@ -157,7 +158,7 @@ Damage grows about 4x per rank. Weapons vary around these values (not yet define
 - Repeated movement **[P]**: the same movement again in one combo (including D) earns 100%, 50%, then 25% from there on.
 - Repeated tricks and parries, rallies included **[P]**: the same one again in one combo scores 100%, 50%, 25% and keeps halving, with no floor and no reset on rank up.
 - Bar size per step: D to C 45, C to B 50, B to A 60, A to S 75. Overflow does not carry over. A bar fills when points are equal to or above its size, and the opening hit counts as a different attack.
-- **Hit guarantee:** rank also goes up when the combo's landed hits, counting the opening hit, reach the marks below, whatever the points. The tree is set by the opening hit; which tree gets which length is **[P]**. Points and rank-jump tricks can get there sooner, never later.
+- **Hit guarantee:** rank also goes up when the combo's landed hits, counting the opening hit, reach the marks below, whatever the points. The tree is set by the opening hit; which tree gets which length is **[P]**. Points and rank-jump tricks can get there sooner, never later. A mark sets a minimum rank: it never adds a rank on top of one that points already gave **[P]**.
 
 | Tree (opening hit) | B at hit | A at hit | S at hit |
 |---|---|---|---|
@@ -190,6 +191,7 @@ Damage grows about 4x per rank. Weapons vary around these values (not yet define
 - **Grapple:** today it is an item some loadouts lack, with a 6 s cooldown. It must be given to everyone and its cooldown cleared when it lights.
 - **Not in the game yet:** teams (needed for 3v3 "enemy" rules; allies take no damage and give no points **[P]**), per-player server state that survives respawn, and lag compensation for parry and midair shots.
 - **Existing code to close first:** `ServerPressureDamage` lets any client heal itself.
+- **For the technical design (server):** a volley ID and resolve time for multi-projectile hits, the server's own hit order, a server window for the coin choice, and server-chosen homing targets and axe-smack judging.
 - **Build order:** teams and player state; server combo and damage floor; lit locking with prediction; loadout and shoto; parry; rallies and midair tricks; finishers, unlocks and pickups. Test each at 50, 100 and 150 ms with a playing host.
 - **New work:** the Coin, the Axe, Throwing Knives, Chain Whip, Flame Arm, shoto, parry and reflect, shootable rockets and greatsword, map pickups, death-screen weapon pick, health bar, meter rebuild.
 - **Plan.md** conflicts: STAGGER combat, SS team combos and identical base stats are not covered here.
@@ -201,7 +203,7 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 ## Acceptance Criteria
 
 1. A C-rank hit, a C-rank burn and a weak finisher from a combo ending at B, each dealing more than the target's remaining health, all leave the target at 1.
-2. a) A combo whose timer reaches zero shows rank D. b) Ending at B or A fires exactly one weak finisher. c) Ending at C fires none.
+2. a) A combo whose timer reaches zero shows rank D. b) Ending by timer at B or A fires exactly one weak finisher. c) Ending at C fires none.
 3. After the opening hit, pressing an unlit weapon does not fire it; parry and grapple movement still work.
 4. From A with 74 of 75 bar points, with starting gear and again with a full loadout, a weapon hit, a shoto hit and a grapple step give ultimate, heal and boost.
 5. After a combo of at least B ends, every carried weapon has full charges and no cooldown.
@@ -210,7 +212,7 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 8. With the server's record at C, a client claiming S deals 2 damage and fires no finisher; a parry claimed for a shot the server never gave a parry window does not reflect it.
 9. All combo text renders in PressureTech.
 10. With reduce-motion on, none of the effects it lists animates, and nothing flashes more than three times a second.
-11. A combo with no advanced hits and no difficulty bonuses, repeating only two single-shot weapons, reaches S on exactly hit 15 (basic tree) or 14 (intermediate); an advanced tree reaches S by hit 13 at the latest.
+11. With score points forced to zero, S is reached on exactly hit 15 (basic tree), 14 (intermediate) or 13 (advanced); with points on, never later.
 12. A dash started during the wind-up avoids the ultimate; parrying does not.
 13. An idle combo ends after 3.3 s; two hits taken within one second shorten it by 1.0 s, not 2.0.
 14. At C, B or A, an advanced weapon's first hit since the last rank up raises the rank once, and that choice shows its advanced branch name.
@@ -226,4 +228,5 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 - How big are the massive heal and the two weak finishers?
 - Does a +1 rank trick count as that rank's element or shape choice?
 - Is 5 S combos per pick reachable in one match? Declan keeps 5; heavier weapons shorten the route (an intermediate alternated with basics reaches S in about 10 hits; one advanced hit saves 2 to 5, depending on the rank it lands at).
+- What happens to an axe an enemy parries: does it come back, and can its owner smack it?
 - Is it fair that BRACE, with one dash charge, often cannot escape an ultimate?

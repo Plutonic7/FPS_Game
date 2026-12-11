@@ -31,3 +31,17 @@ Findings:
 Reviewed-Content-Hash: ../FPS_Game-combo/design/gdd/combo-system.md 24e9ae131a8d3b2624962e46e6870c919a694a38
 Reviewed-Content-Hash: design/registry/entities.yaml dfeacb02917f751cb1dfd88cf490c7ec3d8d2d0f
 Reviewed-Content-Hash: .claude/skills/design-review/SKILL.md 4dcc8b81162613c757144532f1b72708ab3ba27f
+
+## Review — 2026-12-11 (whole document) — Verdict: NEEDS REVISION
+Review mode: full · Workflow: full
+Scope signal: XL
+Specialists: game-designer, systems-designer (also qa-lead), network-programmer, ux-designer, creative-director
+Blocking items: 3 designer decisions open | Editor fixes: applied
+Summary: The settled core holds. One exploit (axe re-smacks reach S with one button), one false acceptance criterion and several undefined rules.
+Prior verdict resolved: Yes
+Findings:
+- [BLOCKING] Axe: unlimited re-smacks count as hits (open decision)
+- [BLOCKING] Timer: reaching C takes 3.0 s of a 3.3 s window (open decision)
+- [BLOCKING] Finishers: an escape grapple at A can spend S on boost (open decision)
+- [FIXED] AC11, hit marks, grapple steps, V priority, own-axe parry, coin damage events, letter build, HUD overlaps
+- [RECOMMENDED] Server rules for volleys, hit order, coin window and homing (technical design)
