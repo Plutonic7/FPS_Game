@@ -35,4 +35,13 @@ bool FLoadoutForwardPass::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutPuller, "Pressure.Loadout.HarpoonPulls", LoadoutFlags)
+bool FLoadoutPuller::RunTest(const FString&)
+{
+	TestTrue(TEXT("Loom pulls them in"), FPressureLoadoutRules::Kit(EPressureClass::Loom).bHarpoonPulls);
+	TestFalse(TEXT("Vesper reels in"), FPressureLoadoutRules::Kit(EPressureClass::Vesper).bHarpoonPulls);
+	TestFalse(TEXT("Brace reels in"), FPressureLoadoutRules::Kit(EPressureClass::Brace).bHarpoonPulls);
+	return true;
+}
+
 #endif

@@ -306,6 +306,18 @@ public:
 	float GetSlideBoostCooldownRemaining() const { return SlideBoostCooldownRemaining; }
 	void SetSlideBoostCooldownRemaining(float InTime) { SlideBoostCooldownRemaining = InTime; }
 
+	/**
+	 * Being reeled toward another player (the harpoon). Set by the server and told to the owner, not an
+	 * input, so replayed moves must not rewind it (that would drop a reel that arrived mid-replay).
+	 */
+	void StartReel(ACharacter* Towards, float Speed);
+	void StopReel() { ReelTarget.Reset(); }
+	bool IsReeling() const { return ReelTarget.IsValid(); }
+	/** Staggered: no steering, jumping, dashing or grappling. */
+	void SetStaggered(bool bIn) { bStaggered = bIn; }
+	bool IsStaggered() const { return bStaggered; }
+	virtual FVector ScaleInputAcceleration(const FVector& InputAcceleration) const override;
+
 	struct FGrappleState
 	{
 		bool bAttached = false;
@@ -439,6 +451,10 @@ private:
 	FVector ComputeDashHorizontalVelocity(const FVector& DashDir) const;
 
 	void UpdateGrapple(float DeltaSeconds);
+	void UpdateReel();
+	TWeakObjectPtr<ACharacter> ReelTarget;
+	float ReelSpeed = 0.f;
+	bool bStaggered = false;
 	void ReleaseGrapple();
 
 	bool TryLadder();

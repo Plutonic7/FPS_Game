@@ -11,6 +11,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "TimerManager.h"
 #include "Weapons/PressureArsenalComponent.h"
+#include "Weapons/PressureHarpoonComponent.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -177,6 +178,81 @@ void APressureCharacter::SelectWeapon(int32 Slot)
 
 void APressureCharacter::WeaponNext() { Arsenal->RequestCycle(1); }
 void APressureCharacter::WeaponPrev() { Arsenal->RequestCycle(-1); }
+
+void APressureCharacter::HarpoonPressed() { Harpoon->Throw(); }
+
+// ---------------------------------------------------------------- harpoon reel and stagger
+
+void APressureCharacter::ServerStartReel(APressureCharacter* Towards, float Speed)
+{
+	if (IsLocallyControlled())
+	{
+		GetPressureMovement()->StartReel(Towards, Speed);
+		return;
+	}
+	PendingReel = Towards;
+	PendingReelSpeed = Speed;
+	ClientStartReel(Towards, Speed);
+}
+
+void APressureCharacter::ClientStartReel_Implementation(APressureCharacter* Towards, float Speed)
+{
+	if (Towards)
+	{
+		GetPressureMovement()->StartReel(Towards, Speed);
+		ServerReelStarted();
+	}
+}
+
+void APressureCharacter::ServerReelStarted_Implementation()
+{
+	if (PendingReel)
+	{
+		GetPressureMovement()->StartReel(PendingReel, PendingReelSpeed);
+		PendingReel = nullptr;
+	}
+}
+
+void APressureCharacter::ServerStopReel()
+{
+	PendingReel = nullptr;
+	GetPressureMovement()->StopReel();
+	if (!IsLocallyControlled())
+	{
+		ClientStopReel();
+	}
+}
+
+void APressureCharacter::ClientStopReel_Implementation()
+{
+	GetPressureMovement()->StopReel();
+}
+
+void APressureCharacter::ApplyStagger(float Seconds)
+{
+	SetStaggeredFor(Seconds);
+	if (!IsLocallyControlled())
+	{
+		ClientStagger(Seconds);
+	}
+}
+
+void APressureCharacter::ClientStagger_Implementation(float Seconds)
+{
+	SetStaggeredFor(Seconds);
+}
+
+void APressureCharacter::SetStaggeredFor(float Seconds)
+{
+	GetPressureMovement()->SetStaggered(true);
+	GetWorldTimerManager().SetTimer(StaggerTimer, FTimerDelegate::CreateWeakLambda(this,
+		[this] { GetPressureMovement()->SetStaggered(false); }), Seconds, false);
+}
+
+bool APressureCharacter::IsStaggered() const
+{
+	return GetPressureMovement()->IsStaggered();
+}
 
 // ---------------------------------------------------------------- death
 

@@ -19,6 +19,7 @@ struct FPressureClassKit
 	float DashSpeedScale; // times the standard dash speed
 	float DashDuration;   // seconds
 	float PunchRate;      // punch animation speed: higher = quicker jabs
+	bool bHarpoonPulls;   // LOOM: the harpoon drags them to you
 };
 
 struct PRESSURE_API FPressureLoadoutRules

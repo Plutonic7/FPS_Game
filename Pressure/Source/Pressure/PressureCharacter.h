@@ -10,6 +10,7 @@
 #include "PressureCharacter.generated.h"
 
 class UPressureArsenalComponent;
+class UPressureHarpoonComponent;
 
 class UInputComponent;
 class USkeletalMeshComponent;
@@ -277,6 +278,13 @@ public:
 	UFUNCTION(BlueprintPure, Category="Pressure|Health") float GetMaxHealth() const { return MaxHealth; }
 	bool IsDead() const { return bDead; }
 	UPressureArsenalComponent* GetArsenal() const { return Arsenal; }
+	UPressureHarpoonComponent* GetHarpoon() const { return Harpoon; }
+	/** Server: reel this character toward another one. */
+	void ServerStartReel(APressureCharacter* Towards, float Speed);
+	void ServerStopReel();
+	/** Server: no movement or harpoon for a moment (LOOM's pull). */
+	void ApplyStagger(float Seconds);
+	bool IsStaggered() const;
 
 	// ---------------------------------------------------------------- items + inspect (PressureCharacterItems.cpp)
 
@@ -405,6 +413,22 @@ private:
 	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
 	TObjectPtr<UPressureArsenalComponent> Arsenal;
 	void AttackReleased();
+	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
+	TObjectPtr<UPressureHarpoonComponent> Harpoon;
+	void HarpoonPressed();
+	// The owner starts its reel first and answers, so the server starts at the same point in its move stream.
+	UFUNCTION(Client, Reliable)
+	void ClientStartReel(APressureCharacter* Towards, float Speed);
+	UFUNCTION(Server, Reliable)
+	void ServerReelStarted();
+	UFUNCTION(Client, Reliable)
+	void ClientStopReel();
+	UFUNCTION(Client, Reliable)
+	void ClientStagger(float Seconds);
+	void SetStaggeredFor(float Seconds);
+	UPROPERTY(Transient) TObjectPtr<APressureCharacter> PendingReel;
+	float PendingReelSpeed = 0.f;
+	FTimerHandle StaggerTimer;
 	template <int32 Slot> void WeaponKey() { SelectWeapon(Slot); }
 	void SelectWeapon(int32 Slot);
 	void WeaponNext();

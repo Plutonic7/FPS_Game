@@ -34,4 +34,12 @@ bool FHarpoonPhases::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHarpoonMutual, "Pressure.Harpoon.MutualHarpoon", HarpoonFlags)
+bool FHarpoonMutual::RunTest(const FString&)
+{
+	TestTrue(TEXT("a free target is hooked"), FPressureHarpoonRules::ResolveAttach(false));
+	TestFalse(TEXT("two harpoons on each other: the second misses"), FPressureHarpoonRules::ResolveAttach(true));
+	return true;
+}
+
 #endif

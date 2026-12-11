@@ -2,6 +2,7 @@
 
 #include "PressureCharacter.h"
 #include "Weapons/PressureArsenalComponent.h"
+#include "Weapons/PressureHarpoonComponent.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Misc/PackageName.h"
@@ -31,6 +32,7 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UPressureMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
 	Arsenal = CreateDefaultSubobject<UPressureArsenalComponent>(TEXT("Arsenal"));
+	Harpoon = CreateDefaultSubobject<UPressureHarpoonComponent>(TEXT("Harpoon"));
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(55.f, 96.0f);
 	
@@ -136,6 +138,7 @@ void APressureCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			EnhancedInputComponent->BindAction(PC->GetWeaponAction(4), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<4>);
 			EnhancedInputComponent->BindAction(PC->GetWeaponAction(5), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<5>);
 			EnhancedInputComponent->BindAction(PC->GetWeaponAction(6), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<6>);
+			EnhancedInputComponent->BindAction(PC->GetHarpoonAction(), ETriggerEvent::Started, this, &APressureCharacter::HarpoonPressed);
 			EnhancedInputComponent->BindAction(PC->GetWeaponNextAction(), ETriggerEvent::Started, this, &APressureCharacter::WeaponNext);
 			EnhancedInputComponent->BindAction(PC->GetWeaponPrevAction(), ETriggerEvent::Started, this, &APressureCharacter::WeaponPrev);
 			EnhancedInputComponent->BindAction(PC->GetMeleeAction(), ETriggerEvent::Started, this, &APressureCharacter::MeleePressed);
