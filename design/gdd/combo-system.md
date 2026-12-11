@@ -1,6 +1,6 @@
 # PRESSURE: combo system (design)
 
-Status: IN REVIEW. Revisions applied, not re-reviewed (Game Studios full review, 2026-12-10; see `reviews/combo-system-review-log.md`). Decided with Declan in a planning chat. Nothing here is built.
+Status: APPROVED for the first two build stages (Game Studios review and re-review, 2026-12-11; see `reviews/combo-system-review-log.md`). Decided with Declan in a planning chat. Nothing here is built.
 
 Values marked **[P]** are proposals that nobody has confirmed. All numbers are starting values for playtests.
 
@@ -28,13 +28,13 @@ You are a movement fighter who writes your own kill in real time. The game keeps
 
 ### Combo flow
 
-1. Movement fills the bar from D to C.
+1. Movement fills the bar from D to C: 15 points per second spent wall running, sliding or grappling **[P]**.
 2. At C your first hit on an enemy is the **opening hit**.
 3. Weapons then light up in alternating groups: basic (1-3), then heavier (4-6). If no heavier weapon is carried and ready, the shoto and grapple light instead.
 4. Points fill the bar. The hit that fills it ranks you up and counts as that rank's choice **[P]**.
-5. During a combo only lit weapons can be used. Grapple movement and parry are never locked. The grapple counts as a combo step only when lit.
+5. During a combo only lit weapons can be used. Grapple movement and parry are never locked. The grapple counts as a combo step only when lit. A **grapple step** is a grapple that latches while the last enemy you damaged is within 15 m and in sight; it deals no damage. The grapple's cooldown clears whenever it lights **[P]**.
 6. A missed shot does not change what is lit. Weapons lock only from the opening hit onward **[P]**. If no lit weapon is usable, every ready weapon lights **[P]**.
-6a. One trigger pull, swing or burst is one hit and one damage event, however many pellets or nails land **[P]**.
+6a. One trigger pull, swing or burst is at most one hit and one damage event, however many pellets or nails land **[P]**.
 7. The combo belongs to the attacker, not to a target: switching enemies keeps it.
 8. Rank only goes up. The meter never steps down.
 9. A combo ends when its timer runs out, when its S finisher fires, or on death. It then resets to D.
@@ -53,12 +53,13 @@ A finisher is built from three choices:
 | Hit that reaches A | Shape |
 | Hit that reaches S | Payoff: any weapon = ultimate attack, shoto = massive heal, grapple = boost for your next S |
 
-- On the S step the shoto and grapple always light, and basic weapons also light if nothing heavier is ready, so all three payoffs are always selectable **[P]**.
+- On the S step the shoto and grapple always light, and basic weapons also light if nothing heavier is ready, so all three payoffs are always selectable **[P]**. The S step is the whole of rank A.
+- If a parry or trick takes you to S, the payoff is the ultimate. If the hit that reaches S kills, the ultimate has no target and does nothing, but cooldowns still restore **[P]**.
 - Every path shows a short description as it builds, and each finisher has a one-word name. There are hundreds of paths. The names and effects are not written yet.
 - Elements **[P]**, except bleed, heal and boost: Saw bleed, Hand Cannon armour break, Shotgun knockback, Super Shotgun stun, Nailgun slow, Rocket burn, Railcannon mark, shoto heal, Knives poison. Chain Whip, Flame Arm and Greatsword have none yet.
 - The Saw route's headline ultimate: the bleed erupts into a large fire.
 - Special named sequences (example: Bash, Shotgun, Super Shotgun, Hand Cannon, Shotgun) may be hand-made on top **[P]**.
-- **Ultimate:** instant kill on the main target after a wind-up under 1 s **[P]**. The only escape is dashing out of it; it cannot be parried. The target gets a clear sound and visual warning **[P]**. Spreading effects damage others heavily but do not instantly kill them **[P]**.
+- **Ultimate:** instant kill on the main target after a wind-up under 1 s **[P]**. The only escape is a dash started during the wind-up, of any length **[P]**; it cannot be parried. The target gets a clear sound and visual warning **[P]**. Spreading effects damage others heavily but do not instantly kill them **[P]**.
 - **Next-S boost:** switches on when you next reach S, only one can be held, death loses it, enemies can see you carry it **[P]**.
 
 ### Kills
@@ -66,6 +67,7 @@ A finisher is built from three choices:
 - At rank A or S a player can kill normally.
 - Below A, damage cannot take a target under 1 health.
 - Exception: a hard trick (below) with its kill switch on can kill at C or B.
+- Damage uses the attacker's rank when its source was created; a weak finisher uses the rank the combo ended at **[P]**.
 
 ### Parry
 
@@ -110,29 +112,29 @@ All characters have 350 health **[P: all]**.
 
 Damage grows about 4x per rank. Weapons vary around these values (not yet defined).
 
-`if rank < A and not killTrick: health = max(1, health - damage)` else `health = health - damage`.
+`if rank < A and not (killTrick and rank >= C): health = max(1, health - damage)` else `health = health - damage`.
 
 ### Score **[P]**
 
 `points = 10 * tier * difficulty * repeat`
 
-- `tier`: basic 1 (including the shoto), intermediate 2, advanced 3. Grapple scores as movement.
+- `tier`: basic 1 (including the shoto), intermediate 2, advanced 3. A grapple step scores as tier 1 **[P]**.
 - A normal parry adds 25% of the current bar; a trick adds 50% on top of its rank jump **[P]**.
-- `difficulty = min(3, 1 + sum of bonuses)`: you wall running, sliding or grappling +0.5; target airborne +0.5; long range +0.5; different attack from your last +0.5; trick +1.0.
+- `difficulty = min(3, 1 + sum of bonuses)`: you wall running, sliding or grappling +0.5; target airborne +0.5; long range (20 m or more **[P]**) +0.5; different attack from your last +0.5; trick +1.0.
 - `repeat = max(0.5, 1 / (1 + times this attack already used since the last rank up))`.
-- Bar size per step: D to C 45, C to B 50, B to A 60, A to S 75. Overflow does not carry over.
+- Bar size per step: D to C 45, C to B 50, B to A 60, A to S 75. Overflow does not carry over. A bar fills when points are equal to or above its size, and the opening hit counts as a different attack.
 - Target: about 15 landed hits from the opening hit to S. With starting weapons, alternating three basics with the shoto at difficulty 1.5, that is 4 hits to B, 5 more to A and 6 more to S. Better movement and heavier weapons get there sooner.
 - Damage dealt along that route: 4 x 2 + 5 x 8 + 6 x 30 = 228 of 350 health (the hit that ranks up deals the old rank's damage).
 
 ### Timer **[P]**
 
-3.3 s, refilled by each hit, shortened by 1.0 s when you take a hit, at most once per second.
+3.3 s, refilled by each hit, shortened by 1.0 s when you take a hit, at most once per second. Grapple steps refill it; burn, bleed and poison ticks do not.
 
 ## Edge Cases
 
 - No heavier weapon carried or ready: shoto and grapple light in that spot.
 - Charged weapon empty: it does not light.
-- Nailgun burst: counts as one hit if at least 2 of 5 nails land **[P]**.
+- Nailgun burst: counts as one hit if at least 2 of 5 nails land; with fewer there is no damage and no points **[P]**.
 - A second enemy attacks mid-combo: you can only use lit weapons, plus parry and grapple movement.
 - Weak finisher and burns obey the 1-health floor below A.
 - Parry prompt and shoto swing share V: the prompt wins.
@@ -144,7 +146,8 @@ Damage grows about 4x per rank. Weapons vary around these values (not yet define
 
 - **Server-side combo state.** Today the combo (`FPressureCombo`) and meter (`FPressureStyleMeter`) live on the HUD, and the server trusts the client's style rank in `ServerFire`. Rank must be server-authoritative before it can drive damage, healing, kills or unlocks.
 - **Arsenal (PR #12, `doom/arsenal`).** This changes it: 6 earned slots instead of all 7 carried, greatsword in slot 6 instead of F for everyone, ranged Saw, burst Nailgun. Quinn agreed (2026-12-10). Later changes here (350 health, rank-based damage) were made after that.
-- **Not in the game yet:** teams (needed for 3v3 "enemy" rules), per-player server state that survives respawn, and lag compensation for parry and midair shots.
+- **Grapple:** today it is an item some loadouts lack, with a 6 s cooldown. It must be given to everyone and its cooldown cleared when it lights.
+- **Not in the game yet:** teams (needed for 3v3 "enemy" rules; allies take no damage and give no points **[P]**), per-player server state that survives respawn, and lag compensation for parry and midair shots.
 - **Existing code to close first:** `ServerPressureDamage` lets any client heal itself.
 - **Build order:** teams and player state; server combo and damage floor; lit locking with prediction; loadout and shoto; parry; rallies and midair tricks; finishers, unlocks and pickups. Test each at 50, 100 and 150 ms with a playing host.
 - **New work:** Throwing Knives, Chain Whip, Flame Arm, shoto, parry and reflect, shootable rockets and greatsword, map pickups, death-screen weapon pick, health bar, meter rebuild.
@@ -156,18 +159,19 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 
 ## Acceptance Criteria
 
-1. With a rank below A and no kill trick, no damage source reduces another player under 1 health.
-2. A combo that times out shows rank D next; at B or A the weak finisher fires once, at C nothing.
-3. During a combo, pressing an unlit weapon does not fire it; parry and grapple movement still work.
-4. From A with the bar nearly full, with starting gear and again with a full loadout, a weapon, shoto and grapple hit give ultimate, heal and boost.
+1. a C-rank hit, a C-rank burn and a weak finisher from a combo ending at B, each dealing more than the target's remaining health, all leave the target at 1.
+2. a) A combo whose timer reaches zero shows rank D. b) Ending at B or A fires exactly one weak finisher. c) Ending at C fires none.
+3. After the opening hit, pressing an unlit weapon does not fire it; parry and grapple movement still work.
+4. From A with 74 of 75 bar points, with starting gear and again with a full loadout, a weapon hit, a shoto hit and a grapple step give ultimate, heal and boost.
 5. After a combo of at least B ends, every carried weapon has full charges and no cooldown.
-6. The fifth S combo offers one intermediate pick at the next death, and only then.
+6. A death with 4 S combos offers no pick; the death after the 5th offers one; with that pick taken, a death at 6 offers none.
 7. An advanced weapon drops where its owner dies and can be picked up by anyone.
-8. The server rejects a rank or parry claimed by a client that its own record does not support.
+8. With the server's record at C, a client claiming S deals 2 damage and fires no finisher; a parry claimed for a shot the server never gave a parry window does not reflect it.
 9. All combo text renders in PressureTech.
-10. With shake and aura turned off, neither animates.
-11. Alternating the three basics with the shoto at difficulty 1.5, with no hits taken, the 15th landed hit reaches S and the 14th does not.
-12. Dashing clear during the wind-up avoids the ultimate; parrying does not.
+10. With reduce-motion on, none of the effects it lists animates, and nothing flashes more than three times a second.
+11. Using Saw, shoto, Shotgun, shoto, Knives, shoto in that repeating order, at difficulty 1.5, with no hits taken, the 15th landed hit reaches S and the 14th does not.
+12. A dash started during the wind-up avoids the ultimate; parrying does not.
+13. An idle combo ends after 3.3 s; two hits taken within one second shorten it by 1.0 s, not 2.0.
 
 ## Open questions
 
@@ -176,4 +180,4 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 - How big are the massive heal and the two weak finishers?
 - Does a +1 rank trick count as that rank's element or shape choice?
 - Is 5 S combos per pick reachable in one match? At about 15 hits per S that is about 75 landed hits for the first pick, likely more than a match allows.
-- How far must a dash carry you to escape an ultimate, and what about a character with one dash charge (BRACE)?
+- Is it fair that BRACE, with one dash charge, often cannot escape an ultimate?

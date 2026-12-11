@@ -18,3 +18,16 @@ Findings:
 - Ultimate escape: dash only.
 - A-rank damage stays 30 (reviewers recommended 60-90).
 - Advanced weapon drops on death.
+
+## Review — 2026-12-11 — Verdict: APPROVED
+Review mode: lean (one fresh reviewer as creative-director and systems-designer/qa-lead, then a confirmation pass) · Workflow: full
+Scope signal: XL
+Specialists: creative-director, systems-designer
+Blocking items: 0 | Recommended: 0
+Summary: No blocking items remain for the first two build stages (teams and player state; server combo and damage floor). Later stages and the open questions were not judged ready. Existing code was not checked in this pass.
+Prior verdict resolved: Yes
+Findings:
+- none
+Reviewed-Content-Hash: ../FPS_Game-combo/design/gdd/combo-system.md 24e9ae131a8d3b2624962e46e6870c919a694a38
+Reviewed-Content-Hash: design/registry/entities.yaml dfeacb02917f751cb1dfd88cf490c7ec3d8d2d0f
+Reviewed-Content-Hash: .claude/skills/design-review/SKILL.md 4dcc8b81162613c757144532f1b72708ab3ba27f
