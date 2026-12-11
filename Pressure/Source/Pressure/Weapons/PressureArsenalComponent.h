@@ -1,0 +1,120 @@
+// PRESSURE - the arm arsenal on a character: six earned slots, firing, the shoto and parry, the coin and axe,
+// charges and placeholder visuals. The owner predicts switching and fire timing; the server decides every hit.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "PressureArsenal.h"
+#include "PressureArsenalComponent.generated.h"
+
+class APressureCharacter;
+class APressureProjectile;
+class USkeletalMeshComponent;
+class UStaticMeshComponent;
+
+UCLASS()
+class PRESSURE_API UPressureArsenalComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UPressureArsenalComponent();
+
+	EPressureWeapon GetCurrent() const { return Switch.Weapon; }
+	EPressureWeapon GetSlot(int32 Index) const;
+	void GetSlots(EPressureWeapon (&Out)[FPressureArsenalRules::NumSlots]) const;
+	/** 0..1 through the arm transformation. */
+	float GetSwitchAlpha() const;
+	const FPressureCharges& GetCharges() const { return Charges; }
+	/** Owner: seconds the coin still hovers (0 = no coin out). */
+	float GetCoinHover() const;
+	/** Owner: how much of this weapon's cooldown is left, 1 just fired, 0 ready. */
+	float GetCooldownLeft(EPressureWeapon W) const;
+	/** Owner: the shot V would parry now, with the seconds until it lands. */
+	APressureProjectile* FindParryable(float& OutSeconds) const;
+	/** Owner: your returning axe, if V would smack it now. */
+	APressureProjectile* FindSmackable() const;
+
+	void RequestSlot(int32 Index);
+	void RequestCycle(int32 Dir);
+	void FirePressed();
+	void FireReleased() { bTriggerHeld = false; }
+	/** V: parry, else smack the axe, else parry the coin, else swing. */
+	void ShotoPressed();
+
+	// ---- server
+	void ServerSetSlots(const EPressureWeapon (&In)[FPressureArsenalRules::NumSlots]);
+	/** Carried weapons with a charge and no long cooldown running. */
+	uint32 ReadyMask() const;
+	/** Charges, blood and kill refills for damage this character did. */
+	void ServerDealt(AActor* Victim, float Damage, const FVector& Point, const FVector& Dir);
+	void ServerRestore();
+	void OwnerRestore();
+
+	virtual void BeginPlay() override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	UFUNCTION(Server, Reliable)
+	void ServerSetWeapon(EPressureWeapon W);
+	UFUNCTION(Server, Reliable)
+	void ServerFire(FVector_NetQuantizeNormal Dir, EPressureWeapon W, int32 Seed);
+	UFUNCTION(Server, Reliable)
+	void ServerParry(APressureProjectile* Shot, float SeenSeconds);
+	UFUNCTION(Server, Reliable)
+	void ServerSmack(APressureProjectile* Axe, FVector_NetQuantizeNormal Dir);
+	UFUNCTION(Server, Reliable)
+	void ServerCoinChoose(bool bParry, FVector_NetQuantizeNormal Dir);
+
+private:
+	APressureCharacter* Character() const;
+	void Equip(EPressureWeapon W);
+	void Shoot(EPressureWeapon W);
+	void ServerHitscan(const FVector& Origin, const FVector& Dir, EPressureWeapon W, int32 Seed);
+	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
+	APressureProjectile* Launch(EPressureWeapon W, const FVector& Origin, const FVector& Dir, float Speed);
+	void ServerNail();
+	void ShowWeapon();
+	void SendCharges();
+
+	UFUNCTION()
+	void OnRep_Current();
+	UFUNCTION()
+	void OnRep_Charges();
+	UFUNCTION()
+	void OnRep_Slots();
+	UFUNCTION(Client, Reliable)
+	void ClientHit(bool bKill);
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastFired(EPressureWeapon W);
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastBlood(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, float Damage, bool bKill);
+
+	UPROPERTY(ReplicatedUsing=OnRep_Current) EPressureWeapon Current = EPressureWeapon::Saw;
+	UPROPERTY(ReplicatedUsing=OnRep_Charges) TArray<uint8> RepCharges;
+	UPROPERTY(ReplicatedUsing=OnRep_Slots) TArray<EPressureWeapon> RepSlots;
+
+	FPressureSwitchState Switch;
+	FPressureCharges Charges;   // the server's is the truth; the owner mirrors it
+	float NextShot[static_cast<int32>(EPressureWeapon::Count)] = {};       // owner
+	float ServerNextShot[static_cast<int32>(EPressureWeapon::Count)] = {}; // server
+	float ChargeUpEnd = 0.f;
+	float CoinEnd = 0.f;        // owner
+	float ServerCoinEnd = 0.f;  // server
+	float RegenAt = 0.f;
+	bool bTriggerHeld = false;
+
+	// a nail burst in progress (server)
+	int32 NailsLeft = 0;
+	int32 NailVolley = 0;
+	int32 NailRank = 0;
+	FRandomStream NailRandom;
+	FTimerHandle NailTimer;
+
+	TWeakObjectPtr<APressureProjectile> OutAxe; // server only
+
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ViewBlock;   // first person placeholder
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BodyBlock;   // what opponents see
+	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> BodyModule; // the art plan's module, once it exists
+};

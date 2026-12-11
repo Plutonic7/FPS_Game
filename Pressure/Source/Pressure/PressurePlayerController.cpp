@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "PressurePlayerController.h"
+#include "Combat/PressurePlayerState.h"
 #include "PressureMatchSubsystem.h"
 #include "PressureShip.h"
 #include "PressureShipHUD.h"
@@ -45,8 +46,12 @@ APressurePlayerController::APressurePlayerController()
 	GrappleAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Grapple"));
 	AttackAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Attack"));
 	MeleeAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Melee"));
-	ReloadAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Reload"));
-	DropAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Drop"));
+	for (int32 i = 1; i <= 6; ++i)
+	{
+		WeaponActions.Add(CreateDefaultSubobject<UInputAction>(*FString::Printf(TEXT("IA_Weapon%d"), i)));
+	}
+	WeaponNextAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_WeaponNext"));
+	WeaponPrevAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_WeaponPrev"));
 	MenuAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Menu"));
 }
 
@@ -115,6 +120,27 @@ void APressurePlayerController::SetupInputComponent()
 	}
 }
 
+void APressurePlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	APressureCharacter* Dead = Cast<APressureCharacter>(GetPawn());
+	const APressurePlayerState* State = GetPlayerState<APressurePlayerState>();
+	if (!Dead || !Dead->IsDead() || !State || FPressureRules::PicksPending(State->SCombos, State->PicksTaken) <= 0)
+	{
+		return;
+	}
+	const TArray<EPressureWeapon> Options = State->PickOptions();
+	const FKey Keys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
+	for (int32 i = 0; i < Options.Num() && i < UE_ARRAY_COUNT(Keys); ++i)
+	{
+		if (WasInputKeyJustPressed(Keys[i]))
+		{
+			Dead->ServerChoosePick(Options[i]);
+			return;
+		}
+	}
+}
+
 void APressurePlayerController::RebuildKeyBindings()
 {
 	if (!IsLocalPlayerController() || ShouldUseTouchControls())
@@ -168,8 +194,13 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(GrappleAction, Settings->GetKey(S::ActionGrapple));
 	Context->MapKey(AttackAction, Settings->GetKey(S::ActionAttack));
 	Context->MapKey(MeleeAction, Settings->GetKey(S::ActionMelee));
-	Context->MapKey(ReloadAction, Settings->GetKey(S::ActionReload));
-	Context->MapKey(DropAction, Settings->GetKey(S::ActionDrop));
+	const FName SlotNames[] = { S::ActionWeapon1, S::ActionWeapon2, S::ActionWeapon3, S::ActionWeapon4, S::ActionWeapon5, S::ActionWeapon6 };
+	for (int32 i = 0; i < WeaponActions.Num(); ++i)
+	{
+		Context->MapKey(WeaponActions[i], Settings->GetKey(SlotNames[i]));
+	}
+	Context->MapKey(WeaponNextAction, Settings->GetKey(S::ActionWeaponNext));
+	Context->MapKey(WeaponPrevAction, Settings->GetKey(S::ActionWeaponPrev));
 
 	// Fixed: arrow keys, mouse look, menu.
 	MapMove(EKeys::Up, true, false);
@@ -195,8 +226,8 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(GrappleAction, EKeys::Gamepad_LeftShoulder);
 	Context->MapKey(AttackAction, EKeys::Gamepad_RightTrigger);
 	Context->MapKey(MeleeAction, EKeys::Gamepad_RightThumbstick);
-	Context->MapKey(ReloadAction, EKeys::Gamepad_DPad_Right);
-	Context->MapKey(DropAction, EKeys::Gamepad_DPad_Down);
+	Context->MapKey(WeaponNextAction, EKeys::Gamepad_DPad_Up);
+	Context->MapKey(WeaponPrevAction, EKeys::Gamepad_DPad_Left);
 	Context->MapKey(MenuAction, EKeys::Gamepad_Special_Right);
 
 	RuntimeMappingContext = Context;
@@ -332,7 +363,7 @@ void APressurePlayerController::Interact()
 void APressurePlayerController::ServerUseStation_Implementation(APressureStation* Station)
 {
 	APressureCharacter* User = Cast<APressureCharacter>(GetPawn());
-	if (Station && User && Station->IsInReach(User))
+	if (Station && User && !User->IsDead() && Station->IsInReach(User))
 	{
 		Station->Use(*User);
 	}

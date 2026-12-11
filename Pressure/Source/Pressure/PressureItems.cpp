@@ -38,6 +38,6 @@ FString FPressureItemRules::MeshPath(EPressureItem Item, int32 Level)
 	{
 		return FString();
 	}
-	const TCHAR* Name = Item == EPressureItem::Grapple ? TEXT("Grapple") : TEXT("Yoyo");
+	const TCHAR* Name = TEXT("Grapple"); // the only item with its own model today
 	return FString::Printf(TEXT("/Game/Pressure/Weapons/%s/SM_%s_L%d.SM_%s_L%d"), Name, Name, ClampLevel(Level), Name, ClampLevel(Level));
 }

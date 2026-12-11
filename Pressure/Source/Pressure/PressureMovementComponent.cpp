@@ -2,6 +2,7 @@
 // Slide and wall-run approach adapted from delgoodie/Zippy (MIT License).
 
 #include "PressureMovementComponent.h"
+#include "Weapons/PressureHarpoon.h"
 #include "PressureCharacter.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
@@ -52,6 +53,7 @@ namespace
 		UPressureMovementComponent::FMonkeyBarState SavedBar;
 		bool bSavedMantling = false;
 		bool bSavedOnBar = false;
+		bool bSavedReeling = false;
 
 		FSavedMove_Pressure() : bSavedWantsToHop(0), bSavedWantsToSlide(0), bSavedWantsToDash(0), bSavedWantsToGrapple(0) {}
 
@@ -70,6 +72,7 @@ namespace
 			SavedBar = UPressureMovementComponent::FMonkeyBarState();
 			bSavedMantling = false;
 			bSavedOnBar = false;
+			bSavedReeling = false;
 		}
 
 		virtual uint8 GetCompressedFlags() const override
@@ -92,6 +95,7 @@ namespace
 				|| SavedGrapple.bAttached || Other->SavedGrapple.bAttached
 				|| bSavedMantling || Other->bSavedMantling
 				|| bSavedOnBar || Other->bSavedOnBar
+				|| bSavedReeling || Other->bSavedReeling
 				|| SavedBar.RegrabCooldown > 0.f || Other->SavedBar.RegrabCooldown > 0.f
 				|| SavedMantle.SlideWindowRemaining > 0.f || Other->SavedMantle.SlideWindowRemaining > 0.f
 				|| SavedDashTimeRemaining > 0.f || Other->SavedDashTimeRemaining > 0.f)
@@ -120,6 +124,7 @@ namespace
 				SavedBar = Move->GetMonkeyBarState();
 				bSavedMantling = Move->IsMantling();
 				bSavedOnBar = Move->IsOnMonkeyBar();
+				bSavedReeling = Move->IsReeling();
 			}
 		}
 
@@ -450,11 +455,18 @@ void UPressureMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaS
 		SlideElapsed += DeltaSeconds;
 	}
 
+	if (bStaggered)
+	{
+		bWantsToDash = false;
+		bWantsToGrapple = false;
+		CharacterOwner->bPressedJump = false;
+	}
 	UpdateGrapple(DeltaSeconds);
+	UpdateReel();
 
 	// In the air: a bar at your head comes first, then a ledge in front (mantle), then a wall beside
 	// you (wall run).
-	if (IsFalling() && !IsGrappling())
+	if (IsFalling() && !IsGrappling() && !IsReeling())
 	{
 		if (!TryMonkeyBar(DeltaSeconds) && !TryMantle())
 		{
@@ -1261,11 +1273,55 @@ void UPressureMovementComponent::ReleaseMonkeyBar()
 
 // ---------------------------------------------------------------- grapple (Titanfall 2 style)
 
+void UPressureMovementComponent::StartReel(ACharacter* Towards, float Speed)
+{
+	ReelTarget = Towards;
+	ReelFrozenAt.Reset();
+	ReelSpeed = Speed;
+	ReleaseGrapple(); // one rope at a time
+}
+
+void UPressureMovementComponent::FreezeReel()
+{
+	if (const ACharacter* Towards = ReelTarget.Get())
+	{
+		ReelFrozenAt = Towards->GetActorLocation();
+	}
+}
+
+void UPressureMovementComponent::UpdateReel()
+{
+	const ACharacter* Towards = ReelTarget.Get();
+	if (!Towards || !CharacterOwner)
+	{
+		return;
+	}
+	if (Grapple.bAttached)
+	{
+		ReelTarget.Reset(); // you hooked a wall mid-reel: the grapple wins
+		return;
+	}
+	const FVector To = ReelFrozenAt.Get(Towards->GetActorLocation()) - UpdatedComponent->GetComponentLocation();
+	if (To.Size() <= FPressureHarpoonRules::ArriveDistance * 0.9f)
+	{
+		Velocity = FVector::ZeroVector; // there: hold short of them, or the two machines can disagree about the bump
+		return; // the server ends the reel
+	}
+	if (!IsFalling())
+	{
+		SetMovementMode(MOVE_Falling); // off the ground or wall, or friction would fight the cable
+	}
+	Velocity = To.GetSafeNormal() * ReelSpeed;
+}
+
+FVector UPressureMovementComponent::ScaleInputAcceleration(const FVector& InputAcceleration) const
+{
+	return bStaggered || IsReeling() ? FVector::ZeroVector : Super::ScaleInputAcceleration(InputAcceleration);
+}
+
 bool UPressureMovementComponent::HasGrappleItem() const
 {
-	// Checked by client and server alike. Other pawn types (no items) can always grapple.
-	const APressureCharacter* Pressure = Cast<APressureCharacter>(CharacterOwner);
-	return !Pressure || Pressure->GetItemLevel(EPressureItem::Grapple) > 0;
+	return true; // everyone carries one now: it is a step in the combo
 }
 
 void UPressureMovementComponent::RequestGrapple()

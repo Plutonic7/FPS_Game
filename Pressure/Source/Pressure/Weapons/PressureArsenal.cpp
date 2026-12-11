@@ -1,0 +1,80 @@
+// PRESSURE - the weapon table and charge rules.
+
+#include "PressureArsenal.h"
+
+const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
+{
+	using M = EPressureFireMode;
+	// Starting numbers; all tuning. Damage comes from the attacker's combo rank (Combat/PressureRules.h).
+	static const FPressureWeaponSpec Specs[] = {
+		// name                   short          mode          pel spread every  range    pierce press  ch  up    self  radius  speed
+		{ TEXT("SAW"),             TEXT("SAW"),  M::Projectile,  1,  0.f,   0.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  4500.f },
+		{ TEXT("HAND CANNON"),     TEXT("HAND"), M::Hitscan,     1,  0.f,   2.f, 10000.f, true,  false, 0, 0.f,   0.f,   0.f,     0.f },
+		{ TEXT("SHOTGUN"),         TEXT("SHOT"), M::Hitscan,    10,  6.f,   0.f,  3000.f, false,  true, 0, 0.f,   0.f,   0.f,     0.f },
+		{ TEXT("SUPER SHOTGUN"),   TEXT("SUPR"), M::Hitscan,    20, 10.f,   2.f,  3000.f, false, false, 0, 0.f,   0.f,   0.f,     0.f },
+		{ TEXT("NAILGUN"),         TEXT("NAIL"), M::Burst,       5, 1.5f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  6000.f },
+		{ TEXT("ROCKET ARM"),      TEXT("RCKT"), M::Projectile,  1,  0.f,   2.f, 10000.f, false, false, 0, 0.f,  60.f, 350.f,  3000.f },
+		{ TEXT("RAILCANNON"),      TEXT("RAIL"), M::Hitscan,     1,  0.f,   6.f, 20000.f, true,  false, 1, 0.6f,  0.f,   0.f,     0.f },
+		{ TEXT("THROWING KNIVES"), TEXT("KNIF"), M::Projectile,  1,  0.f,   0.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  5000.f },
+		{ TEXT("CHAIN WHIP"),      TEXT("WHIP"), M::Melee,       1,  0.f,   0.f,   600.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
+		{ TEXT("FLAME ARM"),       TEXT("FLAM"), M::Hitscan,     8, 14.f,   0.f,   500.f, false,  true, 0, 0.f,   0.f,   0.f,     0.f },
+		{ TEXT("AXE"),             TEXT("AXE"),  M::Axe,         1,  0.f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  2600.f },
+		{ TEXT("COIN"),            TEXT("COIN"), M::Coin,        1,  0.f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  3000.f },
+		{ TEXT("GREATSWORD"),      TEXT("SWRD"), M::Harpoon,     1,  0.f,  0.2f,  2000.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
+		{ TEXT("SHOTO"),           TEXT("SHTO"), M::Melee,       1,  0.f, 0.45f,   250.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
+		{ TEXT("GRAPPLE"),         TEXT("HOOK"), M::None,        0,  0.f,   0.f,     0.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
+	};
+	static_assert(UE_ARRAY_COUNT(Specs) == static_cast<int32>(EPressureWeapon::Count), "one spec per weapon");
+	return Specs[FMath::Min(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1)];
+}
+
+bool FPressureCharges::TrySpend(EPressureWeapon W)
+{
+	if (FPressureArsenalRules::Spec(W).MaxCharges == 0)
+	{
+		return true;
+	}
+	int32& N = Left[static_cast<int32>(W)];
+	if (N <= 0)
+	{
+		return false;
+	}
+	--N;
+	return true;
+}
+
+void FPressureCharges::AddToAll()
+{
+	for (int32 i = 0; i < static_cast<int32>(EPressureWeapon::Count); ++i)
+	{
+		Left[i] = FMath::Min(Left[i] + 1, FPressureArsenalRules::Spec(static_cast<EPressureWeapon>(i)).MaxCharges);
+	}
+}
+
+void FPressureCharges::AddDamage(float Dealt)
+{
+	for (DamageBank += FMath::Max(0.f, Dealt); DamageBank >= FPressureArsenalRules::DamagePerCharge; DamageBank -= FPressureArsenalRules::DamagePerCharge)
+	{
+		AddToAll();
+	}
+}
+
+void FPressureCharges::OnKill(bool bStyleRankSOrHigher, bool bSawKill)
+{
+	if (bSawKill)
+	{
+		RefillAll();
+	}
+	else if (bStyleRankSOrHigher)
+	{
+		AddToAll();
+	}
+}
+
+void FPressureCharges::RefillAll()
+{
+	for (int32 i = 0; i < static_cast<int32>(EPressureWeapon::Count); ++i)
+	{
+		Left[i] = FPressureArsenalRules::Spec(static_cast<EPressureWeapon>(i)).MaxCharges;
+	}
+}

@@ -48,10 +48,6 @@ FString APressureStation::Prompt(const APressureCharacter& Character) const
 	{
 	case EPressureStationKind::Locker:
 		return Character.GetItemLevel(EPressureItem::Grapple) > 0 ? TEXT("GRAPPLE EQUIPPED") : TEXT("[E]  TAKE GRAPPLE");
-	case EPressureStationKind::Workshop:
-		return Character.GetItemLevel(EPressureItem::Yoyo) > 0 ? TEXT("TWIN ORBIT EQUIPPED") : TEXT("[E]  BUILD TWIN ORBIT YOYO");
-	case EPressureStationKind::Dummy:
-		return TEXT("TRAINING DUMMY  ·  STRIKE TO BUILD A COMBO");
 	case EPressureStationKind::Storage:
 		return TEXT("[E]  STORAGE LOCKER");
 	default:
@@ -70,9 +66,9 @@ void APressureStation::Use(APressureCharacter& Character)
 	{
 		Character.SetLoadoutClass(BayClass);
 	}
-	else if (Kind == EPressureStationKind::Locker || Kind == EPressureStationKind::Workshop)
+	else if (Kind == EPressureStationKind::Locker)
 	{
-		const EPressureItem Item = Kind == EPressureStationKind::Locker ? EPressureItem::Grapple : EPressureItem::Yoyo;
+		const EPressureItem Item = EPressureItem::Grapple;
 		if (Character.GetItemLevel(Item) == 0)
 		{
 			Character.ApplyItemUpgrade(Item, 1);
@@ -81,52 +77,3 @@ void APressureStation::Use(APressureCharacter& Character)
 }
 
 // ---------------------------------------------------------------- dropped weapon
-
-APressurePickup::APressurePickup()
-{
-	Kind = EPressureStationKind::Pickup;
-	Reach = 200.f;
-	bReplicates = true;
-	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
-	Mesh->SetupAttachment(RootComponent);
-	Mesh->SetRelativeLocation(FVector(0.f, 0.f, 20.f));
-	Mesh->SetRelativeScale3D(FVector(3.f)); // hand-sized model; bigger so it can be seen on the floor
-	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-}
-
-void APressurePickup::SetItem(EPressureItem InItem, int32 InLevel)
-{
-	if (HasAuthority())
-	{
-		Item = InItem;
-		Level = static_cast<uint8>(FPressureItemRules::ClampLevel(InLevel));
-		OnRep_Item();
-	}
-}
-
-void APressurePickup::OnRep_Item()
-{
-	const FString Path = FPressureItemRules::MeshPath(Item, Level);
-	Mesh->SetStaticMesh(Path.IsEmpty() ? nullptr : LoadObject<UStaticMesh>(nullptr, *Path));
-}
-
-FString APressurePickup::Prompt(const APressureCharacter& Character) const
-{
-	return Character.GetItemLevel(Item) > 0 ? TEXT("ALREADY CARRYING ONE") : TEXT("[E]  PICK UP TWIN ORBIT");
-}
-
-void APressurePickup::Use(APressureCharacter& Character)
-{
-	if (Character.HasAuthority() && Level > 0 && Character.GetItemLevel(Item) == 0)
-	{
-		Character.ApplyItemUpgrade(Item, Level);
-		Destroy();
-	}
-}
-
-void APressurePickup::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
-{
-	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME(APressurePickup, Item);
-	DOREPLIFETIME(APressurePickup, Level);
-}

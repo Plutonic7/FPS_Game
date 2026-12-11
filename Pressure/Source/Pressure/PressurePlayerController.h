@@ -32,8 +32,9 @@ public:
 	UInputAction* GetGrappleAction() const { return GrappleAction; }
 	UInputAction* GetAttackAction() const { return AttackAction; }
 	UInputAction* GetMeleeAction() const { return MeleeAction; }
-	UInputAction* GetReloadAction() const { return ReloadAction; }
-	UInputAction* GetDropAction() const { return DropAction; }
+	UInputAction* GetWeaponAction(int32 Slot) const { return WeaponActions[Slot]; }
+	UInputAction* GetWeaponNextAction() const { return WeaponNextAction; }
+	UInputAction* GetWeaponPrevAction() const { return WeaponPrevAction; }
 
 	/** F6: reload the test arena (the ship hub it used to return to was removed). Does nothing aboard a ship hub. */
 	void ReturnToShip();
@@ -90,8 +91,9 @@ protected:
 	UPROPERTY() TObjectPtr<UInputAction> GrappleAction;
 	UPROPERTY() TObjectPtr<UInputAction> AttackAction;
 	UPROPERTY() TObjectPtr<UInputAction> MeleeAction;
-	UPROPERTY() TObjectPtr<UInputAction> ReloadAction;
-	UPROPERTY() TObjectPtr<UInputAction> DropAction;
+	UPROPERTY() TArray<TObjectPtr<UInputAction>> WeaponActions;
+	UPROPERTY() TObjectPtr<UInputAction> WeaponNextAction;
+	UPROPERTY() TObjectPtr<UInputAction> WeaponPrevAction;
 	UPROPERTY() TObjectPtr<UInputAction> MenuAction;
 
 	/** The mapping context built from the player's key bindings. */
@@ -101,6 +103,8 @@ protected:
 
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
+	/** While dead with an earned weapon waiting, number keys choose it. */
+	virtual void PlayerTick(float DeltaTime) override;
 
 	/** Returns true if the player should use UMG touch controls */
 	bool ShouldUseTouchControls() const;

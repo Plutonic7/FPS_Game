@@ -45,15 +45,7 @@ void APressureCharacter::InitItemComponents()
 		return Device;
 	};
 	GrappleDevice = MakeDevice(TEXT("Grapple Device"), GrappleBone, GrappleOffset);
-	YoyoDevice = MakeDevice(TEXT("Yoyo Device"), YoyoBone, YoyoOffset);
 
-	// The yoyo's string while it is thrown: the same stretched cylinder as the grapple rope.
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> StringMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	YoyoString = MakeDevice(TEXT("Yoyo String"), NAME_None, FTransform::Identity);
-	YoyoString->SetStaticMesh(StringMesh.Object);
-	YoyoString->SetUsingAbsoluteLocation(true);
-	YoyoString->SetUsingAbsoluteRotation(true);
-	YoyoString->SetUsingAbsoluteScale(true);
 }
 
 void APressureCharacter::BeginPlayItems()
@@ -68,8 +60,6 @@ void APressureCharacter::BeginPlayItems()
 	// Re-apply placement (Blueprint/defaults may have changed the bones or offsets).
 	GrappleDevice->AttachToComponent(GetFirstPersonMesh(), FAttachmentTransformRules::KeepRelativeTransform, GrappleBone);
 	GrappleDevice->SetRelativeTransform(GrappleOffset);
-	YoyoDevice->AttachToComponent(GetFirstPersonMesh(), FAttachmentTransformRules::KeepRelativeTransform, YoyoBone);
-	YoyoDevice->SetRelativeTransform(YoyoOffset);
 
 	// When the arms show, never draw your own face (the camera is inside it) or a second pair of legs
 	// (the legs mesh already draws them).
@@ -157,7 +147,6 @@ UStaticMeshComponent* APressureCharacter::DeviceFor(EPressureItem Item) const
 	switch (Item)
 	{
 	case EPressureItem::Grapple: return GrappleDevice;
-	case EPressureItem::Yoyo:    return YoyoDevice;
 	default:                     return nullptr;
 	}
 }
@@ -209,7 +198,6 @@ bool APressureCharacter::PlayArmClip(UAnimSequenceBase* Clip, float Rate, bool b
 	{
 		return false;
 	}
-	EndYoyoThrow(); // a new clip takes the hand over
 	// Hold the camera on the body mesh for the whole clip: it stops following the head bone (the clip's
 	// idle pose would jump it) but still gets the smoothed crouch/slide view drop, like the arms do.
 	UCameraComponent* Camera = GetFirstPersonCameraComponent();
@@ -232,7 +220,6 @@ void APressureCharacter::StopInspect()
 	{
 		return;
 	}
-	EndYoyoThrow();
 	bAttacking = false;
 	InspectEndTime = -1.f;
 	GetFirstPersonMesh()->SetPlayRate(1.f);
@@ -297,8 +284,6 @@ void APressureCharacter::TickItems(float DeltaSeconds)
 		GetFirstPersonMesh()->SetHiddenInGame(!bShow);
 		RefreshItemMeshes(); // visibility only, unless the level changed
 	}
-	TickYoyoThrow(DeltaSeconds);
-	TickWeapons();
 }
 
 void APressureCharacter::PressureUpgrade(int32 Item)

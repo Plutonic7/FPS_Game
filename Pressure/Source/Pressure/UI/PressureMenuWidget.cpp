@@ -294,6 +294,7 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddSectionHeader(P, LOCTEXT("HUD", "HUD"));
 		AddRow(P)->InitCheck(LOCTEXT("Speedometer", "Show speedometer"), TEXT("bShowSpeedometer"));
 		AddRow(P)->InitCheck(LOCTEXT("ShowFPS", "Show FPS counter"), TEXT("bShowFPS"));
+		AddRow(P)->InitCheck(LOCTEXT("ReduceMotion", "Reduce motion and flashing"), TEXT("bReduceMotion"));
 	}
 
 	// ---- Controls
@@ -314,11 +315,18 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddRow(P)->InitKey(LOCTEXT("KeyDash", "Dash"), S::ActionDash);
 		AddRow(P)->InitKey(LOCTEXT("KeyGrapple", "Grapple"), S::ActionGrapple);
 		AddRow(P)->InitKey(LOCTEXT("KeyAttack", "Attack"), S::ActionAttack);
-		AddRow(P)->InitKey(LOCTEXT("KeyMelee", "Punch"), S::ActionMelee);
-		AddRow(P)->InitKey(LOCTEXT("KeyReload", "Reload"), S::ActionReload);
-		AddRow(P)->InitKey(LOCTEXT("KeyDrop", "Drop weapon"), S::ActionDrop);
+		AddRow(P)->InitKey(LOCTEXT("KeyMelee", "Shoto / parry"), S::ActionMelee);
+		AddSectionHeader(P, LOCTEXT("Weapons", "WEAPONS"));
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon1", "Saw (1)"), S::ActionWeapon1);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon2", "Shotgun (2)"), S::ActionWeapon2);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon3", "Class weapon (3)"), S::ActionWeapon3);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon4", "Earned weapon (4)"), S::ActionWeapon4);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon5", "Earned weapon (5)"), S::ActionWeapon5);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon6", "Found weapon (6)"), S::ActionWeapon6);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeaponNext", "Next weapon"), S::ActionWeaponNext);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeaponPrev", "Previous weapon"), S::ActionWeaponPrev);
 		P->AddChild(UPressureSettingRow::MakeText(WidgetTree,
-			LOCTEXT("PadNote", "Controller: A jump, B slide, X dash, LB grapple, RT attack, R3 punch, D-pad right reload, D-pad down drop, Start menu (not rebindable yet)"), 13, TextDim));
+			LOCTEXT("PadNote", "Controller: A jump, B slide, X dash, LB grapple, RT attack, R3 shoto, D-pad right reload, D-pad down drop, Start menu (not rebindable yet)"), 13, TextDim));
 	}
 
 	// ---- Crosshair

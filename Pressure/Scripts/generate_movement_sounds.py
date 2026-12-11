@@ -3,7 +3,7 @@ Synthesizes simple placeholder movement sounds (no audio assets needed) and impo
 /Game/Pressure/Audio with the names APressureCharacter loads:
 
   S_Jump, S_Land, S_SlideLoop (looping), S_Dash, S_WallRun, S_Mantle, S_GrappleFire, S_GrappleRelease,
-  S_WallRunLoop (looping), S_JumpVoice (the "huh" on a jump), S_BarGrab
+  S_WallRunLoop (looping), S_JumpVoice (the "huh" on a jump), S_BarGrab, S_Incoming (the HUD's parry warning)
 
 Replace any of them with real recordings later by importing a sound with the same name.
 
@@ -100,6 +100,17 @@ def seamless_loop(src, n, fade):
     return loop
 
 
+def piano(f, length):
+    """One struck string: harmonics (slightly sharp, the high ones dying first) after a soft hammer knock."""
+    n = seconds(length)
+    partials = []
+    for k, gain in enumerate((1.0, 0.5, 0.28, 0.16, 0.08, 0.05), start=1):
+        fk = f * k * math.sqrt(1 + 0.0004 * k * k)
+        partials.append(scale(sine_sweep(n, fk, fk, 3.0 + 1.5 * k), gain))
+    tone = [a * e for a, e in zip(mix(*partials), envelope(n, seconds(0.003), seconds(0.03), 1.0))]
+    return mix(tone, scale(click(n, 0.3, 0.006), 0.25))
+
+
 def make_sounds():
     # Deadlock-style: every sound is short, starts on a sharp transient and has one clear tonal
     # identity, with almost no tail, so movement reads clearly without masking combat audio.
@@ -163,6 +174,10 @@ def make_sounds():
     n = seconds(0.25)
     ring = mix(*(scale(sine_sweep(n, f, f * 0.998, d), g) for f, d, g in ((520, 14.0, 0.5), (1310, 18.0, 0.3), (2150, 24.0, 0.15))))
     sounds["S_BarGrab"] = normalize(mix(click(n, 0.6, 0.006), ring), 0.7)
+
+    # Incoming shot: a quick three-note piano riff (A5, C6, E6), high so it cuts through.
+    riff = [[0.0] * seconds(0.075 * i) + piano(f, 0.12 if i < 2 else 0.28) for i, f in enumerate((880.0, 1046.5, 1318.5))]
+    sounds["S_Incoming"] = normalize(mix(*riff), 0.8)
     return sounds
 def resonator(samples, freq, bandwidth):
     """Two-pole resonant filter: a single formant at freq (Hz) with the given bandwidth (Hz)."""

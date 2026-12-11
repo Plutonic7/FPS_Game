@@ -1,0 +1,133 @@
+// The built-in arsenal's pure rules: weapon table, slot cycling, power-weapon charges.
+
+#include "Misc/AutomationTest.h"
+#include "Weapons/PressureArsenal.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+namespace
+{
+	constexpr EAutomationTestFlags ArsenalFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+
+	void EmptyAll(FPressureCharges& C)
+	{
+		while (C.TrySpend(EPressureWeapon::Railcannon)) {} // the only weapon with charges
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalSpecs, "Pressure.Arsenal.Specs", ArsenalFlags)
+bool FArsenalSpecs::RunTest(const FString&)
+{
+	using R = FPressureArsenalRules;
+	TestEqual(TEXT("15 attacks"), static_cast<int32>(EPressureWeapon::Count), 15);
+	using W = EPressureWeapon;
+	for (const W Basic : { W::Saw, W::Shotgun, W::Knives, W::ChainWhip, W::FlameArm })
+	{
+		TestEqual(TEXT("slots 1-3 have no cooldown"), R::Spec(Basic).Interval, 0.f);
+		TestTrue(TEXT("and fire once per click, never every frame"), R::Spec(Basic).bPerPress);
+	}
+	for (const W Mid : { W::HandCannon, W::SuperShotgun, W::Nailgun, W::RocketArm, W::Axe, W::Coin })
+	{
+		TestEqual(TEXT("slots 4-5 cool down for 2 s"), R::Spec(Mid).Interval, 2.f);
+		TestEqual(TEXT("with no charges on top"), R::Spec(Mid).MaxCharges, 0);
+	}
+	TestEqual(TEXT("rail charges"), R::Spec(EPressureWeapon::Railcannon).MaxCharges, 1);
+	for (const EPressureWeapon W : { EPressureWeapon::Saw, EPressureWeapon::HandCannon, EPressureWeapon::Shotgun, EPressureWeapon::Nailgun })
+	{
+		TestEqual(TEXT("basic weapons are unlimited"), R::Spec(W).MaxCharges, 0);
+	}
+	TestEqual(TEXT("10 pellets"), R::Spec(EPressureWeapon::Shotgun).Pellets, 10);
+	TestTrue(TEXT("rail pierces"), R::Spec(EPressureWeapon::Railcannon).bPierces);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalCycle, "Pressure.Arsenal.Cycle", ArsenalFlags)
+bool FArsenalCycle::RunTest(const FString&)
+{
+	using W = EPressureWeapon;
+	const W Slots[] = { W::Saw, W::Shotgun, W::Knives, W::Count, W::Count, W::Railcannon };
+	TestEqual(TEXT("skips empty slots"), FPressureArsenalRules::CycleSlot(Slots, 2, 1, ~0u), 5);
+	TestEqual(TEXT("wraps down"), FPressureArsenalRules::CycleSlot(Slots, 0, -1, ~0u), 5);
+	TestEqual(TEXT("only usable weapons"), FPressureArsenalRules::CycleSlot(Slots, 0, 1, 1u << static_cast<int32>(W::Knives)), 2);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalChargesClamp, "Pressure.Arsenal.ChargesClamp", ArsenalFlags)
+bool FArsenalChargesClamp::RunTest(const FString&)
+{
+	FPressureCharges C;
+	TestTrue(TEXT("starts full"), C.TrySpend(EPressureWeapon::Railcannon));
+	TestFalse(TEXT("nothing left"), C.TrySpend(EPressureWeapon::Railcannon));
+	TestEqual(TEXT("never negative"), C.Get(EPressureWeapon::Railcannon), 0);
+	C.AddDamage(1000.f);
+	TestEqual(TEXT("never above max"), C.Get(EPressureWeapon::Railcannon), 1);
+	TestTrue(TEXT("unlimited weapons always fire"), C.TrySpend(EPressureWeapon::Shotgun) && C.TrySpend(EPressureWeapon::Shotgun));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalChargesFromDamage, "Pressure.Arsenal.ChargesFromDamage", ArsenalFlags)
+bool FArsenalChargesFromDamage::RunTest(const FString&)
+{
+	FPressureCharges C;
+	EmptyAll(C);
+	C.AddDamage(60.f);
+	TestEqual(TEXT("60 is not enough"), C.Get(EPressureWeapon::Railcannon), 0);
+	C.AddDamage(60.f);
+	TestEqual(TEXT("120 gives one"), C.Get(EPressureWeapon::Railcannon), 1);
+	EmptyAll(C);
+	C.AddDamage(80.f);
+	TestEqual(TEXT("the spare 20 carried over"), C.Get(EPressureWeapon::Railcannon), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalKills, "Pressure.Arsenal.SawKillRefills", ArsenalFlags)
+bool FArsenalKills::RunTest(const FString&)
+{
+	FPressureCharges C;
+	EmptyAll(C);
+	C.OnKill(false, true);
+	TestEqual(TEXT("saw kill refills"), C.Get(EPressureWeapon::Railcannon), 1);
+	EmptyAll(C);
+	C.OnKill(true, false);
+	TestEqual(TEXT("stylish kill gives one"), C.Get(EPressureWeapon::Railcannon), 1);
+	EmptyAll(C);
+	C.OnKill(false, false);
+	TestEqual(TEXT("plain kill gives nothing"), C.Get(EPressureWeapon::Railcannon), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalSwitch, "Pressure.Arsenal.SwitchCancelsPending", ArsenalFlags)
+bool FArsenalSwitch::RunTest(const FString&)
+{
+	FPressureSwitchState S;
+	S.Start(EPressureWeapon::Railcannon, 10.f);
+	S.bChargeUpPending = true;
+	S.Start(EPressureWeapon::Shotgun, 11.f);
+	TestFalse(TEXT("the pending charge-up is dropped"), S.bChargeUpPending);
+	TestTrue(TEXT("now holding the shotgun"), S.Weapon == EPressureWeapon::Shotgun);
+	TestFalse(TEXT("still transforming"), S.CanFire(11.11f));
+	TestTrue(TEXT("may fire before the transform ends"), S.CanFire(11.13f));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalFireRate, "Pressure.Arsenal.ServerFireRate", ArsenalFlags)
+bool FArsenalFireRate::RunTest(const FString&)
+{
+	float Next = 0.f;
+	TestTrue(TEXT("first shot"), FPressureArsenalRules::TakeShot(Next, 10.f, 1.f));
+	TestFalse(TEXT("spam is refused"), FPressureArsenalRules::TakeShot(Next, 10.1f, 1.f));
+	TestTrue(TEXT("a shot arriving a little early (jitter) counts"), FPressureArsenalRules::TakeShot(Next, 10.7f, 1.f));
+	TestFalse(TEXT("but early shots don't add up to a faster gun"), FPressureArsenalRules::TakeShot(Next, 11.2f, 1.f));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalRocketSelf, "Pressure.Arsenal.RocketSelfDamageFloor", ArsenalFlags)
+bool FArsenalRocketSelf::RunTest(const FString&)
+{
+	TestEqual(TEXT("a quarter of the blast"), FPressureArsenalRules::SelfDamage(60.f, 100.f), 15.f);
+	TestEqual(TEXT("a rocket jump stops at 15 health"), FPressureArsenalRules::SelfDamage(60.f, 20.f), 5.f);
+	TestEqual(TEXT("already that low: no protection"), FPressureArsenalRules::SelfDamage(60.f, 10.f), 15.f);
+	return true;
+}
+
+#endif

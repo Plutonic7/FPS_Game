@@ -18,5 +18,4 @@ public:
 	bool bHasLoadout = false;
 	EPressureClass Class = EPressureClass::None;
 	uint8 GrappleLevel = 0;
-	uint8 YoyoLevel = 0;
 };

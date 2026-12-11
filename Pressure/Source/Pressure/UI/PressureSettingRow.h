@@ -26,6 +26,10 @@ class PRESSURE_API UPressureSettingRow : public UUserWidget
 {
 	GENERATED_BODY()
 
+protected:
+	/** UInputKeySelector can't capture the scroll wheel, so the row does. */
+	virtual FReply NativeOnMouseWheel(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+
 public:
 	void InitSlider(const FText& Label, FName Property, float Min, float Max, float Step, int32 Decimals);
 	void InitCheck(const FText& Label, FName Property);

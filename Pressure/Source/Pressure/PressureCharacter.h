@@ -6,8 +6,13 @@
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
 #include "PressureItems.h"
+#include "Weapons/PressureArsenal.h"
 #include "Weapons/PressureLoadout.h"
 #include "PressureCharacter.generated.h"
+
+class UPressureArsenalComponent;
+class UPressureComboComponent;
+class UPressureHarpoonComponent;
 
 class UInputComponent;
 class USkeletalMeshComponent;
@@ -56,10 +61,10 @@ protected:
 	// ---- health
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Pressure|Health")
-	float MaxHealth = 100.f;
+	float MaxHealth = 350.f;
 
 	UPROPERTY(Replicated, BlueprintReadOnly, Category="Pressure|Health")
-	float Health = 100.f;
+	float Health = 350.f;
 
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
@@ -273,6 +278,32 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Pressure|Health") float GetHealth() const { return Health; }
 	UFUNCTION(BlueprintPure, Category="Pressure|Health") float GetMaxHealth() const { return MaxHealth; }
+	bool IsDead() const { return bDead; }
+	UPressureArsenalComponent* GetArsenal() const { return Arsenal; }
+	UPressureHarpoonComponent* GetHarpoon() const { return Harpoon; }
+	UPressureComboComponent* GetCombo() const { return Combo; }
+	/** Server. */
+	void ServerHeal(float Amount);
+	/** Server: the grapple is ready again (combo rewards). */
+	void ClearGrappleCooldown();
+	void ClearGrappleCooldownLocal();
+	/** What you see of a shoto cut. */
+	void PlaySwing();
+	/** The advanced weapon in slot 6 (Count = none). */
+	EPressureWeapon GetAdvanced() const;
+	/** Server: carry this advanced weapon and rebuild the six slots. */
+	void SetAdvanced(EPressureWeapon W);
+	/** Owner, while dead: take an earned intermediate weapon. */
+	UFUNCTION(Server, Reliable)
+	void ServerChoosePick(EPressureWeapon W);
+	/** Server: reel this character toward another one. */
+	void ServerStartReel(APressureCharacter* Towards, float Speed);
+	void ServerStopReel();
+	/** Server: launch this character (kick, rocket jump). Their own machine goes first, as with the reel. */
+	void ServerLaunch(const FVector& Velocity);
+	/** Server: no movement or harpoon for a moment (LOOM's pull). */
+	void ApplyStagger(float Seconds);
+	bool IsStaggered() const;
 
 	// ---------------------------------------------------------------- items + inspect (PressureCharacterItems.cpp)
 
@@ -296,17 +327,11 @@ public:
 	void SetLoadoutClass(EPressureClass NewClass);
 	EPressureClass GetLoadoutClass() const { return LoadoutClass; }
 
-	/** Left click: throw the yoyo if you have it, otherwise punch. */
+	/** Left click: fire the weapon on your arm. */
 	void AttackPressed();
-	/** Melee key: always a punch. */
+	/** V: the shoto (parry, smack, coin or cut). */
 	void MeleePressed();
-	/** Reload key: refill the yoyo (reserves never run out). */
-	void ReloadPressed();
-	/** Drop key: put the yoyo on the floor. */
-	void DropPressed();
 
-	int32 GetYoyoAmmo() const { return YoyoAmmo; }
-	bool IsReloading() const { return ReloadEndTime > 0.f; }
 
 	virtual void PossessedBy(AController* NewController) override;
 
@@ -325,16 +350,12 @@ protected:
 	FName GrappleBone = TEXT("lowerarm_l");
 	UPROPERTY(EditAnywhere, Category="Pressure|Items")
 	FTransform GrappleOffset = FTransform(FRotator(0.f, 0.f, 90.f), FVector(12.f, 0.f, 0.f));
-	UPROPERTY(EditAnywhere, Category="Pressure|Items")
-	FName YoyoBone = TEXT("hand_r");
-	UPROPERTY(EditAnywhere, Category="Pressure|Items")
-	FTransform YoyoOffset = FTransform(FRotator::ZeroRotator, FVector(-10.f, 3.f, 0.f));
 
 	/** Camera eases back onto the head bone over this long after an inspect (s). */
 	UPROPERTY(EditAnywhere, Category="Pressure|Items")
 	float InspectCameraReturnTime = 0.15f;
 
-	/** Console test command "PressureUpgrade 0" (grapple) / "PressureUpgrade 1" (yoyo): plays the upgrade inspect. */
+	/** Console test command "PressureUpgrade 0" (grapple): plays the upgrade inspect. */
 	UFUNCTION(Exec)
 	void PressureUpgrade(int32 Item = 0);
 	UFUNCTION(Server, Reliable) // that command only (does nothing in shipping builds)
@@ -350,8 +371,6 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category="Pressure|Items")
 	TObjectPtr<UStaticMeshComponent> GrappleDevice;
-	UPROPERTY(VisibleAnywhere, Category="Pressure|Items")
-	TObjectPtr<UStaticMeshComponent> YoyoDevice;
 
 	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedInspectLeft;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedInspectRight;
@@ -382,7 +401,7 @@ private:
 	void OnRep_LoadoutClass();
 	/** Your machine asks for what you wore on the ship. */
 	UFUNCTION(Server, Reliable)
-	void ServerRestoreLoadout(EPressureClass Class, uint8 GrappleLevel, uint8 YoyoLevel);
+	void ServerRestoreLoadout(EPressureClass Class, uint8 GrappleLevel);
 	bool bLoadoutRestored = false;
 	bool bLoadoutSyncStarted = false;
 	bool bOnShip = false;
@@ -391,32 +410,58 @@ private:
 	bool PlayArmClip(UAnimSequenceBase* Clip, float Rate, bool bIsAttack);
 	void BeginPlayWeapons();
 	void SyncLoadout();
-	void TickYoyoThrow(float DeltaSeconds);
-	void EndYoyoThrow();
 
-	void TickWeapons();
 	void PlayPunch();
-	/** Counts a hit on the training dummy for the combo meter, if you're close enough and facing it. */
-	void StrikeDummy(float Range, int32 Punch);
+	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
+	TObjectPtr<UPressureComboComponent> Combo;
+	UFUNCTION(Client, Reliable)
+	void ClientClearGrappleCooldown();
+	FTimerHandle RespawnTimer;
+	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
+	TObjectPtr<UPressureArsenalComponent> Arsenal;
+	void AttackReleased();
+	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
+	TObjectPtr<UPressureHarpoonComponent> Harpoon;
+	// The owner starts its reel first and answers, so the server starts at the same point in its move stream.
+	UFUNCTION(Client, Reliable)
+	void ClientStartReel(APressureCharacter* Towards, float Speed);
 	UFUNCTION(Server, Reliable)
-	void ServerDropWeapon();
+	void ServerReelStarted();
+	UFUNCTION(Client, Reliable)
+	void ClientStopReel();
+
+	UFUNCTION(Server, Reliable)
+	void ServerReelStopped();
+	UFUNCTION(Client, Reliable)
+	void ClientStagger(float Seconds);
+	void SetStaggeredFor(float Seconds);
+	UFUNCTION(Client, Reliable)
+	void ClientLaunch(FVector_NetQuantize Velocity);
+	UFUNCTION(Server, Reliable)
+	void ServerLaunched();
+	TOptional<FVector> PendingLaunch;
+	UPROPERTY(Transient) TObjectPtr<APressureCharacter> PendingReel;
+	float PendingReelSpeed = 0.f;
+	FTimerHandle StaggerTimer;
+	FTimerHandle ReelStopTimer;
+	template <int32 Slot> void WeaponKey() { SelectWeapon(Slot); }
+	void SelectWeapon(int32 Slot);
+	void WeaponNext();
+	void WeaponPrev();
+	void Die();
+	void Respawn();
+	UPROPERTY(ReplicatedUsing=OnRep_Dead)
+	bool bDead = false;
+	UFUNCTION()
+	void OnRep_Dead();
 	/** Suit colours on every mesh of yours, matching the class bay you picked. */
 	void ApplyClassLook();
 
-	int32 YoyoAmmo = 8;
-	float ReloadEndTime = -1.f;
 	int32 LastPunch = INDEX_NONE;
-	int32 PunchesLanded = 0;
 	float PunchEndTime = -100.f;
-	bool bPunchQueued = false;
 
-	UPROPERTY(VisibleAnywhere, Category="Pressure|Items")
-	TObjectPtr<UStaticMeshComponent> YoyoString;
 	/** Right, left, overhead. */
 	UPROPERTY(Transient) TArray<TObjectPtr<UAnimSequenceBase>> LoadedPunches;
-	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedYoyoThrow;
 	bool bAttacking = false;
-	float YoyoThrowStart = -1.f;
-	float YoyoSpin = 0.f;
 };
 

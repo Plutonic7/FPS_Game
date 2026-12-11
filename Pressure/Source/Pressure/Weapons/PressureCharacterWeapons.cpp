@@ -1,11 +1,19 @@
-// PRESSURE - your class loadout (carried from the ship into the match), punches and the yoyo throw.
+// PRESSURE - your class loadout and six weapon slots, the shoto swing, keys, death and the harpoon plumbing.
 //
 // - On the ship you start with nothing; stations hand things out (Weapons/PressureStation.cpp).
 // - Your own machine remembers what you wear on the ship and asks the server for it again in the match.
-// - Attacks are what you see only: no damage yet (STAGGER combat isn't built), and other players
-//   don't see items (no third-person sockets).
+// - The swing animation is what you see only; hits are judged in PressureArsenalComponent.
 
 #include "PressureCharacter.h"
+#include "Combat/PressureComboComponent.h"
+#include "Combat/PressurePlayerState.h"
+#include "Weapons/PressureWeaponPickup.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameModeBase.h"
+#include "TimerManager.h"
+#include "Weapons/PressureArsenalComponent.h"
+#include "Weapons/PressureHarpoonComponent.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -19,15 +27,12 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
-#include "PressureHUD.h"
-#include "Weapons/PressureStation.h"
 
 namespace
 {
-	constexpr float YoyoReachDistance = 450.f; // cm of string
-	constexpr float YoyoFlightScale = 2.f;     // the model is hand-sized; bigger in flight so it reads
-	constexpr float YoyoSpinDegPerSec = 2200.f;
-	constexpr float YoyoStringThickness = 0.5f;
+	constexpr float RespawnDelay = 3.f;
+	constexpr float PickDelay = 10.f; // longer, to choose an earned weapon
+	constexpr float ReelStopTimeout = 0.5f; // if the owner never answers, the server stops pulling anyway
 	constexpr float LoadoutRequestWindow = 10.f; // seconds after spawn the server accepts a carried loadout
 }
 
@@ -41,7 +46,6 @@ void APressureCharacter::BeginPlayWeapons()
 		LoadIfPresent(TEXT("/Game/Pressure/Animations/A_Punch")),
 		LoadIfPresent(TEXT("/Game/Pressure/Animations/A_PunchLeft")),
 		LoadIfPresent(TEXT("/Game/Pressure/Animations/A_PunchOverhead")) };
-	LoadedYoyoThrow = LoadIfPresent(TEXT("/Game/Pressure/Animations/A_YoyoThrow"));
 }
 
 void APressureCharacter::PossessedBy(AController* NewController)
@@ -51,7 +55,27 @@ void APressureCharacter::PossessedBy(AController* NewController)
 	if (GetWorld()->GetAuthGameMode<APressureShipGameMode>())
 	{
 		SetLoadoutClass(EPressureClass::None);
+		return;
 	}
+	SetAdvanced(GetAdvanced()); // the intermediates you earned come back with you
+}
+
+EPressureWeapon APressureCharacter::GetAdvanced() const
+{
+	return Arsenal->GetSlot(FPressureArsenalRules::NumSlots - 1);
+}
+
+void APressureCharacter::SetAdvanced(EPressureWeapon W)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	const APressurePlayerState* State = GetPlayerState<APressurePlayerState>();
+	const EPressureWeapon Slots[FPressureArsenalRules::NumSlots] = { EPressureWeapon::Saw, EPressureWeapon::Shotgun,
+		FPressureRules::ClassBasic(LoadoutClass),
+		State ? State->Intermediate0 : EPressureWeapon::Count, State ? State->Intermediate1 : EPressureWeapon::Count, W };
+	Arsenal->ServerSetSlots(Slots);
 }
 
 void APressureCharacter::SetLoadoutClass(EPressureClass NewClass)
@@ -64,7 +88,7 @@ void APressureCharacter::SetLoadoutClass(EPressureClass NewClass)
 	OnRep_LoadoutClass();
 	const FPressureClassKit& Kit = FPressureLoadoutRules::Kit(NewClass);
 	ApplyItemUpgrade(EPressureItem::Grapple, Kit.GrappleLevel);
-	ApplyItemUpgrade(EPressureItem::Yoyo, Kit.YoyoLevel);
+	SetAdvanced(GetAdvanced());
 }
 
 void APressureCharacter::OnRep_LoadoutClass()
@@ -113,7 +137,7 @@ void APressureCharacter::ApplyClassLook()
 	}
 }
 
-void APressureCharacter::ServerRestoreLoadout_Implementation(EPressureClass Class, uint8 GrappleLevel, uint8 YoyoLevel)
+void APressureCharacter::ServerRestoreLoadout_Implementation(EPressureClass Class, uint8 GrappleLevel)
 {
 	// Once, right after spawning, and only level 1: the ship hands out nothing better.
 	if (bLoadoutRestored || GetGameTimeSinceCreation() > LoadoutRequestWindow || GetWorld()->GetAuthGameMode<APressureShipGameMode>())
@@ -123,7 +147,6 @@ void APressureCharacter::ServerRestoreLoadout_Implementation(EPressureClass Clas
 	bLoadoutRestored = true;
 	SetLoadoutClass(Class);
 	ApplyItemUpgrade(EPressureItem::Grapple, FMath::Min<int32>(GrappleLevel, 1));
-	ApplyItemUpgrade(EPressureItem::Yoyo, FMath::Min<int32>(YoyoLevel, 1));
 }
 
 void APressureCharacter::SyncLoadout()
@@ -140,7 +163,7 @@ void APressureCharacter::SyncLoadout()
 		// A map opened directly (gym, reactor) has nothing saved and keeps the default grapple.
 		if (!bOnShip && Session->bHasLoadout)
 		{
-			ServerRestoreLoadout(Session->Class, Session->GrappleLevel, Session->YoyoLevel);
+			ServerRestoreLoadout(Session->Class, Session->GrappleLevel);
 		}
 	}
 	if (bOnShip)
@@ -148,7 +171,6 @@ void APressureCharacter::SyncLoadout()
 		Session->bHasLoadout = true;
 		Session->Class = LoadoutClass;
 		Session->GrappleLevel = static_cast<uint8>(GetItemLevel(EPressureItem::Grapple));
-		Session->YoyoLevel = static_cast<uint8>(GetItemLevel(EPressureItem::Yoyo));
 	}
 }
 
@@ -156,41 +178,259 @@ void APressureCharacter::SyncLoadout()
 
 void APressureCharacter::AttackPressed()
 {
-	if (GetItemLevel(EPressureItem::Yoyo) == 0)
+	Arsenal->FirePressed();
+}
+
+void APressureCharacter::AttackReleased()
+{
+	Arsenal->FireReleased();
+}
+
+void APressureCharacter::SelectWeapon(int32 Slot)
+{
+	Arsenal->RequestSlot(Slot);
+}
+
+void APressureCharacter::WeaponNext() { Arsenal->RequestCycle(1); }
+void APressureCharacter::WeaponPrev() { Arsenal->RequestCycle(-1); }
+
+// ---------------------------------------------------------------- harpoon reel and stagger
+
+void APressureCharacter::ServerStartReel(APressureCharacter* Towards, float Speed)
+{
+	GetWorldTimerManager().ClearTimer(ReelStopTimer);
+	if (IsLocallyControlled())
 	{
-		MeleePressed();
+		GetPressureMovement()->StartReel(Towards, Speed);
 		return;
 	}
-	if (bAttacking || IsReloading())
+	PendingReel = Towards;
+	PendingReelSpeed = Speed;
+	ClientStartReel(Towards, Speed);
+}
+
+void APressureCharacter::ClientStartReel_Implementation(APressureCharacter* Towards, float Speed)
+{
+	if (Towards)
+	{
+		GetPressureMovement()->StartReel(Towards, Speed);
+		ServerReelStarted();
+	}
+}
+
+void APressureCharacter::ServerReelStarted_Implementation()
+{
+	if (PendingReel)
+	{
+		GetPressureMovement()->StartReel(PendingReel, PendingReelSpeed);
+		PendingReel = nullptr;
+	}
+}
+
+void APressureCharacter::ServerStopReel()
+{
+	PendingReel = nullptr;
+	if (IsLocallyControlled() || !GetController())
+	{
+		GetPressureMovement()->StopReel();
+		return;
+	}
+	// Owner first, like starting: stopping here at once would snap them back over the moves still in flight.
+	ClientStopReel();
+	GetWorldTimerManager().SetTimer(ReelStopTimer, FTimerDelegate::CreateWeakLambda(this,
+		[this] { GetPressureMovement()->StopReel(); }), ReelStopTimeout, false);
+}
+
+void APressureCharacter::ClientStopReel_Implementation()
+{
+	GetPressureMovement()->StopReel();
+	ServerReelStopped();
+}
+
+void APressureCharacter::ServerReelStopped_Implementation()
+{
+	GetWorldTimerManager().ClearTimer(ReelStopTimer);
+	GetPressureMovement()->StopReel();
+}
+
+void APressureCharacter::ServerLaunch(const FVector& Velocity)
+{
+	if (IsLocallyControlled() || !GetController())
+	{
+		GetPressureMovement()->StopReel();
+		LaunchCharacter(Velocity, true, true);
+		return;
+	}
+	PendingLaunch = FVector(FVector_NetQuantize(Velocity));
+	ClientLaunch(Velocity);
+}
+
+void APressureCharacter::ClientLaunch_Implementation(FVector_NetQuantize Velocity)
+{
+	GetPressureMovement()->StopReel();
+	LaunchCharacter(Velocity, true, true);
+	ServerLaunched();
+}
+
+void APressureCharacter::ServerLaunched_Implementation()
+{
+	if (PendingLaunch.IsSet())
+	{
+		GetPressureMovement()->StopReel(); // here, not earlier, so the reel ends on the same move as on their side
+		LaunchCharacter(PendingLaunch.GetValue(), true, true);
+		PendingLaunch.Reset();
+	}
+}
+
+void APressureCharacter::ApplyStagger(float Seconds)
+{
+	SetStaggeredFor(Seconds);
+	if (!IsLocallyControlled())
+	{
+		ClientStagger(Seconds);
+	}
+}
+
+void APressureCharacter::ClientStagger_Implementation(float Seconds)
+{
+	SetStaggeredFor(Seconds);
+}
+
+void APressureCharacter::SetStaggeredFor(float Seconds)
+{
+	GetPressureMovement()->SetStaggered(true);
+	GetWorldTimerManager().SetTimer(StaggerTimer, FTimerDelegate::CreateWeakLambda(this,
+		[this] { GetPressureMovement()->SetStaggered(false); }), Seconds, false);
+}
+
+bool APressureCharacter::IsStaggered() const
+{
+	return GetPressureMovement()->IsStaggered();
+}
+
+// ---------------------------------------------------------------- death
+
+void APressureCharacter::Die()
+{
+	bDead = true;
+	OnRep_Dead();
+	Combo->ServerDied();
+	if (GetAdvanced() < EPressureWeapon::Count)
+	{
+		// Dropped where you die, on the floor, for anyone to take.
+		FHitResult Floor;
+		const FVector From = GetActorLocation();
+		const bool bFloor = GetWorld()->LineTraceSingleByChannel(Floor, From, From - FVector(0.f, 0.f, 2000.f), ECC_Visibility,
+			FCollisionQueryParams(SCENE_QUERY_STAT(PressureDrop), false, this));
+		APressureWeaponPickup::Drop(GetWorld(), bFloor ? FVector(Floor.ImpactPoint) : From, GetAdvanced());
+		SetAdvanced(EPressureWeapon::Count);
+	}
+	const APressurePlayerState* State = GetPlayerState<APressurePlayerState>();
+	const bool bPick = State && FPressureRules::PicksPending(State->SCombos, State->PicksTaken) > 0;
+	GetWorldTimerManager().SetTimer(RespawnTimer, this, &APressureCharacter::Respawn, bPick ? PickDelay : RespawnDelay, false);
+}
+
+void APressureCharacter::ServerChoosePick_Implementation(EPressureWeapon W)
+{
+	APressurePlayerState* State = GetPlayerState<APressurePlayerState>();
+	if (!bDead || !State || !FPressureRules::IsIntermediate(W) || FPressureRules::PicksPending(State->SCombos, State->PicksTaken) <= 0
+		|| State->Intermediate0 == W || State->Intermediate1 == W)
 	{
 		return;
 	}
-	if (YoyoAmmo <= 0)
+	EPressureWeapon Slots[2] = { State->Intermediate0, State->Intermediate1 };
+	FPressureRules::TakePick(Slots, W);
+	State->Intermediate0 = Slots[0];
+	State->Intermediate1 = Slots[1];
+	++State->PicksTaken;
+	GetWorldTimerManager().SetTimer(RespawnTimer, this, &APressureCharacter::Respawn, 0.5f, false);
+}
+
+void APressureCharacter::ServerHeal(float Amount)
+{
+	if (HasAuthority() && !bDead && Amount > 0.f)
 	{
-		ReloadPressed();
+		Health = FMath::Min(Health + Amount, MaxHealth);
+	}
+}
+
+void APressureCharacter::ClearGrappleCooldown()
+{
+	ClearGrappleCooldownLocal();
+	if (!IsLocallyControlled())
+	{
+		ClientClearGrappleCooldown();
+	}
+}
+
+void APressureCharacter::ClientClearGrappleCooldown_Implementation()
+{
+	ClearGrappleCooldownLocal();
+}
+
+void APressureCharacter::ClearGrappleCooldownLocal()
+{
+	GetPressureMovement()->ClearGrappleCooldown();
+}
+
+void APressureCharacter::OnRep_Dead()
+{
+	if (!bDead)
+	{
 		return;
 	}
-	if (LoadedYoyoThrow && PlayArmClip(LoadedYoyoThrow, 1.f, true))
+	Arsenal->FireReleased();
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (IsLocallyControlled())
 	{
-		YoyoThrowStart = GetWorld()->GetTimeSeconds();
-		--YoyoAmmo;
-		StrikeDummy(500.f, INDEX_NONE);
+		DisableInput(Cast<APlayerController>(GetController()));
+	}
+	else
+	{
+		GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
+		GetMesh()->SetSimulatePhysics(true);
+	}
+}
+
+void APressureCharacter::Respawn()
+{
+	AController* MyController = GetController();
+	AGameModeBase* GameMode = GetWorld()->GetAuthGameMode();
+	const EPressureClass Class = LoadoutClass;
+	const int32 Grapple = GetItemLevel(EPressureItem::Grapple);
+	if (!MyController || !GameMode)
+	{
+		Destroy();
+		return;
+	}
+	MyController->UnPossess();
+	Destroy();
+	GameMode->RestartPlayer(MyController);
+	if (APressureCharacter* Fresh = Cast<APressureCharacter>(MyController->GetPawn()))
+	{
+		Fresh->SetLoadoutClass(Class);
+		Fresh->ApplyItemUpgrade(EPressureItem::Grapple, Grapple);
+		Fresh->bLoadoutRestored = true; // or the loadout saved on the ship would overwrite this one
 	}
 }
 
 void APressureCharacter::MeleePressed()
 {
-	if (bAttacking)
+	Arsenal->ShotoPressed();
+}
+
+void APressureCharacter::PlaySwing()
+{
+	if (!bAttacking)
 	{
-		bPunchQueued = true; // pressing during a punch chains the next one
-		return;
+		PlayPunch();
 	}
-	PlayPunch();
 }
 
 void APressureCharacter::PlayPunch()
 {
-	bPunchQueued = false;
 	const float Now = GetWorld()->GetTimeSeconds();
 	const int32 Punch = FPressureLoadoutRules::NextPunch(LastPunch, Now - PunchEndTime);
 	if (!LoadedPunches.IsValidIndex(Punch) || !LoadedPunches[Punch])
@@ -202,145 +442,5 @@ void APressureCharacter::PlayPunch()
 	{
 		LastPunch = Punch;
 		PunchEndTime = Now + LoadedPunches[Punch]->GetPlayLength() / Rate;
-		StrikeDummy(260.f, Punch);
 	}
-}
-
-void APressureCharacter::StrikeDummy(float Range, int32 Punch)
-{
-	const APlayerController* PC = Cast<APlayerController>(GetController());
-	APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr;
-	if (!HUD)
-	{
-		return;
-	}
-	for (TActorIterator<APressureStation> It(GetWorld()); It; ++It)
-	{
-		const FVector To = It->GetActorLocation() - GetActorLocation();
-		if (It->Kind != EPressureStationKind::Dummy || To.Size2D() > Range || FMath::Abs(To.Z) > 200.f
-			|| FVector::DotProduct(To.GetSafeNormal2D(), GetControlRotation().Vector().GetSafeNormal2D()) < 0.5f)
-		{
-			continue;
-		}
-		if (Punch == INDEX_NONE)
-		{
-			HUD->NotifyStrike(EPressureMove::Yoyo, TEXT("YOYO"), false);
-			return;
-		}
-		// Landing all three in order is the finisher.
-		PunchesLanded = Punch == 0 ? 1 : (PunchesLanded == Punch ? Punch + 1 : 0);
-		static const TCHAR* Names[] = { TEXT("RIGHT"), TEXT("LEFT"), TEXT("OVERHEAD") };
-		HUD->NotifyStrike(EPressureMove::Punch, Names[Punch], PunchesLanded == 3);
-		return;
-	}
-}
-
-void APressureCharacter::ReloadPressed()
-{
-	if (!IsReloading() && YoyoAmmo < FPressureLoadoutRules::YoyoClip && GetItemLevel(EPressureItem::Yoyo) > 0)
-	{
-		ReloadEndTime = GetWorld()->GetTimeSeconds() + FPressureLoadoutRules::YoyoReload;
-	}
-}
-
-void APressureCharacter::TickWeapons()
-{
-	const float Now = GetWorld()->GetTimeSeconds();
-	if (IsReloading() && Now >= ReloadEndTime)
-	{
-		ReloadEndTime = -1.f;
-		YoyoAmmo = FPressureLoadoutRules::YoyoClip;
-	}
-	if (YoyoAmmo <= 0 && !bAttacking)
-	{
-		ReloadPressed(); // empty: reload by itself once the last throw is back
-	}
-	if (bPunchQueued && !bAttacking)
-	{
-		PlayPunch();
-	}
-}
-
-void APressureCharacter::DropPressed()
-{
-	if (GetItemLevel(EPressureItem::Yoyo) > 0)
-	{
-		ServerDropWeapon();
-	}
-}
-
-void APressureCharacter::ServerDropWeapon_Implementation()
-{
-	const int32 Level = GetItemLevel(EPressureItem::Yoyo);
-	if (Level <= 0)
-	{
-		return;
-	}
-	// A step ahead of you (short of any wall), then down to the floor.
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureDrop), false, this);
-	const FVector From = GetActorLocation();
-	FVector Spot = From + GetActorForwardVector() * 130.f;
-	FHitResult Hit;
-	if (GetWorld()->LineTraceSingleByChannel(Hit, From, Spot, ECC_Visibility, Params))
-	{
-		Spot = Hit.ImpactPoint - GetActorForwardVector() * 25.f;
-	}
-	if (GetWorld()->LineTraceSingleByChannel(Hit, Spot, Spot - FVector(0.f, 0.f, 2000.f), ECC_Visibility, Params))
-	{
-		Spot = Hit.ImpactPoint;
-	}
-	if (APressurePickup* Pickup = GetWorld()->SpawnActor<APressurePickup>(Spot, GetActorRotation()))
-	{
-		Pickup->SetItem(EPressureItem::Yoyo, Level);
-		ApplyItemUpgrade(EPressureItem::Yoyo, 0);
-	}
-}
-
-void APressureCharacter::TickYoyoThrow(float DeltaSeconds)
-{
-	if (YoyoThrowStart < 0.f)
-	{
-		return;
-	}
-	const float Elapsed = GetWorld()->GetTimeSeconds() - YoyoThrowStart;
-	const float Alpha = FPressureLoadoutRules::YoyoReachAlpha(Elapsed);
-	if (Alpha <= 0.f)
-	{
-		if (Elapsed >= FPressureLoadoutRules::YoyoCatch)
-		{
-			EndYoyoThrow();
-		}
-		return;
-	}
-	const FVector Hand = GetFirstPersonMesh()->GetSocketTransform(YoyoBone).TransformPosition(YoyoOffset.GetLocation());
-	const FRotator View = GetControlRotation();
-	// The end point sits on your crosshair line, so the yoyo drifts from your hand to where you aim.
-	const FVector Aim = GetFirstPersonCameraComponent()->GetComponentLocation() + View.Vector() * YoyoReachDistance;
-	const FVector End = FMath::Lerp(Hand, Aim, Alpha);
-
-	// shortcut: no wall check and drawn as first-person (over walls); trace and draw in world space once it can hit things.
-	if (!YoyoDevice->IsUsingAbsoluteLocation())
-	{
-		YoyoDevice->SetAbsolute(true, true, true);
-		YoyoDevice->SetWorldScale3D(FVector(YoyoFlightScale));
-	}
-	YoyoSpin += YoyoSpinDegPerSec * DeltaSeconds;
-	YoyoDevice->SetWorldLocationAndRotation(End, FQuat(View) * FQuat(FVector::RightVector, FMath::DegreesToRadians(YoyoSpin)));
-
-	const FVector Line = End - Hand;
-	YoyoString->SetHiddenInGame(false);
-	YoyoString->SetWorldLocationAndRotation(Hand + Line * 0.5f, FRotationMatrix::MakeFromZ(Line.GetSafeNormal()).ToQuat());
-	YoyoString->SetWorldScale3D(FVector(YoyoStringThickness / 100.f, YoyoStringThickness / 100.f, Line.Size() / 100.f));
-}
-
-void APressureCharacter::EndYoyoThrow()
-{
-	if (YoyoThrowStart < 0.f)
-	{
-		return;
-	}
-	YoyoThrowStart = -1.f;
-	YoyoString->SetHiddenInGame(true);
-	YoyoDevice->SetAbsolute(false, false, false);
-	YoyoDevice->SetRelativeTransform(YoyoOffset);
 }

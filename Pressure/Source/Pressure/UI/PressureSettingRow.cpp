@@ -7,6 +7,7 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/InputKeySelector.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Components/SizeBox.h"
 #include "Components/Slider.h"
 #include "Components/TextBlock.h"
@@ -292,6 +293,18 @@ void UPressureSettingRow::HandleCombo(FString SelectedItem, ESelectInfo::Type Se
 		Prop->SetPropertyValue_InContainer(Settings, Index);
 	}
 	if (OnChanged) { OnChanged(); }
+}
+
+FReply UPressureSettingRow::NativeOnMouseWheel(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	if (!KeySelector || !KeySelector->GetIsSelectingKey())
+	{
+		return Super::NativeOnMouseWheel(InGeometry, InMouseEvent);
+	}
+	FSlateApplication::Get().ClearKeyboardFocus(); // ends the "press a key" state
+	HandleKey(FInputChord(InMouseEvent.GetWheelDelta() > 0.f ? EKeys::MouseScrollUp : EKeys::MouseScrollDown));
+	Refresh();
+	return FReply::Handled();
 }
 
 void UPressureSettingRow::HandleKey(FInputChord SelectedKey)

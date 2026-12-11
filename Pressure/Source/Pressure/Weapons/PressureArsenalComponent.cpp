@@ -1,0 +1,755 @@
+// PRESSURE - the arm arsenal: switching, firing (server side hits), shoto, parry, coin, axe, charges.
+
+#include "PressureArsenalComponent.h"
+#include "Animation/AnimSequenceBase.h"
+#include "Camera/CameraComponent.h"
+#include "Combat/PressureComboComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "Misc/PackageName.h"
+#include "Net/UnrealNetwork.h"
+#include "PressureCharacter.h"
+#include "PressureHUD.h"
+#include "TimerManager.h"
+#include "Weapons/PressureArsenalSockets.h"
+#include "Weapons/PressureBlood.h"
+#include "Weapons/PressureHarpoonComponent.h"
+#include "Weapons/PressureProjectile.h"
+
+namespace
+{
+	constexpr float SwingRadius = 45.f;
+	constexpr float CoinHover = 1.f;
+	constexpr float CoinLagAllowance = 0.2f;
+	constexpr float NailGap = 0.06f;
+	constexpr float ShotCoinSpeed = 9000.f;
+	constexpr float SmackRange = 450.f;
+	constexpr float ParryReach = 250.f;   // server: extra distance allowed for lag
+	constexpr float PerfectAllowance = 0.25f;
+
+	// Placeholder block per weapon (cm: length, width, height), so you can tell them apart until the art exists.
+	const FVector BlockSizes[] = { {26, 3, 18}, {34, 7, 7}, {30, 14, 9}, {38, 18, 10}, {30, 12, 16}, {48, 14, 14}, {60, 8, 6},
+		{20, 2, 5}, {16, 10, 10}, {32, 12, 12}, {28, 4, 22}, {8, 8, 2}, {70, 3, 10}, {40, 2, 4}, {10, 10, 10} };
+	static_assert(UE_ARRAY_COUNT(BlockSizes) == static_cast<int32>(EPressureWeapon::Count), "one block per attack");
+
+	FString AssetPath(EPressureWeapon W, const TCHAR* Prefix, const TCHAR* Suffix)
+	{
+		const FString Name = StaticEnum<EPressureWeapon>()->GetNameStringByValue(static_cast<int64>(W));
+		return FString::Printf(TEXT("/Game/Pressure/Arsenal/%s/%s%s%s"), *Name, Prefix, *Name, Suffix);
+	}
+}
+
+UPressureArsenalComponent::UPressureArsenalComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	SetIsReplicatedByDefault(true);
+	RepSlots = { EPressureWeapon::Saw, EPressureWeapon::Shotgun, EPressureWeapon::Knives,
+		EPressureWeapon::Count, EPressureWeapon::Count, EPressureWeapon::Count };
+}
+
+APressureCharacter* UPressureArsenalComponent::Character() const
+{
+	return Cast<APressureCharacter>(GetOwner());
+}
+
+void UPressureArsenalComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(UPressureArsenalComponent, Current, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(UPressureArsenalComponent, RepCharges, COND_OwnerOnly);
+	DOREPLIFETIME(UPressureArsenalComponent, RepSlots);
+}
+
+EPressureWeapon UPressureArsenalComponent::GetSlot(int32 Index) const
+{
+	return RepSlots.IsValidIndex(Index) ? RepSlots[Index] : EPressureWeapon::Count;
+}
+
+void UPressureArsenalComponent::GetSlots(EPressureWeapon (&Out)[FPressureArsenalRules::NumSlots]) const
+{
+	for (int32 i = 0; i < FPressureArsenalRules::NumSlots; ++i)
+	{
+		Out[i] = GetSlot(i);
+	}
+}
+
+void UPressureArsenalComponent::ServerSetSlots(const EPressureWeapon (&In)[FPressureArsenalRules::NumSlots])
+{
+	RepSlots = TArray<EPressureWeapon>(In, FPressureArsenalRules::NumSlots);
+	OnRep_Slots();
+}
+
+void UPressureArsenalComponent::OnRep_Slots()
+{
+	// Lost the weapon on your arm (swapped or dropped): back to the saw.
+	if (!RepSlots.Contains(Switch.Weapon))
+	{
+		Equip(GetSlot(0));
+		if (GetOwner()->HasAuthority())
+		{
+			Current = Switch.Weapon;
+		}
+	}
+}
+
+void UPressureArsenalComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	APressureCharacter* Owner = Character();
+	if (!Owner)
+	{
+		return;
+	}
+	if (Owner->HasAuthority())
+	{
+		SendCharges();
+	}
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	auto MakeBlock = [&](USceneComponent* Parent, FName Socket)
+	{
+		UStaticMeshComponent* Block = NewObject<UStaticMeshComponent>(Owner);
+		Block->SetStaticMesh(Cube);
+		Block->SetCollisionProfileName(TEXT("NoCollision"));
+		Block->SetCastShadow(false);
+		Block->SetupAttachment(Parent, Socket);
+		Block->RegisterComponent();
+		return Block;
+	};
+	USkeletalMeshComponent* Body = Owner->GetMesh();
+	const FName Arm = PressureSockets::OrBone(Body, PressureSockets::ArmModule, TEXT("lowerarm_r"));
+	// The first-person arms are hidden except during inspects, so your own placeholder rides the camera.
+	ViewBlock = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
+	ViewBlock->SetOnlyOwnerSee(true);
+	ViewBlock->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+	BodyBlock = MakeBlock(Body, Arm);
+	BodyBlock->SetOwnerNoSee(true);
+	BodyModule = NewObject<USkeletalMeshComponent>(Owner);
+	BodyModule->SetCollisionProfileName(TEXT("NoCollision"));
+	BodyModule->SetOwnerNoSee(true);
+	BodyModule->SetupAttachment(Body, Arm);
+	BodyModule->RegisterComponent();
+	ShowWeapon();
+}
+
+void UPressureArsenalComponent::ShowWeapon()
+{
+	if (!BodyModule || Switch.Weapon >= EPressureWeapon::Count)
+	{
+		return;
+	}
+	const FString MeshPath = AssetPath(Switch.Weapon, TEXT("SK_"), TEXT(""));
+	USkeletalMesh* Module = FPackageName::DoesPackageExist(MeshPath) ? LoadObject<USkeletalMesh>(nullptr, *MeshPath) : nullptr;
+	BodyModule->SetSkeletalMesh(Module);
+	BodyBlock->SetVisibility(!Module);
+	const FString Deploy = AssetPath(Switch.Weapon, TEXT("A_"), TEXT("_Deploy"));
+	if (UAnimSequenceBase* Clip = Module && FPackageName::DoesPackageExist(Deploy) ? LoadObject<UAnimSequenceBase>(nullptr, *Deploy) : nullptr)
+	{
+		BodyModule->PlayAnimation(Clip, false);
+		BodyModule->SetPlayRate(Clip->GetPlayLength() / FPressureArsenalRules::SwitchTime);
+	}
+}
+
+void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
+{
+	const FString Path = AssetPath(W, TEXT("A_"), TEXT("_Fire"));
+	if (BodyModule && BodyModule->GetSkeletalMeshAsset() && FPackageName::DoesPackageExist(Path))
+	{
+		if (UAnimSequenceBase* Clip = LoadObject<UAnimSequenceBase>(nullptr, *Path))
+		{
+			BodyModule->PlayAnimation(Clip, false);
+		}
+	}
+}
+
+float UPressureArsenalComponent::GetSwitchAlpha() const
+{
+	return GetWorld() ? FMath::Clamp((GetWorld()->GetTimeSeconds() - Switch.StartTime) / FPressureArsenalRules::SwitchTime, 0.f, 1.f) : 1.f;
+}
+
+float UPressureArsenalComponent::GetCoinHover() const
+{
+	return GetWorld() ? FMath::Max(0.f, CoinEnd - GetWorld()->GetTimeSeconds()) : 0.f;
+}
+
+float UPressureArsenalComponent::GetCooldownLeft(EPressureWeapon W) const
+{
+	if (!GetWorld() || W >= EPressureWeapon::Count || FPressureArsenalRules::Spec(W).Interval <= 0.f)
+	{
+		return 0.f;
+	}
+	return FMath::Clamp((NextShot[static_cast<int32>(W)] - GetWorld()->GetTimeSeconds()) / FPressureArsenalRules::Spec(W).Interval, 0.f, 1.f);
+}
+
+// ---------------------------------------------------------------- switching
+
+void UPressureArsenalComponent::Equip(EPressureWeapon W)
+{
+	if (W >= EPressureWeapon::Count)
+	{
+		return;
+	}
+	CoinEnd = 0.f; // switching catches the coin
+	Switch.Start(W, GetWorld()->GetTimeSeconds());
+	ShowWeapon();
+}
+
+void UPressureArsenalComponent::RequestSlot(int32 Index)
+{
+	const EPressureWeapon W = GetSlot(Index);
+	if (W >= EPressureWeapon::Count || W == Switch.Weapon)
+	{
+		return;
+	}
+	Equip(W);
+	if (GetOwner()->HasAuthority())
+	{
+		Current = W;
+		ServerCoinEnd = 0.f;
+	}
+	else
+	{
+		ServerSetWeapon(W);
+	}
+}
+
+void UPressureArsenalComponent::RequestCycle(int32 Dir)
+{
+	EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
+	GetSlots(Slots);
+	// One button steps through what is lit (everything before the opening hit).
+	const int32 From = FMath::Max(0, RepSlots.IndexOfByKey(Switch.Weapon));
+	RequestSlot(FPressureArsenalRules::CycleSlot(Slots, From, Dir, Character()->GetCombo()->Get().Lit));
+}
+
+void UPressureArsenalComponent::ServerSetWeapon_Implementation(EPressureWeapon W)
+{
+	if (W < EPressureWeapon::Count && RepSlots.Contains(W))
+	{
+		Current = W;
+		ServerCoinEnd = 0.f;
+		OnRep_Current();
+	}
+}
+
+void UPressureArsenalComponent::OnRep_Current()
+{
+	if (Current != Switch.Weapon)
+	{
+		Equip(Current);
+	}
+}
+
+// ---------------------------------------------------------------- charges
+
+void UPressureArsenalComponent::SendCharges()
+{
+	RepCharges.SetNum(static_cast<int32>(EPressureWeapon::Count));
+	for (int32 i = 0; i < RepCharges.Num(); ++i)
+	{
+		RepCharges[i] = static_cast<uint8>(Charges.Get(static_cast<EPressureWeapon>(i)));
+	}
+}
+
+void UPressureArsenalComponent::OnRep_Charges()
+{
+	for (int32 i = 0; i < RepCharges.Num() && i < static_cast<int32>(EPressureWeapon::Count); ++i)
+	{
+		Charges.Set(static_cast<EPressureWeapon>(i), RepCharges[i]);
+	}
+}
+
+uint32 UPressureArsenalComponent::ReadyMask() const
+{
+	uint32 Mask = 0;
+	const float Now = GetWorld()->GetTimeSeconds();
+	for (const EPressureWeapon W : RepSlots)
+	{
+		if (W >= EPressureWeapon::Count)
+		{
+			continue;
+		}
+		const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
+		const bool bEmpty = Spec.MaxCharges > 0 && Charges.Get(W) <= 0;
+		const bool bCooling = Spec.Interval >= 2.f && ServerNextShot[static_cast<int32>(W)] - Now > 0.5f;
+		const bool bAway = (W == EPressureWeapon::Greatsword && Character()->GetHarpoon()->GetReadyAlpha() < 1.f)
+			|| (W == EPressureWeapon::Axe && OutAxe.IsValid());
+		if (!bEmpty && !bCooling && !bAway)
+		{
+			Mask |= 1u << static_cast<int32>(W);
+		}
+	}
+	return Mask;
+}
+
+void UPressureArsenalComponent::ServerRestore()
+{
+	Charges.RefillAll();
+	FMemory::Memzero(ServerNextShot);
+	SendCharges();
+}
+
+void UPressureArsenalComponent::OwnerRestore()
+{
+	FMemory::Memzero(NextShot);
+}
+
+// ---------------------------------------------------------------- owner: trigger and V
+
+void UPressureArsenalComponent::FirePressed()
+{
+	if (GetCoinHover() > 0.f)
+	{
+		CoinEnd = 0.f; // your own coin is never locked
+		ServerCoinChoose(false, Character()->GetControlRotation().Vector());
+		return;
+	}
+	bTriggerHeld = true;
+	const APressureCharacter* Owner = Character();
+	APlayerController* PC = Cast<APlayerController>(Owner->GetController());
+	APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr;
+	if (!HUD)
+	{
+		return;
+	}
+	// A cooling weapon is also unlit, so say which it is before calling it locked.
+	if (FPressureRules::IsIntermediate(Switch.Weapon) && GetCooldownLeft(Switch.Weapon) > 0.f)
+	{
+		HUD->ShowNotice(TEXT("COOLING DOWN"));
+	}
+	else if (!Owner->GetCombo()->CanUse(Switch.Weapon))
+	{
+		HUD->ShowNotice(TEXT("LOCKED  ·  USE A LIT WEAPON"));
+	}
+	else if (FPressureArsenalRules::Spec(Switch.Weapon).MaxCharges > 0 && Charges.Get(Switch.Weapon) <= 0)
+	{
+		HUD->ShowNotice(TEXT("EMPTY"));
+	}
+}
+
+APressureProjectile* UPressureArsenalComponent::FindParryable(float& OutSeconds) const
+{
+	const APressureCharacter* Owner = Character();
+	APressureProjectile* Best = nullptr;
+	OutSeconds = FPressureRules::ParryPrompt;
+	for (TActorIterator<APressureProjectile> It(GetWorld()); It; ++It)
+	{
+		if (It->CanBeParriedBy(Owner))
+		{
+			const float Seconds = It->SecondsToHit(Owner);
+			if (Seconds < OutSeconds)
+			{
+				OutSeconds = Seconds;
+				Best = *It;
+			}
+		}
+	}
+	return Best;
+}
+
+APressureProjectile* UPressureArsenalComponent::FindSmackable() const
+{
+	const APressureCharacter* Owner = Character();
+	for (TActorIterator<APressureProjectile> It(GetWorld()); It; ++It)
+	{
+		if (It->CanBeSmackedBy(Owner) && FVector::Dist(It->GetActorLocation(), Owner->GetActorLocation()) <= SmackRange)
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
+void UPressureArsenalComponent::ShotoPressed()
+{
+	APressureCharacter* Owner = Character();
+	if (!Owner || Owner->IsDead())
+	{
+		return;
+	}
+	const FVector Aim = Owner->GetControlRotation().Vector();
+	float Seconds = 0.f;
+	if (APressureProjectile* Shot = FindParryable(Seconds))
+	{
+		Owner->PlaySwing();
+		ServerParry(Shot, Seconds);
+	}
+	else if (APressureProjectile* Axe = FindSmackable())
+	{
+		Owner->PlaySwing();
+		ServerSmack(Axe, Aim);
+	}
+	else if (GetCoinHover() > 0.f)
+	{
+		CoinEnd = 0.f;
+		Owner->PlaySwing();
+		ServerCoinChoose(true, Aim);
+	}
+	else
+	{
+		const int32 I = static_cast<int32>(EPressureWeapon::Shoto);
+		if (GetWorld()->GetTimeSeconds() < NextShot[I])
+		{
+			return;
+		}
+		Owner->PlaySwing();
+		if (!Owner->GetCombo()->CanUse(EPressureWeapon::Shoto))
+		{
+			const APlayerController* PC = Cast<APlayerController>(Owner->GetController());
+			if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
+			{
+				HUD->ShowNotice(TEXT("SHOTO NOT LIT"));
+			}
+			return;
+		}
+		NextShot[I] = GetWorld()->GetTimeSeconds() + FPressureArsenalRules::Spec(EPressureWeapon::Shoto).Interval;
+		ServerFire(Aim, EPressureWeapon::Shoto, 0);
+	}
+}
+
+void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	APressureCharacter* Owner = Character();
+	if (!Owner)
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Owner->HasAuthority() && Now >= RegenAt)
+	{
+		if (RegenAt > 0.f)
+		{
+			Charges.AddToAll();
+			SendCharges();
+		}
+		RegenAt = Now + FPressureArsenalRules::ChargeRegenTime;
+	}
+	if (ViewBlock && Switch.Weapon < EPressureWeapon::Count)
+	{
+		const FVector Scale = BlockSizes[static_cast<int32>(Switch.Weapon)] / 100.f * GetSwitchAlpha();
+		ViewBlock->SetRelativeLocation(FVector(55.f, 24.f, -22.f));
+		ViewBlock->SetRelativeScale3D(Scale);
+		BodyBlock->SetWorldScale3D(Scale);
+		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->IsLocallyControlled());
+	}
+	if (!Owner->IsLocallyControlled() || Owner->IsDead())
+	{
+		return;
+	}
+
+	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(Switch.Weapon);
+	if (Switch.bChargeUpPending)
+	{
+		if (Now >= ChargeUpEnd)
+		{
+			Switch.bChargeUpPending = false;
+			Shoot(Switch.Weapon);
+		}
+		return;
+	}
+	if (!bTriggerHeld || !Switch.CanFire(Now))
+	{
+		return; // a click during the switch still fires when it's done
+	}
+	if (Spec.bPerPress)
+	{
+		bTriggerHeld = false;
+	}
+	if (Now < NextShot[static_cast<int32>(Switch.Weapon)] || !Owner->GetCombo()->CanUse(Switch.Weapon)
+		|| (Spec.MaxCharges > 0 && Charges.Get(Switch.Weapon) <= 0))
+	{
+		return;
+	}
+	if (Spec.ChargeUpTime > 0.f)
+	{
+		Switch.bChargeUpPending = true;
+		ChargeUpEnd = Now + Spec.ChargeUpTime;
+		return;
+	}
+	Shoot(Switch.Weapon);
+}
+
+void UPressureArsenalComponent::Shoot(EPressureWeapon W)
+{
+	APressureCharacter* Owner = Character();
+	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
+	NextShot[static_cast<int32>(W)] = GetWorld()->GetTimeSeconds() + Spec.Interval;
+	if (Spec.Mode == EPressureFireMode::Harpoon)
+	{
+		Owner->GetHarpoon()->Throw();
+		return;
+	}
+	if (Spec.Mode == EPressureFireMode::Coin)
+	{
+		CoinEnd = GetWorld()->GetTimeSeconds() + CoinHover; // doing nothing catches it again
+	}
+	ServerFire(Owner->GetControlRotation().Vector(), W, FMath::Rand());
+}
+
+// ---------------------------------------------------------------- server
+
+void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNormal Dir, EPressureWeapon W, int32 Seed)
+{
+	APressureCharacter* Owner = Character();
+	if (!Owner || Owner->IsDead() || W >= EPressureWeapon::Count || (W != Current && W != EPressureWeapon::Shoto)
+		|| !Owner->GetCombo()->CanUse(W))
+	{
+		return;
+	}
+	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
+	if (Spec.Mode == EPressureFireMode::Coin)
+	{
+		// Flicking costs nothing yet: the charge goes when you shoot or parry it.
+		if (FPressureArsenalRules::TakeShot(ServerNextShot[static_cast<int32>(W)], GetWorld()->GetTimeSeconds(), Spec.Interval))
+		{
+			ServerCoinEnd = GetWorld()->GetTimeSeconds() + CoinHover + CoinLagAllowance;
+		}
+		return;
+	}
+	if (Spec.Mode == EPressureFireMode::Harpoon || Spec.Mode == EPressureFireMode::None
+		|| (Spec.Mode == EPressureFireMode::Axe && OutAxe.IsValid())
+		|| !FPressureArsenalRules::TakeShot(ServerNextShot[static_cast<int32>(W)], GetWorld()->GetTimeSeconds(), Spec.Interval)
+		|| !Charges.TrySpend(W))
+	{
+		return;
+	}
+	SendCharges();
+	MulticastFired(W);
+	const FVector Origin = Owner->GetPawnViewLocation();
+	const FVector Aim = FVector(Dir).GetSafeNormal();
+	switch (Spec.Mode)
+	{
+	case EPressureFireMode::Hitscan:
+		ServerHitscan(Origin, Aim, W, Seed);
+		break;
+	case EPressureFireMode::Projectile:
+		Launch(W, Origin, Aim, Spec.ProjectileSpeed);
+		break;
+	case EPressureFireMode::Axe:
+		OutAxe = Launch(W, Origin, Aim, Spec.ProjectileSpeed);
+		break;
+	case EPressureFireMode::Burst:
+		NailsLeft = Spec.Pellets;
+		NailVolley = Owner->GetCombo()->ServerNewVolley(Spec.Pellets);
+		NailRank = Owner->GetCombo()->GetRank();
+		NailRandom.Initialize(Seed);
+		GetWorld()->GetTimerManager().SetTimer(NailTimer, this, &UPressureArsenalComponent::ServerNail, NailGap, true, 0.f);
+		break;
+	default:
+		ServerSwing(Origin, Aim, W);
+		break;
+	}
+}
+
+void UPressureArsenalComponent::ServerNail()
+{
+	APressureCharacter* Owner = Character();
+	if (NailsLeft <= 0 || !Owner || Owner->IsDead())
+	{
+		GetWorld()->GetTimerManager().ClearTimer(NailTimer);
+		return;
+	}
+	--NailsLeft;
+	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(EPressureWeapon::Nailgun);
+	const FVector Aim = NailRandom.VRandCone(Owner->GetBaseAimRotation().Vector(), FMath::DegreesToRadians(Spec.SpreadDeg));
+	if (APressureProjectile* Nail = Launch(EPressureWeapon::Nailgun, Owner->GetPawnViewLocation(), Aim, Spec.ProjectileSpeed))
+	{
+		Nail->SetVolley(NailVolley, NailRank, 1.f);
+	}
+}
+
+APressureProjectile* UPressureArsenalComponent::Launch(EPressureWeapon W, const FVector& Origin, const FVector& Dir, float Speed)
+{
+	APressureProjectile* Shot = GetWorld()->SpawnActor<APressureProjectile>(Origin, Dir.Rotation());
+	if (Shot)
+	{
+		Shot->Init(W, Character(), Speed, Character()->GetCombo()->GetRank());
+	}
+	return Shot;
+}
+
+void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVector& Dir, EPressureWeapon W, int32 Seed)
+{
+	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
+	APressureCharacter* Owner = Character();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureShot), false, GetOwner());
+	FRandomStream Random(Seed);
+
+	// Shooting your own rocket or thrown sword out of the air sends it where you're aiming: a trick.
+	for (TActorIterator<APressureProjectile> It(GetWorld()); It; ++It)
+	{
+		It->TryTrickShot(Owner, Origin, Dir, Spec.Range);
+	}
+	Owner->GetHarpoon()->TryTrickShot(Origin, Dir, Spec.Range);
+
+	// Pellets are added up per victim, so one trigger pull is one hit.
+	struct FTally { AActor* Victim; int32 Pellets; FHitResult Hit; FVector Dir; };
+	TArray<FTally, TInlineAllocator<4>> Tallies;
+	for (int32 Pellet = 0; Pellet < Spec.Pellets; ++Pellet)
+	{
+		const FVector Aim = Spec.SpreadDeg > 0.f ? Random.VRandCone(Dir, FMath::DegreesToRadians(Spec.SpreadDeg)) : Dir;
+		FVector End = Origin + Aim * Spec.Range;
+		FHitResult Wall;
+		if (GetWorld()->LineTraceSingleByChannel(Wall, Origin, End, ECC_Visibility, Params))
+		{
+			End = Wall.ImpactPoint;
+		}
+		TArray<FHitResult> Hits; // object query: every pawn along the line, nearest first
+		GetWorld()->LineTraceMultiByObjectType(Hits, Origin, End, FCollisionObjectQueryParams(ECC_Pawn), Params);
+		TArray<AActor*, TInlineAllocator<4>> Seen;
+		for (const FHitResult& Hit : Hits)
+		{
+			AActor* Victim = Hit.GetActor();
+			if (!Victim || Seen.Contains(Victim) || !PressureCombat::IsEnemy(Owner, Victim) || !PressureCombat::IsAlive(Victim))
+			{
+				continue;
+			}
+			Seen.Add(Victim);
+			FTally* Tally = Tallies.FindByPredicate([Victim](const FTally& T) { return T.Victim == Victim; });
+			if (!Tally)
+			{
+				Tally = &Tallies.Add_GetRef({ Victim, 0, Hit, Aim });
+			}
+			++Tally->Pellets;
+			if (!Spec.bPierces)
+			{
+				break;
+			}
+		}
+	}
+	const int32 Rank = Owner->GetCombo()->GetRank(); // all victims take the rank the shot was made at
+	for (int32 i = 0; i < Tallies.Num(); ++i)
+	{
+		FPressureStrike Strike;
+		Strike.Victim = Tallies[i].Victim;
+		Strike.Attack = W;
+		Strike.SourceRank = Rank;
+		Strike.Point = Tallies[i].Hit.ImpactPoint;
+		Strike.Dir = Tallies[i].Dir;
+		Strike.bCountHit = i == 0;
+		Strike.Landed = FMath::Max(1, Tallies[i].Pellets);
+		Strike.Volley = FPressureRules::Volley(Tallies[i].Pellets, Spec.Pellets, Rank);
+		Owner->GetCombo()->ServerStrike(Strike);
+	}
+}
+
+void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W)
+{
+	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
+	APressureCharacter* Owner = Character();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureSwing), false, GetOwner());
+	TArray<FHitResult> Hits;
+	GetWorld()->SweepMultiByObjectType(Hits, Origin, Origin + Dir * Spec.Range, FQuat::Identity,
+		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(SwingRadius), Params);
+	const int32 Rank = Owner->GetCombo()->GetRank();
+	TArray<AActor*, TInlineAllocator<4>> Seen;
+	for (const FHitResult& Hit : Hits)
+	{
+		AActor* Victim = Hit.GetActor();
+		if (Victim && !Seen.Contains(Victim) && PressureCombat::IsEnemy(Owner, Victim) && PressureCombat::IsAlive(Victim)
+			&& PressureCombat::CanSee(GetWorld(), Origin, Victim))
+		{
+			Seen.Add(Victim);
+			FPressureStrike Strike;
+			Strike.Victim = Victim;
+			Strike.Attack = W;
+			Strike.SourceRank = Rank;
+			Strike.Point = Hit.ImpactPoint.IsZero() ? Victim->GetActorLocation() : FVector(Hit.ImpactPoint);
+			Strike.Dir = Dir;
+			Strike.bCountHit = Seen.Num() == 1;
+			Owner->GetCombo()->ServerStrike(Strike);
+		}
+	}
+}
+
+void UPressureArsenalComponent::ServerParry_Implementation(APressureProjectile* Shot, float SeenSeconds)
+{
+	APressureCharacter* Owner = Character();
+	if (!Owner || Owner->IsDead() || !Shot || !Shot->CanBeParriedBy(Owner)
+		|| FVector::Dist(Shot->GetActorLocation(), Owner->GetActorLocation()) > Shot->GetSpeed() * FPressureRules::ParryPrompt + ParryReach)
+	{
+		return;
+	}
+	// Judged from what you saw, checked against where the server has it.
+	const bool bPerfect = SeenSeconds <= FPressureRules::PerfectParry && Shot->SecondsToHit(Owner) <= FPressureRules::PerfectParry + PerfectAllowance;
+	Shot->Reflect(Owner, bPerfect, Owner->GetCombo()->GetRank());
+	Owner->GetCombo()->ServerParried();
+}
+
+void UPressureArsenalComponent::ServerSmack_Implementation(APressureProjectile* Axe, FVector_NetQuantizeNormal Dir)
+{
+	APressureCharacter* Owner = Character();
+	if (!Owner || Owner->IsDead() || !Axe || !Axe->CanBeSmackedBy(Owner)
+		|| FVector::Dist(Axe->GetActorLocation(), Owner->GetActorLocation()) > SmackRange + ParryReach)
+	{
+		return;
+	}
+	const FVector Aim = FVector(Dir).GetSafeNormal();
+	Axe->Smack(Aim, PressureCombat::AimedEnemy(Owner, Owner->GetPawnViewLocation(), Aim, 30.f, 6000.f), Owner->GetCombo()->GetRank());
+}
+
+void UPressureArsenalComponent::ServerCoinChoose_Implementation(bool bParry, FVector_NetQuantizeNormal Dir)
+{
+	APressureCharacter* Owner = Character();
+	if (!Owner || Owner->IsDead() || GetWorld()->GetTimeSeconds() > ServerCoinEnd || !Charges.TrySpend(EPressureWeapon::Coin))
+	{
+		return;
+	}
+	ServerCoinEnd = 0.f;
+	SendCharges();
+	const FVector Aim = FVector(Dir).GetSafeNormal();
+	const FVector Origin = Owner->GetPawnViewLocation();
+	AActor* Target = PressureCombat::AimedEnemy(Owner, Origin, Aim, 40.f, 6000.f);
+	const int32 Volley = Owner->GetCombo()->ServerNewVolley(bParry ? 2 : 1);
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, Aim).GetSafeNormal();
+	for (int32 i = 0; i < (bParry ? 2 : 1); ++i)
+	{
+		const FVector Out = bParry ? (Aim + Side * (i == 0 ? 0.12f : -0.12f)).GetSafeNormal() : Aim;
+		const float Speed = bParry ? FPressureArsenalRules::Spec(EPressureWeapon::Coin).ProjectileSpeed : ShotCoinSpeed;
+		if (APressureProjectile* Coin = Launch(EPressureWeapon::Coin, Origin, Out, Speed))
+		{
+			Coin->SetVolley(Volley, Owner->GetCombo()->GetRank(), bParry ? 0.6f : 1.f);
+			Coin->SetHomingTarget(Target);
+		}
+	}
+}
+
+// ---------------------------------------------------------------- hits
+
+void UPressureArsenalComponent::ServerDealt(AActor* Victim, float Damage, const FVector& Point, const FVector& Dir)
+{
+	const bool bKill = !PressureCombat::IsAlive(Victim);
+	Charges.AddDamage(Damage);
+	if (bKill)
+	{
+		Charges.OnKill(Character()->GetCombo()->GetRank() >= 4, Switch.Weapon == EPressureWeapon::Saw);
+	}
+	SendCharges();
+	MulticastBlood(Point, -Dir, Damage, bKill);
+	ClientHit(bKill);
+}
+
+void UPressureArsenalComponent::MulticastBlood_Implementation(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, float Damage, bool bKill)
+{
+	APressureBlood::Spray(GetWorld(), Point, Normal, FMath::Max(Damage, 10.f), bKill);
+}
+
+void UPressureArsenalComponent::ClientHit_Implementation(bool bKill)
+{
+	const APressureCharacter* Owner = Character();
+	const APlayerController* PC = Owner ? Cast<APlayerController>(Owner->GetController()) : nullptr;
+	if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
+	{
+		HUD->ShowHitMarker(bKill);
+	}
+}

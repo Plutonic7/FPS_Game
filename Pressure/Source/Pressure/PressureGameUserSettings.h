@@ -59,8 +59,14 @@ public:
 	static const FName ActionGrapple;
 	static const FName ActionAttack;
 	static const FName ActionMelee;
-	static const FName ActionReload;
-	static const FName ActionDrop;
+	static const FName ActionWeapon1;
+	static const FName ActionWeapon2;
+	static const FName ActionWeapon3;
+	static const FName ActionWeapon4;
+	static const FName ActionWeapon5;
+	static const FName ActionWeapon6;
+	static const FName ActionWeaponNext;
+	static const FName ActionWeaponPrev;
 
 	/** Default key for an action (used for "Reset to defaults" and missing entries). */
 	static FKey GetDefaultKey(FName Action);
@@ -85,6 +91,7 @@ public:
 	UPROPERTY(Config) bool bCameraTilt;
 	UPROPERTY(Config) bool bShowSpeedometer;
 	UPROPERTY(Config) bool bShowFPS;
+	UPROPERTY(Config) bool bReduceMotion; // calmer combo HUD: no shake, shatter, letter build or flashing
 
 	// ---- Controls
 	UPROPERTY(Config) float MouseSensitivity;
