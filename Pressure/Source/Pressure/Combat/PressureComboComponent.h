@@ -67,7 +67,7 @@ public:
 
 	const FPressureComboNet& Get() const { return Net; }
 	bool IsBoostCarried() const { return bBoost; }
-	/** May this attack be used now? The server allows a moment of grace for lag. */
+	/** May this attack be used now? Always, since the lock was removed (2026-12-11). */
 	bool CanUse(EPressureWeapon W) const;
 
 	// ---- server
@@ -113,6 +113,8 @@ private:
 
 	FPressureComboState State;
 	TWeakObjectPtr<AActor> LastVictim;
+	/** Server: was this attack lit when it was used? Allows a moment of grace for lag. */
+	bool WasLit(EPressureWeapon W) const;
 	uint32 PrevLit = ~0u;
 	float LitChanged = -10.f;
 	bool bWasMoving[static_cast<int32>(EPressureMoveKind::Count)] = {};

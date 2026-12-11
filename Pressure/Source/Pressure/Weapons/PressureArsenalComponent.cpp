@@ -226,9 +226,9 @@ void UPressureArsenalComponent::RequestCycle(int32 Dir)
 {
 	EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
 	GetSlots(Slots);
-	// One button steps through what is lit (everything before the opening hit).
+	// Steps through every carried weapon that is ready (no lock since 2026-12-11).
 	const int32 From = FMath::Max(0, RepSlots.IndexOfByKey(Switch.Weapon));
-	RequestSlot(FPressureArsenalRules::CycleSlot(Slots, From, Dir, Character()->GetCombo()->Get().Lit));
+	RequestSlot(FPressureArsenalRules::CycleSlot(Slots, From, Dir, ReadyMask()));
 }
 
 void UPressureArsenalComponent::ServerSetWeapon_Implementation(EPressureWeapon W)

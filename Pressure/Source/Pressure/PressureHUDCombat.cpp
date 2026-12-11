@@ -331,7 +331,7 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 	DrawHomingBrackets(*Character);
 	DrawEnemyBar(*Character);
 
-	// What you may use next, right of the crosshair.
+	// What the combo suggests next (x1.5 points), right of the crosshair.
 	if (Combo.bTree)
 	{
 		float Y = Center.Y - S(30.f);
@@ -542,7 +542,6 @@ void APressureHUD::DrawVitals()
 		const int32 Left = Arsenal->GetCharges().Get(Weapon);
 		const bool bCurrent = Arsenal->GetCurrent() == Weapon;
 		const bool bLit = Combo.bTree && (Combo.Lit & FPressureRules::Bit(Weapon)) != 0;
-		const bool bLocked = Combo.bTree && !bLit;
 		if (bLit)
 		{
 			Glow(SX, SY, SW, SH, HudWithAlpha(TierColor(Tier), 0.6f * Aura), S(7.f));
@@ -560,17 +559,13 @@ void APressureHUD::DrawVitals()
 		{
 			DrawRect(HudWithAlpha(HudRed, 0.75f), SX, SY, SW, SH);
 		}
-		const FLinearColor Ink = bLocked || (Max > 0 && Left <= 0) ? HudWithAlpha(HudLabel, 0.35f) : HudWhite;
+		const FLinearColor Ink = Max > 0 && Left <= 0 ? HudWithAlpha(HudLabel, 0.35f) : HudWhite; // dim only when out of charges
 		Text(FString::FromInt(i + 1), SX + SW * 0.5f, CapTop(SY + S(10.f), S(11.f)), S(11.f), Ink, 1);
 		Text(FPressureArsenalRules::Spec(Weapon).Short, SX + SW * 0.5f, CapTop(SY + S(25.f), S(13.f)), S(13.f), Ink, 1);
 		// Tier as marks too, not just colour: one, two or three.
 		for (int32 t = 0; t < (Tier >= 6 ? 3 : Tier); ++t)
 		{
-			DrawRect(HudWithAlpha(TierColor(Tier), bLocked ? 0.3f : 1.f), SX + S(3.f) + t * S(6.f), SY + S(3.f), S(4.f), S(4.f));
-		}
-		if (bLocked)
-		{
-			DrawLine(SX, SY + SH, SX + SW, SY, HudWithAlpha(HudLabel, 0.5f), FMath::Max(1.f, S(2.f)));
+			DrawRect(TierColor(Tier), SX + S(3.f) + t * S(6.f), SY + S(3.f), S(4.f), S(4.f));
 		}
 		const float Pip = S(6.f);
 		const float PipsX = SX + SW * 0.5f - Max * (Pip + S(2.f)) * 0.5f;
