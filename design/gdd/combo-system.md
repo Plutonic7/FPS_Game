@@ -19,7 +19,7 @@ You are a movement fighter who writes your own kill in real time. The game keeps
 | Slots | Weapons | How you get them |
 |---|---|---|
 | 1-3 basic | Saw (fires blades, one per press), Shotgun, and one of Throwing Knives (VESPER), Chain Whip (LOOM) **[P]** or Flame Arm (BRACE) **[P]** | At spawn, set by character |
-| 4-5 intermediate | Hand Cannon, Super Shotgun, Nailgun (fires bursts), Rocket Arm, Axe (thrown, returns) | Every 5 S combos earns one pick, offered at your next death |
+| 4-5 intermediate | Hand Cannon, Super Shotgun, Nailgun (fires bursts), Rocket Arm, Axe (thrown, returns), Coin | Every 5 S combos earns one pick, offered at your next death |
 | 6 advanced | Railcannon, Greatsword (thrown) | Found in the map. Dropped where you die, for anyone to take; picking up another also drops the old one |
 
 - Shoto on V (replaces the punch) and Grapple on Q are always available and use no slot.
@@ -95,6 +95,15 @@ A finisher is built from three choices:
 - A smacked axe that hits an enemy **counts as a combo hit**: toward the meter and the 13-15, as an intermediate hit with the trick bonus, whatever is lit **[P]**. Repeats follow the trick halving. No automatic rank jump and no kill below A **[P]**. Speed has a ceiling **[P]**.
 - If that hit reaches S, it unlocks a finisher only the smacked axe can give: **CYCLONE** **[P: name]**, an ultimate attack with the same dash-only escape. The axe spins in orbit around the target, then lands one final heavy strike.
 - Enemies can parry the axe like any other flying attack **[P]**.
+
+### Coin
+
+- Using it flicks a coin into the air in front of you. By itself it does no damage.
+- **Shoot it** midair: the coin launches at the target with subtle homing and the homing marker.
+- **Parry it** with the shoto (V): two coins launch instead, each at reduced damage (60% of a shot coin **[P]**).
+- **Time dilation:** while your coin is in the air it falls in slow motion and your own screen and sound slow with it. Other players and the match are not slowed **[P]**.
+- Shooting or parrying your own coin is never locked by the lit rule. A coin that hits counts as one combo hit (two coins are still one), with the trick bonus and trick repeat halving; no rank jump and no kill below A **[P]**.
+- Limited charges (3 **[P]**).
 
 ### Tricks
 
@@ -180,7 +189,7 @@ Damage grows about 4x per rank. Weapons vary around these values (not yet define
 - **Not in the game yet:** teams (needed for 3v3 "enemy" rules; allies take no damage and give no points **[P]**), per-player server state that survives respawn, and lag compensation for parry and midair shots.
 - **Existing code to close first:** `ServerPressureDamage` lets any client heal itself.
 - **Build order:** teams and player state; server combo and damage floor; lit locking with prediction; loadout and shoto; parry; rallies and midair tricks; finishers, unlocks and pickups. Test each at 50, 100 and 150 ms with a playing host.
-- **New work:** the Axe, Throwing Knives, Chain Whip, Flame Arm, shoto, parry and reflect, shootable rockets and greatsword, map pickups, death-screen weapon pick, health bar, meter rebuild.
+- **New work:** the Coin, the Axe, Throwing Knives, Chain Whip, Flame Arm, shoto, parry and reflect, shootable rockets and greatsword, map pickups, death-screen weapon pick, health bar, meter rebuild.
 - **Plan.md** conflicts: STAGGER combat, SS team combos and identical base stats are not covered here.
 
 ## Tuning Knobs
