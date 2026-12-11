@@ -630,6 +630,26 @@ FVector UPressureMovementComponent::RedirectAlongWall(const FVector& Velocity, c
 	return Result;
 }
 
+bool UPressureMovementComponent::IsPastWallEnd(const FVector& Velocity, const FVector& WallNormal)
+{
+	// The wall you're on is side-on to your travel (dot ~0); an inside corner faces back at you (< 0).
+	// A face within 60 degrees of your travel direction (> 0.5) is the end you just ran past.
+	const FVector TravelDir = Velocity.GetSafeNormal2D();
+	if (TravelDir.IsNearlyZero())
+	{
+		return false; // no horizontal speed: nothing to judge (and no momentum to protect)
+	}
+	return FVector::DotProduct(TravelDir, WallNormal.GetSafeNormal2D()) > 0.5f;
+}
+
+bool UPressureMovementComponent::IsKickingOffWall(const FVector& Velocity, const FVector& WallNormal, float WallJumpOffSpeed)
+{
+	// A wall jump always leaves you moving away from the wall at exactly WallJumpOffSpeed (DoJump drops
+	// any into-wall speed first), so half of it separates a kick from wall-run entry drift.
+	const FVector Horizontal(Velocity.X, Velocity.Y, 0.f);
+	return FVector::DotProduct(Horizontal, WallNormal.GetSafeNormal2D()) > WallJumpOffSpeed * 0.5f;
+}
+
 void UPressureMovementComponent::ApplyQuakeAcceleration(const FVector& WishDir, float WishSpeedCap, float Accelerate, float DeltaTime)
 {
 	// Quake's SV_AirAccelerate. Only the speed *along* WishDir is capped (WishSpeedCap), so
@@ -1011,6 +1031,11 @@ bool UPressureMovementComponent::TryWallRun()
 	{
 		return false;
 	}
+	// Just kicked off this wall: holding toward it must not re-grab it and flatten the kick.
+	if (IsKickingOffWall(Velocity, WallNormal, WallJumpOffSpeed))
+	{
+		return false;
+	}
 
 	const FVector AlongWall = FVector::VectorPlaneProject(Velocity, WallNormal);
 	if (AlongWall.SizeSquared2D() < FMath::Square(MinWallRunSpeed))
@@ -1057,7 +1082,8 @@ void UPressureMovementComponent::PhysWallRun(float deltaTime, int32 Iterations)
 
 		FHitResult WallHit;
 		bool bRight = false;
-		const bool bHasWall = FindRunnableWall(WallHit, bRight);
+		// A face pointing the way you run is the wall's end, not a new wall: fall off with your speed.
+		const bool bHasWall = FindRunnableWall(WallHit, bRight) && !IsPastWallEnd(Velocity, WallHit.ImpactNormal);
 		const bool bPullingAway = bHasWall && !Acceleration.IsNearlyZero()
 			&& FVector::DotProduct(Acceleration.GetSafeNormal(), WallHit.ImpactNormal) > PullAwayDot;
 		if (!bHasWall || bPullingAway)

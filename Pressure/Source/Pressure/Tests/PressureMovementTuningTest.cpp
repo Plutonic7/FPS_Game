@@ -25,7 +25,7 @@ bool FMovementTuningDefaults::RunTest(const FString&)
 	TestEqual(TEXT("fast fall"), CMC->FastFallGravityMultiplier, 1.25f, 0.0001f);
 	TestEqual(TEXT("coyote time"), CMC->CoyoteTime, 0.1f, 0.0001f);
 	TestEqual(TEXT("jump buffer"), CMC->JumpBufferTime, 0.1f, 0.0001f);
-	TestEqual(TEXT("wall bounce push-off (650 x 1.6 speed scale)"), CMC->WallJumpOffSpeed, 1040.f, 0.01f);
+	TestEqual(TEXT("wall bounce push-off (650 -> 500, x 1.6 speed scale)"), CMC->WallJumpOffSpeed, 800.f, 0.01f);
 	TestEqual(TEXT("slide glide time"), CMC->SlideGlideTime, 3.f, 0.0001f);
 	TestEqual(TEXT("slide friction"), CMC->SlideFriction, 0.06f, 0.0001f);
 	TestEqual(TEXT("slide decay ramp"), CMC->SlideDecayRampTime, 1.f, 0.0001f);
@@ -102,6 +102,51 @@ bool FJumpAssists::RunTest(const FString&)
 	TestTrue(TEXT("coyote: at the edge of the window"), UPressureMovementComponent::InJumpWindow(0.1f, 0.1f));
 	TestFalse(TEXT("coyote: too late"), UPressureMovementComponent::InJumpWindow(0.15f, 0.1f));
 	TestFalse(TEXT("never pressed / never grounded"), UPressureMovementComponent::InJumpWindow(-1.f, 0.1f));
+	return true;
+}
+
+// 2026-12-11 bug: running off the open end of a wall killed your speed. Looking a little into the
+// wall angles the side trace backward, so just past the end it hit the wall's END face (normal along
+// your travel); the wall run took that as the new wall and projected your forward speed away.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWallRunPastEnd, "Pressure.Movement.WallRun.PastEndIsNotAWall", TuningFlags)
+bool FWallRunPastEnd::RunTest(const FString&)
+{
+	// Running +X along a wall on our right (its face points -Y).
+	const FVector Run(1000, 0, 0);
+	TestTrue(TEXT("end face (points the way we run) is the end of the wall"),
+		UPressureMovementComponent::IsPastWallEnd(Run, FVector(1, 0, 0)));
+	TestFalse(TEXT("the wall we're on"),
+		UPressureMovementComponent::IsPastWallEnd(Run, FVector(0, -1, 0)));
+	TestFalse(TEXT("the wall we're on, pulled into it by attraction"),
+		UPressureMovementComponent::IsPastWallEnd(FVector(1000, 200, -50), FVector(0, -1, 0)));
+	TestFalse(TEXT("the wall we're on, drifting off it a little"),
+		UPressureMovementComponent::IsPastWallEnd(FVector(1000, -60, 0), FVector(0, -1, 0)));
+	TestFalse(TEXT("an inside-corner chamfer ahead (faces back at us) carries the run"),
+		UPressureMovementComponent::IsPastWallEnd(Run, FVector(-1, -1, 0).GetSafeNormal()));
+	TestFalse(TEXT("no horizontal speed: nothing to judge"),
+		UPressureMovementComponent::IsPastWallEnd(FVector(0, 0, -300), FVector(1, 0, 0)));
+	return true;
+}
+
+// 2026-12-11 bug: wall jumping while still holding toward the wall re-grabbed it the same frame
+// (TryWallRun only refused when moving away AND not pushing in), flattening the kick along the wall.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWallRunNoRegrabAfterKick, "Pressure.Movement.WallRun.NoRegrabAfterKick", TuningFlags)
+bool FWallRunNoRegrabAfterKick::RunTest(const FString&)
+{
+	const FVector WallNormal(0, -1, 0); // wall on our right, running +X
+	const float Kick = 560.f;
+	TestTrue(TEXT("just kicked off it"),
+		UPressureMovementComponent::IsKickingOffWall(FVector(1000, -Kick, 896), WallNormal, Kick));
+	TestTrue(TEXT("just kicked off it, even at slingshot speed along it"),
+		UPressureMovementComponent::IsKickingOffWall(FVector(3000, -Kick, 896), WallNormal, Kick));
+	TestFalse(TEXT("running alongside it"),
+		UPressureMovementComponent::IsKickingOffWall(FVector(1000, 0, 0), WallNormal, Kick));
+	TestFalse(TEXT("drifting slightly off it while pushing in"),
+		UPressureMovementComponent::IsKickingOffWall(FVector(1000, -60, 0), WallNormal, Kick));
+	TestFalse(TEXT("jumping in at it"),
+		UPressureMovementComponent::IsKickingOffWall(FVector(1000, 400, 300), WallNormal, Kick));
+	TestFalse(TEXT("the opposite corridor wall after kicking across"),
+		UPressureMovementComponent::IsKickingOffWall(FVector(1000, -Kick, 896), FVector(0, 1, 0), Kick));
 	return true;
 }
 

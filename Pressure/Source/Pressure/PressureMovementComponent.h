@@ -199,9 +199,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump")
 	float WallJumpReach = 35.f;
 
-	/** Speed away from the wall in a wall bounce (any jump on a wall). 225 -> 450 (2026-12-10) -> 650 (2026-12-11): a bounce, not a climb. */
+	/** Speed away from the wall in a wall bounce (any jump on a wall). 225 -> 450 (2026-12-10) -> 650 (2026-12-11): a bounce, not a climb.
+	 *  650 -> 500 (2026-12-11, Quinn): bounce a bit softer. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump", meta=(Units="CentimetersPerSecond"))
-	float WallJumpOffSpeed = 650.f;
+	float WallJumpOffSpeed = 500.f;
 
 	/** Vertical speed of a wall bounce (vertical: not speed-scaled). 560 -> 450 (2026-12-11). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump", meta=(Units="CentimetersPerSecond"))
@@ -457,6 +458,20 @@ public:
 	/** Seconds since you were last on the ground (walking or sliding); -1 before the first landing. */
 	float GetTimeSinceGrounded() const { return TimeSinceGrounded; }
 	virtual float GetGravityZ() const override;
+
+	/**
+	 *  Wall run: true when a wall the side trace found faces the way you're travelling, i.e. it's the
+	 *  END face of the wall you just ran past, not a wall to run on. Taking it as the new wall would
+	 *  project your forward speed away. Inside corners (faces pointing back at you) are not the end.
+	 */
+	static bool IsPastWallEnd(const FVector& Velocity, const FVector& WallNormal);
+
+	/**
+	 *  Wall-run entry: true when you're moving away from this wall at wall-jump speed (over half of
+	 *  WallJumpOffSpeed), i.e. you just kicked off it. Holding toward the wall must not re-grab it and
+	 *  flatten the kick. Independent of speed along the wall; other walls are judged by their own normal.
+	 */
+	static bool IsKickingOffWall(const FVector& Velocity, const FVector& WallNormal, float WallJumpOffSpeed);
 
 private:
 	bool IsCustomMode(EPressureMovementMode Mode) const;
