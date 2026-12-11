@@ -56,11 +56,12 @@ void UPressureGameUserSettings::ResetPressureSettings()
 
 	CrosshairStyle = static_cast<int32>(EPressureCrosshairStyle::Cross);
 	CrosshairColorIndex = 0;
-	CrosshairSize = 10.f;
+	CrosshairSize = 6.f;
 	CrosshairThickness = 2.f;
-	CrosshairGap = 4.f;
+	CrosshairGap = 3.f;
 	CrosshairOpacity = 1.f;
 	bCrosshairOutline = true;
+	bShowHitMarker = true;
 
 	MasterVolume = 1.f;
 }

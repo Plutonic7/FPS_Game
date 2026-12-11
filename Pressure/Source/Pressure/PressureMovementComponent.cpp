@@ -175,7 +175,7 @@ UPressureMovementComponent::UPressureMovementComponent()
 	MaxWalkSpeed = 325.f;
 	MaxAcceleration = 1024.f;
 	JumpZVelocity = 520.f;
-	GravityScale = 0.65f;             // 1.4 -> 1.0 -> 0.65 (2026-12-09): floaty, low-gravity jumps
+	GravityScale = 0.85f;             // 1.4 -> 1.0 -> 0.65 (2026-12-09) -> 0.85 (2026-12-10): 0.65 felt too floaty
 
 	// Ground grip (2026-12-10: "friction is way too high"). Engine defaults were 8 / 2 / 2048, which
 	// stopped you in about 0.05 s. Now a stop from walk speed takes about 0.3 s, and moving faster
@@ -1134,16 +1134,10 @@ void UPressureMovementComponent::PerformDash()
 		DashChargesFullTime = FMath::Max(GetWorld()->GetTimeSeconds(), DashChargesFullTime) + DashCooldown;
 	}
 
-	// Dash where you're looking (2026-12-10), flattened to the floor: the crosshair picks the
-	// heading, but looking up or down doesn't tilt the dash (it stays horizontal-only). The server
-	// gets the same control rotation with this move, so both sides dash the same way.
-	const AController* Controller = CharacterOwner->GetController();
-	const FVector View = (Controller ? Controller->GetControlRotation() : CharacterOwner->GetActorRotation()).Vector();
-	FVector DashDir = View.GetSafeNormal2D();
-	if (DashDir.IsNearlyZero())
-	{
-		DashDir = UpdatedComponent->GetForwardVector().GetSafeNormal2D(); // looking straight up or down
-	}
+	// Dash where you're steering (WASD); with no input, dash where you're facing. A look-direction
+	// dash was tried on 2026-12-10 and reverted the same day: the movement keys pick the direction.
+	const FVector Input = Acceleration.GetSafeNormal2D();
+	const FVector DashDir = Input.IsNearlyZero() ? UpdatedComponent->GetForwardVector().GetSafeNormal2D() : Input;
 
 	// Horizontal only: vertical speed is left exactly as it was (no hop on the ground, no
 	// change to your arc in the air).

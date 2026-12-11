@@ -100,6 +100,7 @@ public:
 	UPROPERTY(Config) float CrosshairGap;
 	UPROPERTY(Config) float CrosshairOpacity;
 	UPROPERTY(Config) bool bCrosshairOutline;
+	UPROPERTY(Config) bool bShowHitMarker;
 
 	// ---- Audio
 	UPROPERTY(Config) float MasterVolume;

@@ -70,7 +70,7 @@ public:
 	float GetSecondsLeft() const { return SecondsLeft; }
 
 	UPROPERTY(EditAnywhere, Category="Pressure|Ship")
-	FString MatchMap = TEXT("/Game/Maps/Lvl_VesperReactor");
+	FString MatchMap = TEXT("/Game/Maps/Lvl_TestArena"); // Lvl_VesperReactor was removed 2026-12-10
 
 	UPROPERTY(EditAnywhere, Category="Pressure|Ship")
 	float Reach = 320.f;

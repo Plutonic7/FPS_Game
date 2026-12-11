@@ -35,7 +35,7 @@ public:
 	UInputAction* GetReloadAction() const { return ReloadAction; }
 	UInputAction* GetDropAction() const { return DropAction; }
 
-	/** F6 and the pause menu: leave the match for your ship. Does nothing aboard the ship hub. */
+	/** F6: reload the test arena (the ship hub it used to return to was removed). Does nothing aboard a ship hub. */
 	void ReturnToShip();
 	bool IsOnShipHub() const;
 
@@ -106,7 +106,6 @@ protected:
 	bool ShouldUseTouchControls() const;
 
 private:
-	void SkipShipIntro();
 	/** A server RPC lives here because clients don't own the table actor. */
 	UFUNCTION(Server, Reliable)
 	void ServerRequestForceStart(bool bNeedReach);
