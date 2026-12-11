@@ -23,7 +23,11 @@
 #include "Components/WidgetSwitcher.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Combat/PressureComboComponent.h"
+#include "PressureCharacter.h"
 #include "PressureGameUserSettings.h"
+#include "Weapons/PressureArsenal.h"
+#include "Weapons/PressureLoadout.h"
 #include "PressurePlayerController.h"
 #include "UI/PressureSettingRow.h"
 
@@ -34,7 +38,7 @@ using namespace PressureMenuStyle;
 namespace
 {
 	TAutoConsoleVariable<int32> CVarMenuStartTab(TEXT("pressure.MenuStartTab"), 0,
-		TEXT("Testing aid: 1-5 opens the pause menu straight on that settings tab (1 Gameplay ... 5 Audio). 0 = the pause page."));
+		TEXT("Testing aid: 1-6 opens the pause menu straight on that settings tab (1 Gameplay ... 5 Audio, 6 Loadout). 0 = the pause page."));
 
 	/** A solid strip (rules, accent bars). */
 	UWidget* MakeStrip(UWidgetTree* Tree, const FLinearColor& Color, float Width, float Height)
@@ -265,7 +269,8 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 	UHorizontalBox* Tabs = WidgetTree->ConstructWidget<UHorizontalBox>();
 	Page->AddChildToVerticalBox(Tabs)->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
 	const FText TabNames[] = { LOCTEXT("TabGameplay", "GAMEPLAY"), LOCTEXT("TabControls", "CONTROLS"),
-		LOCTEXT("TabCrosshair", "CROSSHAIR"), LOCTEXT("TabVideo", "VIDEO"), LOCTEXT("TabAudio", "AUDIO") };
+		LOCTEXT("TabCrosshair", "CROSSHAIR"), LOCTEXT("TabVideo", "VIDEO"), LOCTEXT("TabAudio", "AUDIO"),
+		LOCTEXT("TabLoadout", "LOADOUT") };
 	for (const FText& Name : TabNames)
 	{
 		UButton* Tab = MakeButton(Name, nullptr);
@@ -277,6 +282,7 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 	TabButtons[2]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTab2);
 	TabButtons[3]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTab3);
 	TabButtons[4]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTab4);
+	TabButtons[5]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTab5);
 
 	TabSwitcher = WidgetTree->ConstructWidget<UWidgetSwitcher>();
 	UVerticalBoxSlot* TabSlot = Page->AddChildToVerticalBox(TabSwitcher);
@@ -405,6 +411,68 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddRow(P)->InitSlider(LOCTEXT("Volume", "Master volume"), TEXT("MasterVolume"), 0.f, 1.f, 0.05f, 2);
 	}
 
+	// ---- Loadout: weapons 1-4, any four of the five light weapons. Click a slot to cycle it.
+	{
+		UScrollBox* P = AddTabPage();
+		AddSectionHeader(P, LOCTEXT("LoadoutHeader", "WEAPONS 1-4"));
+		TArray<UButton*> SlotButtons;
+		for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i)
+		{
+			UButton* SlotButton = MakeButton(FText::GetEmpty(), nullptr);
+			if (UScrollBoxSlot* ButtonSlot = Cast<UScrollBoxSlot>(P->AddChild(SlotButton)))
+			{
+				ButtonSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 6.f));
+				ButtonSlot->SetHorizontalAlignment(HAlign_Left);
+			}
+			SlotButtons.Add(SlotButton);
+			LoadoutLabels.Add(Cast<UTextBlock>(SlotButton->GetContent()));
+		}
+		// AddDynamic needs each function name spelled out.
+		SlotButtons[0]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot0);
+		SlotButtons[1]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot1);
+		SlotButtons[2]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot2);
+		SlotButtons[3]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot3);
+		LoadoutNote = UPressureSettingRow::MakeText(WidgetTree,
+			LOCTEXT("LoadoutHint", "Click a slot to change it. Weapons 5-6 are earned, 7 is found."), 13, TextDim);
+		P->AddChild(LoadoutNote);
+		RefreshLoadoutLabels();
+	}
+
+	// ---- Loadout: slots 1-4, any four of the light weapons. Clicking a slot cycles it.
+	{
+		UScrollBox* P = AddTabPage();
+		AddSectionHeader(P, LOCTEXT("LoadoutHeader", "YOUR FOUR WEAPONS"));
+		P->AddChild(UPressureSettingRow::MakeText(WidgetTree,
+			LOCTEXT("LoadoutHint", "Click a slot to swap in the next light weapon you are not carrying. Slots 5 and 6 are earned; 7 is found."), 13, TextDim));
+		using FOnSlot = void (UPressureMenuWidget::*)();
+		const FOnSlot Handlers[FPressureLoadoutRules::LoadoutSize] = { &UPressureMenuWidget::OnLoadoutSlot0,
+			&UPressureMenuWidget::OnLoadoutSlot1, &UPressureMenuWidget::OnLoadoutSlot2, &UPressureMenuWidget::OnLoadoutSlot3 };
+		for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i)
+		{
+			UButton* SlotButton = MakeButton(FText::GetEmpty(), P);
+			if (UScrollBoxSlot* ButtonSlot = Cast<UScrollBoxSlot>(SlotButton->Slot))
+			{
+				ButtonSlot->SetHorizontalAlignment(HAlign_Left);
+				ButtonSlot->SetPadding(FMargin(0.f, 6.f, 0.f, 0.f));
+			}
+			LoadoutLabels.Add(Cast<UTextBlock>(SlotButton->GetContent()));
+			switch (i)
+			{
+			case 0: SlotButton->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot0); break;
+			case 1: SlotButton->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot1); break;
+			case 2: SlotButton->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot2); break;
+			default: SlotButton->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot3); break;
+			}
+		}
+		(void)Handlers;
+		LoadoutNote = UPressureSettingRow::MakeText(WidgetTree, FText::GetEmpty(), 15, Orange);
+		if (UScrollBoxSlot* NoteSlot = Cast<UScrollBoxSlot>(P->AddChild(LoadoutNote)))
+		{
+			NoteSlot->SetPadding(FMargin(0.f, 12.f, 0.f, 0.f));
+		}
+		RefreshLoadoutLabels();
+	}
+
 	// Bottom bar.
 	Page->AddChildToVerticalBox(MakeStrip(WidgetTree, FLinearColor(1.f, 1.f, 1.f, 0.12f), 0.f, 1.f))->SetPadding(FMargin(0.f, 10.f, 0.f, 0.f));
 	UHorizontalBox* Bottom = WidgetTree->ConstructWidget<UHorizontalBox>();
@@ -483,6 +551,7 @@ void UPressureMenuWidget::OnResumeClicked()
 void UPressureMenuWidget::OnSettingsClicked()
 {
 	RefreshRows();
+	RefreshLoadoutLabels();
 	PageSwitcher->SetActiveWidgetIndex(1);
 	SelectTab(TabSwitcher->GetActiveWidgetIndex());
 }
@@ -554,5 +623,60 @@ void UPressureMenuWidget::OnTab1() { SelectTab(1); }
 void UPressureMenuWidget::OnTab2() { SelectTab(2); }
 void UPressureMenuWidget::OnTab3() { SelectTab(3); }
 void UPressureMenuWidget::OnTab4() { SelectTab(4); }
+void UPressureMenuWidget::OnTab5() { SelectTab(5); }
+void UPressureMenuWidget::OnLoadoutSlot0() { CycleLoadoutSlot(0); }
+void UPressureMenuWidget::OnLoadoutSlot1() { CycleLoadoutSlot(1); }
+void UPressureMenuWidget::OnLoadoutSlot2() { CycleLoadoutSlot(2); }
+void UPressureMenuWidget::OnLoadoutSlot3() { CycleLoadoutSlot(3); }
+
+void UPressureMenuWidget::RefreshLoadoutLabels()
+{
+	const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+	EPressureWeapon Loadout[FPressureLoadoutRules::LoadoutSize];
+	FPressureLoadoutRules::DefaultLoadout(Loadout);
+	if (Settings)
+	{
+		Settings->GetLoadout(Loadout);
+	}
+	for (int32 i = 0; i < LoadoutLabels.Num(); ++i)
+	{
+		if (LoadoutLabels[i])
+		{
+			LoadoutLabels[i]->SetText(FText::FromString(FString::Printf(TEXT("SLOT %d   %s"), i + 1,
+				FPressureArsenalRules::Spec(Loadout[i]).Name)));
+		}
+	}
+}
+
+void UPressureMenuWidget::CycleLoadoutSlot(int32 SlotIndex)
+{
+	UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+	if (!Settings || SlotIndex < 0 || SlotIndex >= FPressureLoadoutRules::LoadoutSize)
+	{
+		return;
+	}
+	EPressureWeapon Loadout[FPressureLoadoutRules::LoadoutSize];
+	Settings->GetLoadout(Loadout);
+	Loadout[SlotIndex] = FPressureLoadoutRules::NextChoice(Loadout, SlotIndex);
+	Settings->SetLoadout(Loadout);
+	RefreshLoadoutLabels();
+
+	// The server decides; the note mirrors its rule from the replicated combo state.
+	bool bNow = true;
+	if (APressureCharacter* Pawn = Cast<APressureCharacter>(GetOwningPlayerPawn()))
+	{
+		Pawn->SendSavedLoadout();
+		if (const UPressureComboComponent* Combo = Pawn->GetCombo())
+		{
+			bNow = FPressureLoadoutRules::CanApplyNow(Combo->Get().bTree, Combo->Get().Rank);
+		}
+	}
+	if (LoadoutNote)
+	{
+		LoadoutNote->SetText(bNow ? LOCTEXT("LoadoutEquipped", "EQUIPPED")
+			: LOCTEXT("LoadoutRespawn", "APPLIES ON RESPAWN"));
+		LoadoutNote->SetColorAndOpacity(bNow ? TextMain : Orange);
+	}
+}
 
 #undef LOCTEXT_NAMESPACE
