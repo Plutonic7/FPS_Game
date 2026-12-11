@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameUserSettings.h"
 #include "InputCoreTypes.h"
+#include "Weapons/PressureLoadout.h"
 #include "PressureGameUserSettings.generated.h"
 
 class APlayerController;
@@ -93,6 +94,14 @@ public:
 	UPROPERTY(Config) bool bShowSpeedometer;
 	UPROPERTY(Config) bool bShowFPS;
 	UPROPERTY(Config) bool bReduceMotion; // calmer combo HUD: no shake, shatter, letter build or flashing
+
+	// ---- Loadout (2026-12-11): any 4 of the five light weapons, in slot order. Empty = the default.
+	// Not touched by ResetPressureSettings: it is a pick, not a setting.
+	UPROPERTY(Config) TArray<EPressureWeapon> Loadout;
+	/** The saved loadout, sanitized (a broken or missing save gives the default). */
+	void GetLoadout(EPressureWeapon (&Out)[FPressureLoadoutRules::LoadoutSize]) const;
+	/** Sanitizes, stores and saves to disk. */
+	void SetLoadout(const EPressureWeapon (&In)[FPressureLoadoutRules::LoadoutSize]);
 
 	// ---- Controls
 	UPROPERTY(Config) float MouseSensitivity;

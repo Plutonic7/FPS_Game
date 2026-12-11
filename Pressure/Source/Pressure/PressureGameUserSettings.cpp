@@ -174,3 +174,16 @@ void UPressureGameUserSettings::ApplyGameplaySettings(APlayerController* PC)
 		}
 	}
 }
+
+void UPressureGameUserSettings::GetLoadout(EPressureWeapon (&Out)[FPressureLoadoutRules::LoadoutSize]) const
+{
+	FPressureLoadoutRules::FromArray(Loadout, Out);
+}
+
+void UPressureGameUserSettings::SetLoadout(const EPressureWeapon (&In)[FPressureLoadoutRules::LoadoutSize])
+{
+	EPressureWeapon Clean[FPressureLoadoutRules::LoadoutSize];
+	FPressureLoadoutRules::FromArray(TArray<EPressureWeapon>(In, FPressureLoadoutRules::LoadoutSize), Clean);
+	Loadout = TArray<EPressureWeapon>(Clean, FPressureLoadoutRules::LoadoutSize);
+	SaveSettings();
+}

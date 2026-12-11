@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "PressureGameUserSettings.h"
+#include "Weapons/PressureLoadout.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -31,6 +32,24 @@ bool FSettingsWeaponBinds::RunTest(const FString&)
 	Settings->KeyBindings.RemoveAll([&](const FPressureKeyBinding& B) { return B.Action == S::ActionWeapon7; });
 	TestTrue(TEXT("old saves get the default"), Settings->GetKey(S::ActionWeapon6) == EKeys::Six);
 	TestTrue(TEXT("old saves get key 7"), Settings->GetKey(S::ActionWeapon7) == EKeys::Seven);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSettingsLoadout, "Pressure.Settings.Loadout",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FSettingsLoadout::RunTest(const FString&)
+{
+	using W = EPressureWeapon;
+	UPressureGameUserSettings* Settings = NewObject<UPressureGameUserSettings>();
+	W Got[FPressureLoadoutRules::LoadoutSize];
+	Settings->GetLoadout(Got);
+	TestTrue(TEXT("nothing saved: the default"), Got[0] == W::Saw && Got[1] == W::Shotgun && Got[2] == W::Knives && Got[3] == W::ChainWhip);
+	Settings->Loadout = { W::FlameArm, W::Knives, W::Saw, W::Shotgun };
+	Settings->GetLoadout(Got);
+	TestTrue(TEXT("a saved pick comes back"), Got[0] == W::FlameArm && Got[1] == W::Knives && Got[2] == W::Saw && Got[3] == W::Shotgun);
+	Settings->Loadout = { W::Saw, W::Saw };
+	Settings->GetLoadout(Got);
+	TestTrue(TEXT("a broken save: the default"), Got[0] == W::Saw && Got[1] == W::Shotgun && Got[2] == W::Knives && Got[3] == W::ChainWhip);
 	return true;
 }
 
