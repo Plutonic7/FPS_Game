@@ -124,7 +124,9 @@ Damage grows about 4x per rank. Weapons vary around these values (not yet define
 
 ### Score **[P]**
 
-`points = 10 * tier * difficulty * repeat`
+`points = 10 * tier * difficulty * repeat * volley`
+
+- `volley = 1 + (landed / fired) * 0.5^r` for weapons that fire several nails or pellets at once, with `r` = 1 at C, 2 at B, 3 at A **[P]**; every other weapon is 1. A full burst or blast is worth +50% at C, +25% at B, +12.5% at A. Extra shots add score only: not damage, and not hits toward the 13-15. Once the bar is full the rank goes up and the rest is lost.
 
 - `tier`: basic 1 (including the shoto), intermediate 2, advanced 6 **[P]** (an advanced hit's first use fills any bar, so it ranks you up at once). A grapple step scores as tier 1 **[P]**.
 - A normal parry adds 25% of the current bar; a trick adds 50% on top of its rank jump **[P]**.
@@ -184,7 +186,7 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 8. With the server's record at C, a client claiming S deals 2 damage and fires no finisher; a parry claimed for a shot the server never gave a parry window does not reflect it.
 9. All combo text renders in PressureTech.
 10. With reduce-motion on, none of the effects it lists animates, and nothing flashes more than three times a second.
-11. A combo with no advanced hits and no difficulty bonuses, repeating only two weapons, reaches S on exactly hit 15 (basic tree) or 14 (intermediate); an advanced tree reaches S by hit 13 at the latest.
+11. A combo with no advanced hits and no difficulty bonuses, repeating only two single-shot weapons, reaches S on exactly hit 15 (basic tree) or 14 (intermediate); an advanced tree reaches S by hit 13 at the latest.
 12. A dash started during the wind-up avoids the ultimate; parrying does not.
 13. An idle combo ends after 3.3 s; two hits taken within one second shorten it by 1.0 s, not 2.0.
 14. At C, B or A, an advanced weapon's first hit since the last rank up raises the rank once, and that choice shows its advanced branch name.
