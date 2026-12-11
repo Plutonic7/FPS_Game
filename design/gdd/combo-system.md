@@ -56,7 +56,7 @@ A finisher is built from three choices:
 - At A, a grapple step also needs that enemy near your crosshair (within 15 degrees **[P]**), so an escape grapple does not pick the boost.
 - On the S step the shoto and grapple always light, and basic weapons also light if nothing heavier is ready, so all three payoffs are always selectable **[P]**. The S step is the whole of rank A.
 - Once your tree has begun, a trick's free rank-up also makes that rank's choice (element or shape), using the attack that performed the trick **[P: which attack]**.
-- **Head start:** a perfect parry (or other trick) before your opening hit raises your starting rank but does not begin the tree. The tree begins with your own first hit, which is the opening hit and sets the element.
+- **Head start:** a perfect parry (or other trick) before your opening hit raises your starting rank but does not begin the tree. The tree begins with your own first hit, which is the opening hit and sets the element. A head start expires after 10 s without that hit, shown by a draining line on the meter; the combo then resets to D with no finisher.
 - If a parry or trick takes you to S, the payoff is the ultimate. If the hit that reaches S kills, the ultimate has no target and does nothing, but cooldowns still restore **[P]**.
 - Every path shows a short description as it builds, and each finisher has a one-word name. There are hundreds of paths. The names and effects are not written yet.
 - Elements **[P]**, except bleed, heal and boost: Saw bleed, Hand Cannon armour break, Shotgun knockback, Super Shotgun stun, Nailgun slow, Rocket burn, Railcannon mark, shoto heal, Knives poison. Chain Whip, Flame Arm, Greatsword and Axe have none yet.
@@ -174,7 +174,7 @@ Damage grows about 4x per rank. Weapons vary around these values (not yet define
 
 ### Timer **[P]**
 
-There is no timer before the opening hit: D and C progress is kept until you die. From the opening hit it is 3.3 s, refilled by each hit, shortened by 1.0 s when you take a hit, at most once per second. Grapple steps refill it; burn, bleed and poison ticks do not.
+There is no timer before the opening hit: D and C progress earned by movement is kept until you die; a head start from a trick lasts 10 s. From the opening hit it is 3.3 s, refilled by each hit, shortened by 1.0 s when you take a hit, at most once per second. Grapple steps refill it; burn, bleed and poison ticks do not.
 
 ## Edge Cases
 
@@ -233,5 +233,4 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 - What does the next-S boost actually increase, and by how much?
 - How big are the massive heal and the two weak finishers?
 - Is 5 S combos per pick reachable in one match? Declan keeps 5; heavier weapons shorten the route (an intermediate alternated with basics reaches S in about 10 hits; one advanced hit saves 2 to 5, depending on the rank it lands at).
-- Should a head start expire? With no timer before the opening hit, a player could hold B or A indefinitely.
 - Is it fair that BRACE, with one dash charge, often cannot escape an ultimate?
