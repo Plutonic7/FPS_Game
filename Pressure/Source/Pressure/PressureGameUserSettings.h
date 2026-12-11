@@ -59,14 +59,12 @@ public:
 	static const FName ActionGrapple;
 	static const FName ActionAttack;
 	static const FName ActionMelee;
-	static const FName ActionHarpoon;
 	static const FName ActionWeapon1;
 	static const FName ActionWeapon2;
 	static const FName ActionWeapon3;
 	static const FName ActionWeapon4;
 	static const FName ActionWeapon5;
 	static const FName ActionWeapon6;
-	static const FName ActionWeapon7;
 	static const FName ActionWeaponNext;
 	static const FName ActionWeaponPrev;
 
@@ -93,6 +91,7 @@ public:
 	UPROPERTY(Config) bool bCameraTilt;
 	UPROPERTY(Config) bool bShowSpeedometer;
 	UPROPERTY(Config) bool bShowFPS;
+	UPROPERTY(Config) bool bReduceMotion; // calmer combo HUD: no shake, shatter, letter build or flashing
 
 	// ---- Controls
 	UPROPERTY(Config) float MouseSensitivity;

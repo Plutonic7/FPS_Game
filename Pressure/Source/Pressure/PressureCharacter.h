@@ -6,10 +6,12 @@
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
 #include "PressureItems.h"
+#include "Weapons/PressureArsenal.h"
 #include "Weapons/PressureLoadout.h"
 #include "PressureCharacter.generated.h"
 
 class UPressureArsenalComponent;
+class UPressureComboComponent;
 class UPressureHarpoonComponent;
 
 class UInputComponent;
@@ -59,10 +61,10 @@ protected:
 	// ---- health
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Pressure|Health")
-	float MaxHealth = 100.f;
+	float MaxHealth = 350.f;
 
 	UPROPERTY(Replicated, BlueprintReadOnly, Category="Pressure|Health")
-	float Health = 100.f;
+	float Health = 350.f;
 
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
@@ -279,6 +281,21 @@ public:
 	bool IsDead() const { return bDead; }
 	UPressureArsenalComponent* GetArsenal() const { return Arsenal; }
 	UPressureHarpoonComponent* GetHarpoon() const { return Harpoon; }
+	UPressureComboComponent* GetCombo() const { return Combo; }
+	/** Server. */
+	void ServerHeal(float Amount);
+	/** Server: the grapple is ready again (combo rewards). */
+	void ClearGrappleCooldown();
+	void ClearGrappleCooldownLocal();
+	/** What you see of a shoto cut. */
+	void PlaySwing();
+	/** The advanced weapon in slot 6 (Count = none). */
+	EPressureWeapon GetAdvanced() const;
+	/** Server: carry this advanced weapon and rebuild the six slots. */
+	void SetAdvanced(EPressureWeapon W);
+	/** Owner, while dead: take an earned intermediate weapon. */
+	UFUNCTION(Server, Reliable)
+	void ServerChoosePick(EPressureWeapon W);
 	/** Server: reel this character toward another one. */
 	void ServerStartReel(APressureCharacter* Towards, float Speed);
 	void ServerStopReel();
@@ -312,7 +329,7 @@ public:
 
 	/** Left click: fire the weapon on your arm. */
 	void AttackPressed();
-	/** Melee key: always a punch. */
+	/** V: the shoto (parry, smack, coin or cut). */
 	void MeleePressed();
 
 
@@ -394,16 +411,17 @@ private:
 	void BeginPlayWeapons();
 	void SyncLoadout();
 
-	void TickWeapons();
 	void PlayPunch();
-	/** Counts a hit on the training dummy for the combo meter, if you're close enough and facing it. */
-	void StrikeDummy(float Range, int32 Punch);
+	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
+	TObjectPtr<UPressureComboComponent> Combo;
+	UFUNCTION(Client, Reliable)
+	void ClientClearGrappleCooldown();
+	FTimerHandle RespawnTimer;
 	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
 	TObjectPtr<UPressureArsenalComponent> Arsenal;
 	void AttackReleased();
 	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
 	TObjectPtr<UPressureHarpoonComponent> Harpoon;
-	void HarpoonPressed();
 	// The owner starts its reel first and answers, so the server starts at the same point in its move stream.
 	UFUNCTION(Client, Reliable)
 	void ClientStartReel(APressureCharacter* Towards, float Speed);
@@ -440,9 +458,7 @@ private:
 	void ApplyClassLook();
 
 	int32 LastPunch = INDEX_NONE;
-	int32 PunchesLanded = 0;
 	float PunchEndTime = -100.f;
-	bool bPunchQueued = false;
 
 	/** Right, left, overhead. */
 	UPROPERTY(Transient) TArray<TObjectPtr<UAnimSequenceBase>> LoadedPunches;

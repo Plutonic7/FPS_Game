@@ -1,28 +1,40 @@
-// PRESSURE - nails and rockets.
+// PRESSURE - everything that flies.
 
 #include "PressureProjectile.h"
+#include "Combat/PressureComboComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
 #include "PressureCharacter.h"
 #include "UObject/ConstructorHelpers.h"
-#include "Weapons/PressureArsenalComponent.h"
 
 namespace
 {
 	constexpr float RocketSelfKnockback = 900.f;
+	constexpr float AxeOutTime = 0.4f;      // about 10 m before it turns back
+	constexpr float AxeCatchRange = 150.f;
+	constexpr float SmackSpeedScale = 2.2f;
+	constexpr float RallySpeedStep = 1.35f;
+	constexpr float RallySpeedCap = 2.5f;
+	constexpr float HomingDegrees = 90.f;   // "homes gently": degrees it can turn per second
+	constexpr float ProjectileLife = 5.f;
+	constexpr float SlowRange = 600.f;      // with SlowSpeed, about 0.8 s to press parry
+	constexpr float SlowSpeed = 700.f;
 }
 
 APressureProjectile::APressureProjectile()
 {
+	PrimaryActorTick.bCanEverTick = true;
 	bReplicates = true;
 	SetReplicatingMovement(true);
-	InitialLifeSpan = 5.f;
+	InitialLifeSpan = ProjectileLife;
 
 	Sphere = CreateDefaultSubobject<USphereComponent>(TEXT("Sphere"));
 	Sphere->InitSphereRadius(6.f);
@@ -49,51 +61,262 @@ void APressureProjectile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(APressureProjectile, Weapon);
+	DOREPLIFETIME(APressureProjectile, Source);
+	DOREPLIFETIME(APressureProjectile, HomingTarget);
+	DOREPLIFETIME(APressureProjectile, Rally);
+	DOREPLIFETIME(APressureProjectile, bReturning);
+	DOREPLIFETIME(APressureProjectile, bSmackUsed);
 }
 
-void APressureProjectile::Init(EPressureWeapon InWeapon, AController* InShooter, bool bInStylish)
+void APressureProjectile::Init(EPressureWeapon InWeapon, AActor* InSource, float Speed, int32 InRank)
 {
 	Weapon = InWeapon;
-	Shooter = InShooter;
-	bStylish = bInStylish;
-	OnRep_Weapon();
-	Movement->Velocity = GetActorForwardVector() * FPressureArsenalRules::Spec(Weapon).ProjectileSpeed;
-	Movement->UpdateComponentVelocity();
-	if (APawn* Pawn = InShooter ? InShooter->GetPawn() : nullptr)
+	Source = InSource;
+	SourceRank = InRank;
+	OnRep_Look();
+	Fly(GetActorForwardVector(), Speed);
+	if (InSource)
 	{
-		Sphere->IgnoreActorWhenMoving(Pawn, true);
+		Sphere->IgnoreActorWhenMoving(InSource, true);
 	}
 	Sphere->OnComponentBeginOverlap.AddDynamic(this, &APressureProjectile::OnPawn);
 	Movement->OnProjectileStop.AddDynamic(this, &APressureProjectile::OnWorld);
 }
 
-void APressureProjectile::OnRep_Weapon()
+void APressureProjectile::SetVolley(int32 Id, int32 InRank, float InDamageScale)
 {
-	Mesh->SetRelativeScale3D(Weapon == EPressureWeapon::RocketArm ? FVector(0.4f, 0.14f, 0.14f) : FVector(0.2f, 0.02f, 0.02f));
+	VolleyId = Id;
+	SourceRank = InRank;
+	DamageScale = InDamageScale;
+}
+
+float APressureProjectile::GetSpeed() const
+{
+	return GetVelocity().Size();
+}
+
+void APressureProjectile::Fly(const FVector& Dir, float Speed)
+{
+	Movement->SetUpdatedComponent(Sphere); // a wall stop detaches it
+	Movement->Velocity = Dir.GetSafeNormal() * Speed;
+	Movement->UpdateComponentVelocity();
+}
+
+void APressureProjectile::OnRep_Look()
+{
+	FVector Size(0.2f, 0.02f, 0.02f);
+	switch (Weapon)
+	{
+	case EPressureWeapon::RocketArm: Size = FVector(0.4f, 0.14f, 0.14f); break;
+	case EPressureWeapon::Saw:       Size = FVector(0.24f, 0.24f, 0.02f); break;
+	case EPressureWeapon::Axe:       Size = FVector(0.55f, 0.06f, 0.3f); break;
+	case EPressureWeapon::Coin:      Size = FVector(0.1f, 0.1f, 0.03f); break;
+	default: break;
+	}
+	// Each rally return burns bigger.
+	Mesh->SetRelativeScale3D(Size * (1.f + 0.35f * FMath::Min<int32>(Rally, 4)));
+	if (Rally > 0)
+	{
+		if (UMaterialInterface* Hot = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Arena/Materials/MI_AR_E_Red")))
+		{
+			Mesh->SetMaterial(0, Hot);
+		}
+	}
+	// The returning axe passes through walls to get back to you.
+	Sphere->SetCollisionResponseToChannel(ECC_WorldStatic, bReturning ? ECR_Ignore : ECR_Block);
+	Sphere->SetCollisionResponseToChannel(ECC_WorldDynamic, bReturning ? ECR_Ignore : ECR_Block);
 }
 
 void APressureProjectile::PostNetReceiveVelocity(const FVector& NewVelocity)
 {
+	Movement->SetUpdatedComponent(Sphere);
 	Movement->Velocity = NewVelocity;
+}
+
+void APressureProjectile::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!HasAuthority())
+	{
+		return;
+	}
+	SlowNearTargets(DeltaSeconds);
+	if (CruiseSpeed <= 0.f)
+	{
+		Age += DeltaSeconds; // a slowed axe must not turn back before it arrives
+	}
+	if (Weapon == EPressureWeapon::Axe && !bParried)
+	{
+		if (!bReturning && !bSmacked && Age >= AxeOutTime)
+		{
+			StartReturn();
+		}
+		if (bReturning)
+		{
+			const FVector To = Source ? Source->GetActorLocation() - GetActorLocation() : FVector::ZeroVector;
+			if (!Source || To.Size() <= AxeCatchRange)
+			{
+				Destroy(); // caught
+				return;
+			}
+			Fly(To, FPressureArsenalRules::Spec(Weapon).ProjectileSpeed);
+			return;
+		}
+	}
+	if (HomingTarget && PressureCombat::IsAlive(HomingTarget))
+	{
+		const FVector Aim = HomingTarget->GetActorLocation() + FVector(0.f, 0.f, HomingTarget->IsA<APawn>() ? 0.f : 100.f);
+		const FVector Now = GetVelocity().GetSafeNormal();
+		const FVector Want = (Aim - GetActorLocation()).GetSafeNormal();
+		const float Angle = FMath::Acos(FMath::Clamp(FVector::DotProduct(Now, Want), -1.f, 1.f));
+		if (Angle > KINDA_SMALL_NUMBER)
+		{
+			const float Step = FMath::Min(1.f, FMath::DegreesToRadians(HomingDegrees) * DeltaSeconds / Angle);
+			Fly(FMath::Lerp(Now, Want, Step), GetSpeed());
+		}
+	}
+}
+
+void APressureProjectile::SlowNearTargets(float DeltaSeconds)
+{
+	bool bClosing = false;
+	const float Reach = SlowRange + GetSpeed() * DeltaSeconds;
+	for (TActorIterator<APressureCharacter> It(GetWorld()); It && !bReturning && !bClosing; ++It)
+	{
+		bClosing = *It != Source && !It->IsDead() && !AlreadyHit.Contains(*It) && PressureCombat::IsEnemy(Source, *It)
+			&& FVector::Dist(GetActorLocation(), It->GetActorLocation()) <= Reach && SecondsToHit(*It) < 100.f;
+	}
+	if (bClosing && CruiseSpeed <= 0.f && GetSpeed() > SlowSpeed)
+	{
+		CruiseSpeed = GetSpeed();
+		Fly(GetVelocity(), SlowSpeed);
+	}
+	else if (!bClosing && CruiseSpeed > 0.f)
+	{
+		Fly(GetVelocity(), CruiseSpeed);
+		CruiseSpeed = 0.f;
+	}
+}
+
+void APressureProjectile::StartReturn()
+{
+	CruiseSpeed = 0.f;
+	bReturning = true;
+	HomingTarget = nullptr;
+	OnRep_Look();
+	SetLifeSpan(ProjectileLife);
+}
+
+bool APressureProjectile::CanBeParriedBy(const APressureCharacter* Who) const
+{
+	// Everything that flies can be parried.
+	return !bReturning && Who && Source != Who && PressureCombat::IsEnemy(Who, Source);
+}
+
+float APressureProjectile::SecondsToHit(const AActor* Who) const
+{
+	const FVector Velocity = GetVelocity();
+	const float Speed = Velocity.Size();
+	const FVector To = Who->GetActorLocation() - GetActorLocation();
+	const float Along = Speed > 1.f ? FVector::DotProduct(To, Velocity / Speed) : -1.f;
+	if (Along <= 0.f || (To - Velocity / Speed * Along).Size() > 160.f) // passing wide
+	{
+		return 100.f;
+	}
+	return FMath::Max(0.f, To.Size() - 60.f) / Speed;
+}
+
+bool APressureProjectile::CanBeSmackedBy(const APressureCharacter* Who) const
+{
+	return Weapon == EPressureWeapon::Axe && bReturning && !bSmackUsed && Who && Source == Who;
+}
+
+void APressureProjectile::Reflect(APressureCharacter* By, bool bIsPerfect, int32 InRank)
+{
+	AActor* Sender = Source;
+	if (Source)
+	{
+		Sphere->IgnoreActorWhenMoving(Source, false);
+	}
+	Source = By;
+	Sphere->IgnoreActorWhenMoving(By, true);
+	HomingTarget = Sender;
+	Rally = static_cast<uint8>(FMath::Min(Rally + 1, 250));
+	bParried = true;
+	bPerfect = bIsPerfect;
+	bSmacked = false;
+	bTrickShot = false;
+	SourceRank = InRank;
+	VolleyId = 0;
+	DamageScale = 1.f;
+	AlreadyHit.Reset();
+	const float Base = FMath::Max(FPressureArsenalRules::Spec(Weapon).ProjectileSpeed, 1500.f);
+	const float Speed = FMath::Min((CruiseSpeed > 0.f ? CruiseSpeed : GetSpeed()) * RallySpeedStep, Base * RallySpeedCap);
+	CruiseSpeed = 0.f;
+	const FVector Back = Sender ? Sender->GetActorLocation() + FVector(0.f, 0.f, Sender->IsA<APawn>() ? 0.f : 100.f) - GetActorLocation()
+		: -GetVelocity();
+	SetLifeSpan(ProjectileLife);
+	OnRep_Look();
+	Fly(Back, Speed);
+}
+
+void APressureProjectile::Smack(const FVector& Dir, AActor* Target, int32 InRank)
+{
+	bSmackUsed = true; // one smack per throw
+	bSmacked = true;
+	bReturning = false;
+	CruiseSpeed = 0.f;
+	HomingTarget = Target;
+	SourceRank = InRank;
+	AlreadyHit.Reset();
+	SetLifeSpan(ProjectileLife);
+	OnRep_Look();
+	Fly(Dir, FPressureArsenalRules::Spec(Weapon).ProjectileSpeed * SmackSpeedScale);
+}
+
+void APressureProjectile::TryTrickShot(APressureCharacter* By, const FVector& Origin, const FVector& Dir, float Range)
+{
+	if (Weapon != EPressureWeapon::RocketArm || Source != By || bTrickShot || bParried
+		|| FMath::PointDistToSegment(GetActorLocation(), Origin, Origin + Dir * Range) > 70.f)
+	{
+		return;
+	}
+	bTrickShot = true;
+	SourceRank = -1; // judged at your rank when it lands
+	AActor* Target = PressureCombat::AimedEnemy(By, Origin, Dir, 20.f, 6000.f);
+	HomingTarget = Target;
+	Rally = 1; // burns bright
+	OnRep_Look();
+	const FVector Out = Target ? Target->GetActorLocation() - GetActorLocation() : Dir;
+	Fly(Out, GetSpeed() * 1.5f);
 }
 
 void APressureProjectile::OnPawn(UPrimitiveComponent*, AActor* Other, UPrimitiveComponent*, int32, bool bFromSweep, const FHitResult& Hit)
 {
-	const APawn* ShooterPawn = Shooter.IsValid() ? Shooter->GetPawn() : nullptr;
-	const APressureCharacter* Fighter = Cast<APressureCharacter>(Other);
-	if (Other && Other != ShooterPawn && !(Fighter && Fighter->IsDead()))
+	if (!HasAuthority() || bSpent || bReturning || !Other || Other == Source || AlreadyHit.Contains(Other)
+		|| !PressureCombat::IsAlive(Other) || !PressureCombat::IsEnemy(Source, Other))
 	{
-		FHitResult At = Hit;
-		if (!bFromSweep)
-		{
-			At.ImpactPoint = GetActorLocation();
-		}
-		Impact(Other, At);
+		return;
 	}
+	FHitResult At = Hit;
+	if (!bFromSweep)
+	{
+		At.ImpactPoint = GetActorLocation();
+	}
+	Impact(Other, At);
 }
 
 void APressureProjectile::OnWorld(const FHitResult& Hit)
 {
+	if (!HasAuthority())
+	{
+		return;
+	}
+	if (Weapon == EPressureWeapon::Axe && !bParried)
+	{
+		StartReturn();
+		return;
+	}
 	Impact(nullptr, Hit);
 }
 
@@ -103,70 +326,117 @@ void APressureProjectile::Impact(AActor* Direct, const FHitResult& Hit)
 	{
 		return;
 	}
-	bSpent = true;
 	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(Weapon);
+	const FVector Point = Direct ? FVector(Hit.ImpactPoint) : FVector(Hit.ImpactPoint) + Hit.ImpactNormal * 10.f;
 	if (Direct)
 	{
-		Deal(Direct, Spec.Damage, GetActorForwardVector(), Hit);
+		AlreadyHit.Add(Direct);
+		Deal(Direct, GetActorForwardVector(), Point, true);
 	}
+	if (Weapon == EPressureWeapon::Axe && !bParried)
+	{
+		if (bSmacked)
+		{
+			StartReturn(); // it comes home to be caught
+		}
+		return; // thrown out: flies on and returns
+	}
+	bSpent = true;
 	if (Spec.SplashRadius > 0.f)
 	{
-		Splash(Direct ? GetActorLocation() : FVector(Hit.ImpactPoint) + Hit.ImpactNormal * 10.f);
+		Splash(Direct ? GetActorLocation() : Point, Direct);
 	}
 	Destroy();
 }
 
-void APressureProjectile::Splash(const FVector& At)
+void APressureProjectile::Splash(const FVector& At, AActor* Direct)
 {
 	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(Weapon);
 	TArray<FOverlapResult> Overlaps;
 	GetWorld()->OverlapMultiByObjectType(Overlaps, At, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
 		FCollisionShape::MakeSphere(Spec.SplashRadius), FCollisionQueryParams(SCENE_QUERY_STAT(PressureSplash), false, this));
 	TArray<AActor*, TInlineAllocator<8>> Seen;
-	const APawn* ShooterPawn = Shooter.IsValid() ? Shooter->GetPawn() : nullptr;
+	bool bCounted = Direct != nullptr;
 	for (const FOverlapResult& Overlap : Overlaps)
 	{
 		AActor* Victim = Overlap.GetActor();
-		if (!Victim || Seen.Contains(Victim))
+		if (!Victim || Victim == Direct || Seen.Contains(Victim))
 		{
 			continue;
 		}
 		Seen.Add(Victim);
-		FCollisionQueryParams Sight(SCENE_QUERY_STAT(PressureSplashSight), false, Victim);
-		const FVector Away = Victim->GetActorLocation() - At;
-		if (GetWorld()->LineTraceTestByChannel(At, Victim->GetActorLocation(), ECC_Visibility, Sight))
+		if (!PressureCombat::CanSee(GetWorld(), At, Victim))
 		{
 			continue;
 		}
-		const float Falloff = FMath::Clamp(1.f - Away.Size() / Spec.SplashRadius, 0.f, 1.f);
-		if (Victim == ShooterPawn)
+		const FVector Away = Victim->GetActorLocation() - At;
+		if (Victim == Source)
 		{
 			// Your own blast: a quarter of the damage, never finishing you off from above 15, and a push (rocket jump).
 			APressureCharacter* Self = Cast<APressureCharacter>(Victim);
 			if (Self && !Self->IsDead())
 			{
+				const float Falloff = FMath::Clamp(1.f - Away.Size() / Spec.SplashRadius, 0.f, 1.f);
 				Self->ServerLaunch(Self->GetVelocity() + Away.GetSafeNormal() * RocketSelfKnockback * Falloff); // keeps your momentum
-				const float Hurt = FPressureArsenalRules::SelfDamage(Spec.SplashDamage * Falloff, Self->GetHealth());
-				UGameplayStatics::ApplyDamage(Self, Hurt, Shooter.Get(), this, UDamageType::StaticClass());
+				const float Hurt = FPressureArsenalRules::SelfDamage(Spec.SelfSplash * Falloff, Self->GetHealth());
+				UGameplayStatics::ApplyDamage(Self, Hurt, Self->GetController(), Self, UDamageType::StaticClass());
 			}
 			continue;
 		}
-		FHitResult Hit;
-		Hit.ImpactPoint = Victim->GetActorLocation() - Away.GetSafeNormal() * 30.f;
-		Hit.ImpactNormal = -Away.GetSafeNormal();
-		Deal(Victim, Spec.SplashDamage * Falloff, Away.GetSafeNormal(), Hit);
+		if (PressureCombat::IsEnemy(Source, Victim) && PressureCombat::IsAlive(Victim))
+		{
+			Deal(Victim, Away.GetSafeNormal(), Victim->GetActorLocation() - Away.GetSafeNormal() * 30.f, !bCounted);
+			bCounted = true;
+		}
 	}
 }
 
-void APressureProjectile::Deal(AActor* Victim, float Amount, const FVector& Dir, const FHitResult& Hit)
+void APressureProjectile::Deal(AActor* Victim, const FVector& Dir, const FVector& Point, bool bCountHit)
 {
-	APressureCharacter* Pawn = Shooter.IsValid() ? Cast<APressureCharacter>(Shooter->GetPawn()) : nullptr;
-	if (Pawn)
+	APressureCharacter* Fighter = Cast<APressureCharacter>(Source);
+	if (!Fighter)
 	{
-		Pawn->GetArsenal()->ServerDamage(Victim, Amount, Dir, Hit, false, Weapon, bStylish);
+		// A training dummy's shot: stings, but never kills.
+		const float Health = PressureCombat::Health(Victim);
+		UGameplayStatics::ApplyDamage(Victim, Health - FPressureRules::Hurt(Health, FPressureRules::Damage(2), 2, false), nullptr, Source, UDamageType::StaticClass());
+		return;
+	}
+	if (Fighter->IsDead())
+	{
+		return;
+	}
+	FPressureStrike Strike;
+	Strike.Victim = Victim;
+	Strike.Attack = Weapon;
+	Strike.SourceRank = SourceRank;
+	Strike.Point = Point;
+	Strike.Dir = Dir;
+	Strike.bCountHit = bCountHit;
+	Strike.DamageScale = DamageScale;
+	Strike.bReturn = bParried;
+	if (bParried && bPerfect)
+	{
+		Strike.Trick = EPressureTrick::PerfectParry;
+	}
+	else if (bTrickShot)
+	{
+		Strike.Trick = EPressureTrick::Rocket;
+	}
+	if (bSmacked)
+	{
+		Strike.bSmacked = true;
+		Strike.Bonus = EPressureTrick::AxeSmack;
+	}
+	if (Weapon == EPressureWeapon::Coin)
+	{
+		Strike.Bonus = EPressureTrick::Coin;
+	}
+	if (VolleyId != 0)
+	{
+		Fighter->GetCombo()->ServerVolleyHit(VolleyId, Strike);
 	}
 	else
 	{
-		UGameplayStatics::ApplyPointDamage(Victim, Amount, Dir, Hit, Shooter.Get(), this, UDamageType::StaticClass());
+		Fighter->GetCombo()->ServerStrike(Strike);
 	}
 }

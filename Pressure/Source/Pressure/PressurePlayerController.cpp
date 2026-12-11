@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "PressurePlayerController.h"
+#include "Combat/PressurePlayerState.h"
 #include "PressureMatchSubsystem.h"
 #include "PressureShip.h"
 #include "PressureShipHUD.h"
@@ -45,8 +46,7 @@ APressurePlayerController::APressurePlayerController()
 	GrappleAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Grapple"));
 	AttackAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Attack"));
 	MeleeAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Melee"));
-	HarpoonAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Harpoon"));
-	for (int32 i = 1; i <= 7; ++i)
+	for (int32 i = 1; i <= 6; ++i)
 	{
 		WeaponActions.Add(CreateDefaultSubobject<UInputAction>(*FString::Printf(TEXT("IA_Weapon%d"), i)));
 	}
@@ -120,6 +120,27 @@ void APressurePlayerController::SetupInputComponent()
 	}
 }
 
+void APressurePlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	APressureCharacter* Dead = Cast<APressureCharacter>(GetPawn());
+	const APressurePlayerState* State = GetPlayerState<APressurePlayerState>();
+	if (!Dead || !Dead->IsDead() || !State || FPressureRules::PicksPending(State->SCombos, State->PicksTaken) <= 0)
+	{
+		return;
+	}
+	const TArray<EPressureWeapon> Options = State->PickOptions();
+	const FKey Keys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
+	for (int32 i = 0; i < Options.Num() && i < UE_ARRAY_COUNT(Keys); ++i)
+	{
+		if (WasInputKeyJustPressed(Keys[i]))
+		{
+			Dead->ServerChoosePick(Options[i]);
+			return;
+		}
+	}
+}
+
 void APressurePlayerController::RebuildKeyBindings()
 {
 	if (!IsLocalPlayerController() || ShouldUseTouchControls())
@@ -173,8 +194,7 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(GrappleAction, Settings->GetKey(S::ActionGrapple));
 	Context->MapKey(AttackAction, Settings->GetKey(S::ActionAttack));
 	Context->MapKey(MeleeAction, Settings->GetKey(S::ActionMelee));
-	Context->MapKey(HarpoonAction, Settings->GetKey(S::ActionHarpoon));
-	const FName SlotNames[] = { S::ActionWeapon1, S::ActionWeapon2, S::ActionWeapon3, S::ActionWeapon4, S::ActionWeapon5, S::ActionWeapon6, S::ActionWeapon7 };
+	const FName SlotNames[] = { S::ActionWeapon1, S::ActionWeapon2, S::ActionWeapon3, S::ActionWeapon4, S::ActionWeapon5, S::ActionWeapon6 };
 	for (int32 i = 0; i < WeaponActions.Num(); ++i)
 	{
 		Context->MapKey(WeaponActions[i], Settings->GetKey(SlotNames[i]));
@@ -206,7 +226,6 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(GrappleAction, EKeys::Gamepad_LeftShoulder);
 	Context->MapKey(AttackAction, EKeys::Gamepad_RightTrigger);
 	Context->MapKey(MeleeAction, EKeys::Gamepad_RightThumbstick);
-	Context->MapKey(HarpoonAction, EKeys::Gamepad_RightShoulder);
 	Context->MapKey(WeaponNextAction, EKeys::Gamepad_DPad_Up);
 	Context->MapKey(WeaponPrevAction, EKeys::Gamepad_DPad_Left);
 	Context->MapKey(MenuAction, EKeys::Gamepad_Special_Right);
@@ -344,7 +363,7 @@ void APressurePlayerController::Interact()
 void APressurePlayerController::ServerUseStation_Implementation(APressureStation* Station)
 {
 	APressureCharacter* User = Cast<APressureCharacter>(GetPawn());
-	if (Station && User && Station->IsInReach(User))
+	if (Station && User && !User->IsDead() && Station->IsInReach(User))
 	{
 		Station->Use(*User);
 	}

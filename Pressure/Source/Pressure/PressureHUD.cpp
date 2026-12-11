@@ -2,6 +2,8 @@
 
 #include "PressureHUD.h"
 #include "PressureHUDStyle.h"
+#include "Combat/PressureComboComponent.h"
+#include "Combat/PressurePlayerState.h"
 #include "CanvasItem.h"
 #include "CanvasTypes.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -84,11 +86,11 @@ bool APressureHUD::BeginFrame()
 	{
 		return false;
 	}
-	// Paused (menu open): the HUD clock stops too, so the style meter doesn't drain behind the menu.
+	// Paused (menu open): the HUD clock stops too, so the combo HUD doesn't age behind the menu.
 	const float DeltaTime = GetWorld()->IsPaused() ? 0.f : FApp::GetDeltaTime();
 	Time += DeltaTime;
 	UIScale = Canvas->ClipY / 1080.f;
-	UpdateCombo(DeltaTime);
+	UpdateCombat(DeltaTime);
 	return true;
 }
 
@@ -141,13 +143,14 @@ void APressureHUD::DrawHUD()
 	DrawCrosshair(Center, Settings);
 	DrawMovementInfo(Center);
 	DrawComboMeter(Center, false);
-	DrawTopRight(Settings);
+	DrawReadouts(Settings);
 	if (Match)
 	{
 		DrawObjectiveStrip();
 		DrawMinimap();
 	}
 	DrawVitals();
+	DrawCombatOverlay(Center);
 	DrawPrompts(Center);
 	DrawBanner();
 }
@@ -449,7 +452,7 @@ void APressureHUD::DrawNameplates()
 	PC->GetPlayerViewPoint(ViewLoc, ViewRot);
 	const FVector ViewDir = ViewRot.Vector();
 
-	// A thin red health strip and a name over other players (no teams yet, so everyone reads as hostile).
+	// A thin health strip and a name over other players; teammates in their own colour.
 	for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It)
 	{
 		if (*It == Pawn)
@@ -463,7 +466,11 @@ void APressureHUD::DrawNameplates()
 		}
 		const FVector P = Project(Head, false);
 		const FString Name = It->GetPlayerState() ? It->GetPlayerState()->GetPlayerName().Left(14).ToUpper() : TEXT("HOSTILE");
-		Text(Name, P.X, P.Y - S(30.f), S(13.f), HudHostile, 1);
+		Text(Name, P.X, P.Y - S(30.f), S(13.f), PressureCombat::IsEnemy(Pawn, *It) ? HudHostile : HudCyan, 1);
+		if (It->GetCombo()->IsBoostCarried())
+		{
+			Text(TEXT("BOOST"), P.X, P.Y - S(46.f), S(13.f), FLinearColor(0.3f, 1.f, 0.4f), 1);
+		}
 		const float Frac = It->GetMaxHealth() > 0.f ? FMath::Clamp(It->GetHealth() / It->GetMaxHealth(), 0.f, 1.f) : 1.f;
 		DrawRect(HudWithAlpha(FLinearColor::Black, 0.7f), P.X - S(31.f), P.Y - S(13.f), S(62.f), S(6.f));
 		DrawRect(HudRed, P.X - S(30.f), P.Y - S(12.f), S(60.f) * Frac, S(4.f));

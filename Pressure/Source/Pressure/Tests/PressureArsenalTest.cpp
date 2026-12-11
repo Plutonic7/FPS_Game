@@ -11,10 +11,7 @@ namespace
 
 	void EmptyAll(FPressureCharges& C)
 	{
-		for (const EPressureWeapon W : { EPressureWeapon::SuperShotgun, EPressureWeapon::RocketArm, EPressureWeapon::Railcannon })
-		{
-			while (C.TrySpend(W)) {}
-		}
+		while (C.TrySpend(EPressureWeapon::Railcannon)) {} // the only weapon with charges
 	}
 }
 
@@ -22,9 +19,18 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalSpecs, "Pressure.Arsenal.Specs", Arsena
 bool FArsenalSpecs::RunTest(const FString&)
 {
 	using R = FPressureArsenalRules;
-	TestEqual(TEXT("7 weapons"), static_cast<int32>(EPressureWeapon::Count), 7);
-	TestEqual(TEXT("super shotgun charges"), R::Spec(EPressureWeapon::SuperShotgun).MaxCharges, 2);
-	TestEqual(TEXT("rocket charges"), R::Spec(EPressureWeapon::RocketArm).MaxCharges, 3);
+	TestEqual(TEXT("15 attacks"), static_cast<int32>(EPressureWeapon::Count), 15);
+	using W = EPressureWeapon;
+	for (const W Basic : { W::Saw, W::Shotgun, W::Knives, W::ChainWhip, W::FlameArm })
+	{
+		TestEqual(TEXT("slots 1-3 have no cooldown"), R::Spec(Basic).Interval, 0.f);
+		TestTrue(TEXT("and fire once per click, never every frame"), R::Spec(Basic).bPerPress);
+	}
+	for (const W Mid : { W::HandCannon, W::SuperShotgun, W::Nailgun, W::RocketArm, W::Axe, W::Coin })
+	{
+		TestEqual(TEXT("slots 4-5 cool down for 2 s"), R::Spec(Mid).Interval, 2.f);
+		TestEqual(TEXT("with no charges on top"), R::Spec(Mid).MaxCharges, 0);
+	}
 	TestEqual(TEXT("rail charges"), R::Spec(EPressureWeapon::Railcannon).MaxCharges, 1);
 	for (const EPressureWeapon W : { EPressureWeapon::Saw, EPressureWeapon::HandCannon, EPressureWeapon::Shotgun, EPressureWeapon::Nailgun })
 	{
@@ -38,8 +44,11 @@ bool FArsenalSpecs::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalCycle, "Pressure.Arsenal.Cycle", ArsenalFlags)
 bool FArsenalCycle::RunTest(const FString&)
 {
-	TestTrue(TEXT("wraps up"), FPressureArsenalRules::Cycle(EPressureWeapon::Railcannon, 1) == EPressureWeapon::Saw);
-	TestTrue(TEXT("wraps down"), FPressureArsenalRules::Cycle(EPressureWeapon::Saw, -1) == EPressureWeapon::Railcannon);
+	using W = EPressureWeapon;
+	const W Slots[] = { W::Saw, W::Shotgun, W::Knives, W::Count, W::Count, W::Railcannon };
+	TestEqual(TEXT("skips empty slots"), FPressureArsenalRules::CycleSlot(Slots, 2, 1, ~0u), 5);
+	TestEqual(TEXT("wraps down"), FPressureArsenalRules::CycleSlot(Slots, 0, -1, ~0u), 5);
+	TestEqual(TEXT("only usable weapons"), FPressureArsenalRules::CycleSlot(Slots, 0, 1, 1u << static_cast<int32>(W::Knives)), 2);
 	return true;
 }
 
@@ -62,12 +71,12 @@ bool FArsenalChargesFromDamage::RunTest(const FString&)
 	FPressureCharges C;
 	EmptyAll(C);
 	C.AddDamage(60.f);
-	TestEqual(TEXT("60 is not enough"), C.Get(EPressureWeapon::RocketArm), 0);
+	TestEqual(TEXT("60 is not enough"), C.Get(EPressureWeapon::Railcannon), 0);
 	C.AddDamage(60.f);
-	TestEqual(TEXT("120 gives one"), C.Get(EPressureWeapon::RocketArm), 1);
-	TestEqual(TEXT("to every power weapon"), C.Get(EPressureWeapon::SuperShotgun), 1);
+	TestEqual(TEXT("120 gives one"), C.Get(EPressureWeapon::Railcannon), 1);
+	EmptyAll(C);
 	C.AddDamage(80.f);
-	TestEqual(TEXT("the spare 20 carried over"), C.Get(EPressureWeapon::RocketArm), 2);
+	TestEqual(TEXT("the spare 20 carried over"), C.Get(EPressureWeapon::Railcannon), 1);
 	return true;
 }
 
@@ -77,13 +86,13 @@ bool FArsenalKills::RunTest(const FString&)
 	FPressureCharges C;
 	EmptyAll(C);
 	C.OnKill(false, true);
-	TestEqual(TEXT("saw kill fills rockets"), C.Get(EPressureWeapon::RocketArm), 3);
-	TestEqual(TEXT("saw kill fills super shotgun"), C.Get(EPressureWeapon::SuperShotgun), 2);
+	TestEqual(TEXT("saw kill refills"), C.Get(EPressureWeapon::Railcannon), 1);
 	EmptyAll(C);
 	C.OnKill(true, false);
-	TestEqual(TEXT("stylish kill gives one"), C.Get(EPressureWeapon::RocketArm), 1);
+	TestEqual(TEXT("stylish kill gives one"), C.Get(EPressureWeapon::Railcannon), 1);
+	EmptyAll(C);
 	C.OnKill(false, false);
-	TestEqual(TEXT("plain kill gives nothing"), C.Get(EPressureWeapon::RocketArm), 1);
+	TestEqual(TEXT("plain kill gives nothing"), C.Get(EPressureWeapon::Railcannon), 0);
 	return true;
 }
 

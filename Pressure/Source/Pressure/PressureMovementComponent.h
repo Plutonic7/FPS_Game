@@ -296,6 +296,7 @@ public:
 	/** Grapple key: fires the hook, or lets go if already attached. */
 	void RequestGrapple();
 	bool HasGrappleItem() const;
+	void ClearGrappleCooldown() { Grapple.CooldownRemaining = 0.f; }
 	bool WantsToGrapple() const { return bWantsToGrapple; }
 	void SetWantsToGrapple(bool bIn) { bWantsToGrapple = bIn; }
 

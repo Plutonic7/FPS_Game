@@ -1,0 +1,599 @@
+// PRESSURE - the server's combo: movement, hits, timers, finishers.
+
+#include "Combat/PressureComboComponent.h"
+#include "Combat/PressurePlayerState.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Net/UnrealNetwork.h"
+#include "PressureCharacter.h"
+#include "PressureHUD.h"
+#include "PressureMovementComponent.h"
+#include "Weapons/PressureArsenalComponent.h"
+#include "Weapons/PressureHarpoonComponent.h"
+#include "Weapons/PressureTarget.h"
+
+namespace
+{
+	constexpr float LitGrace = 0.25f; // a shot sent just before the lights changed still counts
+
+	APressureHUD* HudOf(const APressureCharacter* Who)
+	{
+		const APlayerController* PC = Who ? Cast<APlayerController>(Who->GetController()) : nullptr;
+		return PC && PC->IsLocalController() ? PC->GetHUD<APressureHUD>() : nullptr;
+	}
+}
+
+// ---------------------------------------------------------------- targets and enemies
+
+namespace PressureCombat
+{
+	bool IsAlive(const AActor* Who)
+	{
+		if (const APressureCharacter* Fighter = Cast<APressureCharacter>(Who))
+		{
+			return !Fighter->IsDead();
+		}
+		const APressureTarget* Target = Cast<APressureTarget>(Who);
+		return Target && !Target->IsDown();
+	}
+
+	float Health(const AActor* Who)
+	{
+		if (const APressureCharacter* Fighter = Cast<APressureCharacter>(Who))
+		{
+			return Fighter->GetHealth();
+		}
+		const APressureTarget* Target = Cast<APressureTarget>(Who);
+		return Target ? Target->GetHealth() : 0.f;
+	}
+
+	bool IsEnemy(const AActor* Me, const AActor* Other)
+	{
+		if (!Other || Me == Other)
+		{
+			return false;
+		}
+		if (Cast<APressureTarget>(Other) || Cast<APressureTarget>(Me))
+		{
+			return !(Cast<APressureTarget>(Other) && Cast<APressureTarget>(Me));
+		}
+		const APressureCharacter* A = Cast<APressureCharacter>(Me);
+		const APressureCharacter* B = Cast<APressureCharacter>(Other);
+		if (!A || !B)
+		{
+			return false;
+		}
+		const APressurePlayerState* TeamA = A->GetPlayerState<APressurePlayerState>();
+		const APressurePlayerState* TeamB = B->GetPlayerState<APressurePlayerState>();
+		return !TeamA || !TeamB || TeamA->Team != TeamB->Team;
+	}
+
+	FString Name(const AActor* Who)
+	{
+		const APawn* Pawn = Cast<APawn>(Who);
+		if (Pawn && Pawn->GetPlayerState())
+		{
+			return Pawn->GetPlayerState()->GetPlayerName().Left(16).ToUpper();
+		}
+		return Cast<APressureTarget>(Who) ? TEXT("TRAINING DUMMY") : TEXT("HOSTILE");
+	}
+
+	bool CanSee(const UWorld* World, const FVector& Eye, const AActor* Who)
+	{
+		if (!World || !Who)
+		{
+			return false;
+		}
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureSight), false, Who);
+		// Targets have their origin on the floor; aim at the middle of the body.
+		const FVector Middle = Cast<APressureTarget>(Who) ? Who->GetActorLocation() + FVector(0.f, 0.f, 100.f) : Who->GetActorLocation();
+		FHitResult Hit;
+		return !World->LineTraceSingleByChannel(Hit, Eye, Middle, ECC_Visibility, Params)
+			|| Cast<APawn>(Hit.GetActor()) != nullptr;
+	}
+
+	AActor* AimedEnemy(const APressureCharacter* Me, const FVector& Eye, const FVector& Dir, float MaxDegrees, float Range)
+	{
+		AActor* Best = nullptr;
+		float BestDot = FMath::Cos(FMath::DegreesToRadians(MaxDegrees));
+		auto Consider = [&](AActor* Who, const FVector& Middle)
+		{
+			const FVector To = Middle - Eye;
+			const float Dot = FVector::DotProduct(To.GetSafeNormal(), Dir);
+			if (Dot > BestDot && To.Size() <= Range && IsAlive(Who) && IsEnemy(Me, Who) && CanSee(Me->GetWorld(), Eye, Who))
+			{
+				Best = Who;
+				BestDot = Dot;
+			}
+		};
+		for (TActorIterator<APressureCharacter> It(Me->GetWorld()); It; ++It) { Consider(*It, It->GetActorLocation()); }
+		for (TActorIterator<APressureTarget> It(Me->GetWorld()); It; ++It) { Consider(*It, It->GetActorLocation() + FVector(0.f, 0.f, 100.f)); }
+		return Best;
+	}
+}
+
+// ---------------------------------------------------------------- component
+
+UPressureComboComponent::UPressureComboComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	SetIsReplicatedByDefault(true);
+}
+
+APressureCharacter* UPressureComboComponent::Character() const
+{
+	return Cast<APressureCharacter>(GetOwner());
+}
+
+void UPressureComboComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(UPressureComboComponent, Net, COND_OwnerOnly);
+	DOREPLIFETIME(UPressureComboComponent, bBoost); // enemies can see you carry it
+}
+
+bool UPressureComboComponent::CanUse(EPressureWeapon W) const
+{
+	const uint32 Bit = FPressureRules::Bit(W);
+	if (!GetOwner()->HasAuthority())
+	{
+		return (Net.Lit & Bit) != 0;
+	}
+	return (Net.Lit & Bit) != 0 || (GetWorld()->GetTimeSeconds() - LitChanged < LitGrace && (PrevLit & Bit) != 0);
+}
+
+void UPressureComboComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (OrbitLeft > 0.f && Orbit)
+	{
+		OrbitLeft -= DeltaTime;
+		Orbit->SetVisibility(OrbitLeft > 0.f && OrbitTarget.IsValid());
+		if (OrbitTarget.IsValid())
+		{
+			const float Angle = OrbitLeft * 22.f;
+			Orbit->SetWorldLocationAndRotation(OrbitTarget->GetActorLocation() + FVector(FMath::Cos(Angle) * 130.f, FMath::Sin(Angle) * 130.f,
+				Cast<APressureTarget>(OrbitTarget.Get()) ? 100.f : 0.f), FRotator(Angle * 200.f, FMath::RadiansToDegrees(Angle), 0.f));
+		}
+	}
+	if (GetOwner()->HasAuthority())
+	{
+		ServerTick(DeltaTime);
+	}
+}
+
+void UPressureComboComponent::ServerTick(float DeltaTime)
+{
+	APressureCharacter* Me = Character();
+	if (!Me || Me->IsDead())
+	{
+		return;
+	}
+	const UPressureMovementComponent* Move = Me->GetPressureMovement();
+
+	// ---- movement fills D to C
+	const bool bNow[] = { Move->IsWallRunning(), Move->IsSliding(), Move->IsGrappling() };
+	const bool bLatched = bNow[2] && !bWasMoving[2];
+	for (int32 i = 0; i < static_cast<int32>(EPressureMoveKind::Count); ++i)
+	{
+		if (bNow[i])
+		{
+			State.Move(static_cast<EPressureMoveKind>(i), DeltaTime, !bWasMoving[i]);
+		}
+		bWasMoving[i] = bNow[i];
+	}
+
+	// ---- grapple step: latching near the last enemy you hurt counts as a hit, with no damage
+	AActor* Victim = LastVictim.Get();
+	if (bLatched && State.bTree && CanUse(EPressureWeapon::Grapple) && Victim && PressureCombat::IsAlive(Victim)
+		&& FVector::Dist(Me->GetActorLocation(), Victim->GetActorLocation()) <= FPressureRules::GrappleStepRange
+		&& PressureCombat::CanSee(GetWorld(), Me->GetPawnViewLocation(), Victim))
+	{
+		const float Aim = FVector::DotProduct(Me->GetBaseAimRotation().Vector(),
+			(Victim->GetActorLocation() - Me->GetPawnViewLocation()).GetSafeNormal());
+		if (State.Rank != 3 || Aim >= FMath::Cos(FMath::DegreesToRadians(FPressureRules::GrappleAimDegrees)))
+		{
+			FPressureStrike Step;
+			Step.Victim = Victim;
+			Step.Attack = EPressureWeapon::Grapple;
+			Step.DamageScale = 0.f;
+			ServerStrike(Step);
+		}
+	}
+
+	// ---- timers
+	const FPressureComboState::EEnd End = State.Tick(DeltaTime);
+	if (End == FPressureComboState::EEnd::TimedOut)
+	{
+		const int32 Ended = State.Rank;
+		WeakFinisher(Ended);
+		State.Reset();
+		if (Ended >= 2)
+		{
+			RestoreCooldowns();
+		}
+		else
+		{
+			ClientNote(TEXT("COMBO ENDED"));
+		}
+	}
+	else if (End == FPressureComboState::EEnd::HeadStartExpired)
+	{
+		State.Reset();
+		ClientNote(TEXT("HEAD START LOST"));
+	}
+
+	// ---- ultimates winding up
+	for (int32 i = Ultimates.Num() - 1; i >= 0; --i)
+	{
+		FPending& Pending = Ultimates[i];
+		AActor* Target = Pending.Target.Get();
+		if (!Target || !PressureCombat::IsAlive(Target))
+		{
+			Ultimates.RemoveAt(i);
+			continue;
+		}
+		if (const APressureCharacter* Fighter = Cast<APressureCharacter>(Target))
+		{
+			const bool bDashing = Fighter->GetPressureMovement()->IsDashing();
+			Pending.bEscaped |= bDashing && !Pending.bWasDashing; // a dash started in the wind-up
+			Pending.bWasDashing = bDashing;
+		}
+		Pending.Time -= DeltaTime;
+		if (Pending.Time > 0.f)
+		{
+			continue;
+		}
+		const FVector At = Target->GetActorLocation();
+		if (Pending.bEscaped)
+		{
+			ClientNote(TEXT("THEY DASHED CLEAR"));
+		}
+		else
+		{
+			Damage(Target, 100000.f, At, FVector::UpVector);
+			// The blast around it hurts, but never finishes anyone off.
+			auto Splash = [&](AActor* Other)
+			{
+				if (Other != Target && PressureCombat::IsAlive(Other) && PressureCombat::IsEnemy(Me, Other)
+					&& FVector::Dist(At, Other->GetActorLocation()) <= FPressureRules::UltimateSplashRadius)
+				{
+					const float Health = PressureCombat::Health(Other);
+					Damage(Other, Health - FPressureRules::Hurt(Health, FPressureRules::UltimateSplash, 0, false), Other->GetActorLocation(), FVector::UpVector);
+				}
+			};
+			for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { Splash(*It); }
+			for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { Splash(*It); }
+		}
+		Ultimates.RemoveAt(i);
+	}
+
+	Publish();
+}
+
+void UPressureComboComponent::Publish()
+{
+	APressureCharacter* Me = Character();
+	EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
+	Me->GetArsenal()->GetSlots(Slots);
+	const uint32 Lit = State.Lit(Slots, Me->GetArsenal()->ReadyMask());
+	if (Lit != Net.Lit)
+	{
+		const bool bGrappleLit = (Lit & ~Net.Lit & FPressureRules::Bit(EPressureWeapon::Grapple)) != 0;
+		PrevLit = Net.Lit;
+		LitChanged = GetWorld()->GetTimeSeconds();
+		if (bGrappleLit && State.bTree)
+		{
+			Me->ClearGrappleCooldown();
+		}
+	}
+	Net.Rank = static_cast<uint8>(State.Rank);
+	Net.Bar = State.BarFraction();
+	Net.bTree = State.bTree;
+	Net.TimeLeft = FMath::Max(0.f, State.TimeLeft);
+	Net.HeadStart = State.bTree ? 0.f : FMath::Max(0.f, State.HeadStartLeft);
+	Net.Lit = Lit;
+	Net.Element = State.Element;
+	Net.Shape = State.Shape;
+}
+
+void UPressureComboComponent::Damage(AActor* Victim, float Amount, const FVector& Point, const FVector& Dir)
+{
+	APressureCharacter* Me = Character();
+	FHitResult Hit;
+	Hit.ImpactPoint = Point;
+	Hit.ImpactNormal = -Dir;
+	const float Done = UGameplayStatics::ApplyPointDamage(Victim, Amount, Dir, Hit, Me->GetController(), Me, UDamageType::StaticClass());
+	if (Done > 0.f)
+	{
+		Me->GetArsenal()->ServerDealt(Victim, FMath::Min(Done, FPressureRules::MaxHealth), Point, Dir);
+	}
+}
+
+void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
+{
+	APressureCharacter* Me = Character();
+	AActor* Victim = Strike.Victim;
+	if (!Me || !Victim || !PressureCombat::IsAlive(Victim) || !PressureCombat::IsEnemy(Me, Victim))
+	{
+		return;
+	}
+	const int32 Rank = Strike.SourceRank >= 0 ? Strike.SourceRank : State.Rank;
+	const bool bKillTrick = Strike.Trick != EPressureTrick::Count && FPressureRules::KillTrick(Strike.Trick) && !State.Jumped(Strike.Trick);
+	const float Wanted = FPressureRules::Damage(Rank) * Strike.DamageScale;
+	const float Health = PressureCombat::Health(Victim);
+	const float Dealt = Health - FPressureRules::Hurt(Health, Wanted, Rank, bKillTrick);
+	LastVictim = Victim;
+	if (Dealt > 0.f)
+	{
+		Damage(Victim, Dealt, Strike.Point, Strike.Dir);
+	}
+	else if (Wanted > 0.f)
+	{
+		ClientNote(TEXT("HELD AT 1  ·  REACH A TO KILL"));
+	}
+
+	const int32 Before = State.Rank;
+	if (Strike.Trick == EPressureTrick::PerfectParry)
+	{
+		State.Trick(Strike.Trick, EPressureWeapon::Shoto);
+		ClientFeed(Strike.Attack, 1, true, TEXT("PERFECT PARRY"));
+	}
+	else if (!Strike.bReturn && Strike.bCountHit)
+	{
+		FPressureHitInfo Info;
+		Info.Attack = Strike.Attack;
+		const UPressureMovementComponent* Move = Me->GetPressureMovement();
+		Info.bMoving = Move->IsWallRunning() || Move->IsSliding() || Move->IsGrappling();
+		const ACharacter* Body = Cast<ACharacter>(Victim);
+		Info.bTargetAirborne = Body && Body->GetCharacterMovement()->IsFalling();
+		Info.bLongRange = FVector::Dist(Me->GetActorLocation(), Victim->GetActorLocation()) >= FPressureRules::LongRange;
+		Info.Volley = Strike.Volley;
+		Info.Bonus = Strike.Bonus;
+		Info.Trick = Strike.Trick;
+		if (State.Hit(Info))
+		{
+			const FString Label = Strike.bSmacked ? TEXT("AXE SMACK")
+				: Strike.Trick == EPressureTrick::Rocket ? TEXT("ROCKET SHOT")
+				: Strike.Trick == EPressureTrick::Greatsword ? TEXT("SWORD SHOT")
+				: FString::Printf(TEXT("%s HITS"), Strike.Attack == EPressureWeapon::Nailgun ? TEXT("NAIL") : FPressureArsenalRules::Spec(Strike.Attack).Name);
+			ClientFeed(Strike.Attack, Strike.Landed, Strike.Bonus != EPressureTrick::Count || Strike.Trick != EPressureTrick::Count, Label);
+		}
+	}
+	if (State.Rank >= 4 && Before < 4)
+	{
+		Finisher(Strike);
+	}
+	Publish();
+}
+
+int32 UPressureComboComponent::ServerNewVolley(int32 Fired)
+{
+	if (Volleys.Num() > 32)
+	{
+		Volleys.Reset(); // far older than any projectile still flying
+	}
+	Volleys.Add(++NextVolley).Fired = Fired;
+	return NextVolley;
+}
+
+void UPressureComboComponent::ServerVolleyHit(int32 VolleyId, FPressureStrike Strike)
+{
+	FVolleyRecord* Volley = Volleys.Find(VolleyId);
+	if (!Volley)
+	{
+		return;
+	}
+	++Volley->Landed;
+	if (Strike.Attack == EPressureWeapon::Coin)
+	{
+		Strike.bCountHit = Volley->Landed == 1; // two coins: two damage events, one hit
+		ServerStrike(Strike);
+		return;
+	}
+	if (Volley->Landed == 2) // a burst needs two nails to count at all
+	{
+		const int32 Rank = Strike.SourceRank >= 0 ? Strike.SourceRank : State.Rank;
+		Strike.Volley = FPressureRules::Volley(2, Volley->Fired, Rank);
+		Strike.Landed = 2;
+		FPressureHitInfo Plain;
+		Plain.Attack = Strike.Attack;
+		Volley->Extra = State.Score(Plain) * (FPressureRules::Volley(1, Volley->Fired, Rank) - 1.f);
+		ServerStrike(Strike);
+	}
+	else if (Volley->Landed > 2 && State.bTree)
+	{
+		const int32 Before = State.Rank;
+		State.Extra(Volley->Extra, Strike.Attack);
+		ClientFeed(Strike.Attack, 1, false, TEXT("NAIL HITS"));
+		if (State.Rank >= 4 && Before < 4)
+		{
+			Finisher(Strike);
+		}
+	}
+}
+
+void UPressureComboComponent::ServerParried()
+{
+	const int32 Before = State.Rank;
+	State.Parry();
+	ClientFeed(EPressureWeapon::Shoto, 1, true, TEXT("PARRY"));
+	if (State.Rank >= 4 && Before < 4)
+	{
+		FPressureStrike Strike;
+		Strike.Victim = LastVictim.Get();
+		Strike.Trick = EPressureTrick::Parry;
+		Finisher(Strike);
+	}
+	Publish();
+}
+
+void UPressureComboComponent::Finisher(const FPressureStrike& Strike)
+{
+	APressureCharacter* Me = Character();
+	// A parry that reaches S always gives the ultimate.
+	const bool bParryS = Strike.Trick == EPressureTrick::Parry || Strike.Trick == EPressureTrick::PerfectParry;
+	const EPressureWeapon Payoff = bParryS ? EPressureWeapon::Count : State.Payoff;
+	const FString Word = FPressureRules::FinisherWord(State.Element, State.Shape, Payoff, Strike.bSmacked);
+	const bool bHadBoost = bBoost;
+	bBoost = false;
+
+	if (Payoff == EPressureWeapon::Shoto && !Strike.bSmacked)
+	{
+		Heal(FPressureRules::BigHeal);
+	}
+	else if (Payoff == EPressureWeapon::Grapple && !Strike.bSmacked)
+	{
+		bBoost = true;
+	}
+	else if (Strike.Victim && PressureCombat::IsAlive(Strike.Victim))
+	{
+		Ultimates.Add({ Strike.Victim, FPressureRules::UltimateWindUp, false, false });
+		if (APressureCharacter* Target = Cast<APressureCharacter>(Strike.Victim))
+		{
+			Target->GetCombo()->ClientWarn(FPressureRules::UltimateWindUp, Word);
+		}
+		if (Strike.bSmacked)
+		{
+			MulticastCyclone(Strike.Victim);
+		}
+	}
+	if (bHadBoost)
+	{
+		Heal(FPressureRules::BigHeal); // proposal: the saved boost pays out as an extra heal
+		ClientNote(TEXT("BOOST  ·  +150 HEALTH"));
+	}
+	if (APressurePlayerState* Mine = Me->GetPlayerState<APressurePlayerState>())
+	{
+		++Mine->SCombos;
+	}
+	State.Reset();
+	RestoreCooldowns();
+	ClientFinisher(Word, false);
+}
+
+void UPressureComboComponent::WeakFinisher(int32 Rank)
+{
+	AActor* Victim = LastVictim.Get();
+	if (Rank < 2 || Rank > 3)
+	{
+		return;
+	}
+	if (Victim && PressureCombat::IsAlive(Victim))
+	{
+		const float Health = PressureCombat::Health(Victim);
+		const float Amount = Rank == 3 ? FPressureRules::WeakFinisherA : FPressureRules::WeakFinisherB;
+		const float Dealt = Health - FPressureRules::Hurt(Health, Amount, Rank, false);
+		if (Dealt > 0.f)
+		{
+			Damage(Victim, Dealt, Victim->GetActorLocation(), FVector::UpVector);
+		}
+	}
+	ClientFinisher(FString::Printf(TEXT("WEAK %s"), FPressureRules::ElementWord(State.Element)), true);
+}
+
+void UPressureComboComponent::Heal(float Amount)
+{
+	Character()->ServerHeal(Amount);
+}
+
+void UPressureComboComponent::RestoreCooldowns()
+{
+	APressureCharacter* Me = Character();
+	Me->GetArsenal()->ServerRestore();
+	Me->GetHarpoon()->ServerRestore();
+	Me->ClearGrappleCooldown();
+	ClientRestored();
+}
+
+void UPressureComboComponent::ServerTookHit()
+{
+	const float Before = State.TimeLeft;
+	State.TookHit();
+	if (State.TimeLeft < Before)
+	{
+		ClientNote(TEXT("HIT  ·  COMBO TIME CUT"));
+	}
+}
+
+void UPressureComboComponent::ServerDied()
+{
+	State.Reset();
+	bBoost = false;
+	Ultimates.Reset();
+	LastVictim.Reset();
+}
+
+// ---------------------------------------------------------------- owner feedback
+
+void UPressureComboComponent::ClientNote_Implementation(const FString& Text)
+{
+	if (APressureHUD* HUD = HudOf(Character()))
+	{
+		HUD->ShowNotice(Text);
+	}
+}
+
+void UPressureComboComponent::ClientFeed_Implementation(EPressureWeapon Attack, int32 Count, bool bTrick, const FString& Label)
+{
+	if (APressureHUD* HUD = HudOf(Character()))
+	{
+		HUD->AddFeed(Label, Count, bTrick);
+	}
+}
+
+void UPressureComboComponent::ClientFinisher_Implementation(const FString& Word, bool bShatter)
+{
+	if (APressureHUD* HUD = HudOf(Character()))
+	{
+		HUD->ShowFinisher(Word, bShatter);
+	}
+}
+
+void UPressureComboComponent::ClientWarn_Implementation(float Seconds, const FString& Word)
+{
+	if (APressureHUD* HUD = HudOf(Character()))
+	{
+		HUD->ShowWarning(Word, Seconds);
+	}
+}
+
+void UPressureComboComponent::ClientRestored_Implementation()
+{
+	APressureCharacter* Me = Character();
+	if (!Me)
+	{
+		return;
+	}
+	Me->GetArsenal()->OwnerRestore();
+	Me->ClearGrappleCooldownLocal();
+	if (APressureHUD* HUD = HudOf(Me))
+	{
+		HUD->ShowNotice(TEXT("COOLDOWNS RESTORED"));
+	}
+}
+
+void UPressureComboComponent::MulticastCyclone_Implementation(AActor* Target)
+{
+	if (GetNetMode() == NM_DedicatedServer || !Target)
+	{
+		return;
+	}
+	if (!Orbit)
+	{
+		Orbit = NewObject<UStaticMeshComponent>(GetOwner());
+		Orbit->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+		Orbit->SetCollisionProfileName(TEXT("NoCollision"));
+		Orbit->SetAbsolute(true, true, true);
+		Orbit->RegisterComponent();
+		Orbit->SetWorldScale3D(FVector(0.7f, 0.08f, 0.35f));
+	}
+	OrbitTarget = Target;
+	OrbitLeft = FPressureRules::UltimateWindUp;
+}

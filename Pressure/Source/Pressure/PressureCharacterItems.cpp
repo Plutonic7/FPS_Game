@@ -284,7 +284,6 @@ void APressureCharacter::TickItems(float DeltaSeconds)
 		GetFirstPersonMesh()->SetHiddenInGame(!bShow);
 		RefreshItemMeshes(); // visibility only, unless the level changed
 	}
-	TickWeapons();
 }
 
 void APressureCharacter::PressureUpgrade(int32 Item)

@@ -4,13 +4,12 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
-#include "PressureCombo.h"
-#include "PressureStyleMeter.h"
 #include "PressureHUD.generated.h"
 
 class APressureCharacter;
 class APressureMapZone;
 class APressureObjectiveMarker;
+class APressureProjectile;
 class UPressureGameUserSettings;
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
@@ -18,17 +17,16 @@ class UTextureRenderTarget2D;
 /**
  *  ULTRAKILL-style layout at 1080p, scaled with screen height (1280x720 to 4K):
  *
- *   right          style meter: big rank letter, draining bar, feed of recent bonuses
- *   bottom left    status block: weapon and variant, health bar and number, dash charges, grapple
- *   centre         small crosshair (player settings) with a hit marker, notices and prompts below
- *   top right      speedometer and FPS, small, both toggled in Settings > Gameplay (testing aids)
+ *   top right      combo meter, tilted: rank title, bar, timer line, feed of hits
+ *   top centre     the enemy in front of you: name and health
+ *   bottom left    six weapon slots, segmented health, dash charges, grapple
+ *   centre         crosshair with hit marker, lit weapons to its right, parry prompt lower left
+ *   top left       speedometer and FPS, small, both toggled in Settings > Gameplay (testing aids)
  *   screen edges   red flash when you take damage, pulsing when health is low
  *
  *  Maps with objective markers or zones (the old reactor match) also get the objective strip,
  *  waypoints, minimap and zone banners; maps without them don't draw any of it.
  *  APressureShipHUD (the ship hub) reuses the protected panels.
- *
- *  `pressure.HudDemo 1` feeds scripted style bonuses and hit markers, for previews and screenshots.
  */
 UCLASS()
 class PRESSURE_API APressureHUD : public AHUD
@@ -39,19 +37,18 @@ public:
 	APressureHUD();
 	virtual void DrawHUD() override;
 
-	/** A hit on the training dummy, for the combo meter. bFinisher = the full three-punch chain. */
-	void NotifyStrike(EPressureMove Move, const TCHAR* Name, bool bFinisher);
 	/** Flashes the hit marker. Call when one of your attacks damages something; bKill for the killing blow. */
 	void ShowHitMarker(bool bKill = false);
-	/** Style points for anything the movement combo doesn't see (kills, airshots...). Shows "+ NAME" in the feed. */
-	void AddStyleBonus(const FString& Name, int32 Points, bool bHighlight = false);
+	/** A line in the combo feed; the same label again ticks its counter. */
+	void AddFeed(const FString& Label, int32 Count, bool bTrick);
+	/** The finisher word crashes into the title spot. bShatter: the weak one, breaking up the unfinished letters. */
+	void ShowFinisher(const FString& Word, bool bShatter);
+	/** Someone's ultimate is winding up on you. */
+	void ShowWarning(const FString& Word, float Seconds);
 	/** A short line under the crosshair, e.g. why a key did nothing. */
 	void ShowNotice(const FString& InText);
 	/** The storage locker's contents (opens and closes with E at the locker). */
 	void ToggleStorage() { bStorageOpen = !bStorageOpen; }
-
-	/** 0 = D ... FPressureStyleMeter::NumRanks - 1 = the top rank. */
-	int32 GetStyleRank() const { return StyleMeter.Rank; }
 
 	/** World width the minimap shows across (cm). */
 	UPROPERTY(EditAnywhere, Category="Pressure|Minimap")
@@ -81,9 +78,11 @@ protected:
 	/** The bottom-left status block (weapon, health, dash, grapple) and the damage flash. */
 	void DrawVitals();
 	/** Speedometer and FPS, if turned on. */
-	void DrawTopRight(const UPressureGameUserSettings& Settings);
-	/** The style meter. bAlwaysShow: draw it even with no style yet (at the training dummy). */
+	void DrawReadouts(const UPressureGameUserSettings& Settings);
+	/** The combo meter. bAlwaysShow: draw it even with no combo yet (at the training dummy). */
 	void DrawComboMeter(const FVector2D& Center, bool bAlwaysShow);
+	/** Lit weapons, parry prompt, enemy bar, homing brackets, warnings, weapon choice. */
+	void DrawCombatOverlay(const FVector2D& Center);
 	void DrawPrompts(const FVector2D& Center);
 	// Folded into DrawVitals / DrawComboMeter; kept so APressureShipHUD compiles until the ship hub is removed.
 	void DrawHeatReserve() {}
@@ -112,19 +111,19 @@ private:
 	void DrawWaypoints();
 	void DrawStorage(const FVector2D& Center);
 
-	// ---- style, hits, damage
+	// ---- combat, hits, damage
 	void DrawHitMarker(const FVector2D& Center);
 	void DrawDamageFlash(float HealthFraction);
-	void DrawStyleFeed(float X, float Y, float W, float Alpha);
-	void PushStyleLine(const FString& Name, bool bHighlight);
-	void UpdateStyle(float DeltaTime);
-	void UpdateHealth(float DeltaTime);
-	void TickDemo();
+	void DrawHomingBrackets(const APressureCharacter& Me);
+	void DrawEnemyBar(const APressureCharacter& Me);
+	void DrawPickChoice(const FVector2D& Center);
+	/** The first Count letters of Word centred on a point; Scatter > 0 throws them apart. */
+	void Letters(const FString& Word, float CentreX, float CentreY, float Size, const FLinearColor& Color, int32 Count, float Scatter);
+	void UpdateCombat(float DeltaTime);
 
 	// ---- data
 	void RefreshMapActors();
 	void UpdateZone();
-	void UpdateCombo(float DeltaTime);
 	void ShowBanner(const FString& Title, const FString& Subtitle, const FLinearColor& Color, float Duration = 2.6f);
 
 	// ---- more drawing helpers
@@ -160,24 +159,31 @@ private:
 	int32 LastPhase = 1;
 	bool bWasTransforming = false;
 
-	// Combo (the event source) and the style meter it feeds
-	FPressureCombo Combo;
-	bool bPrevSliding = false, bPrevWallRun = false, bPrevGrapple = false, bPrevMantle = false, bPrevBar = false, bPrevDash = false;
-	int32 PrevJumpCount = 0;
-	int32 SeenPushes = 0;
-	int64 SeenPoints = 0;
-	FPressureStyleMeter StyleMeter;
-	float RankUpTime = -10.f;   // HUD Time of the last rank up (scale pop)
-	float RankDownTime = -10.f; // and rank down (red flash)
-
-	struct FStyleLine
+	// Combo meter (the combo itself lives on the character)
+	struct FFeedLine
 	{
 		FString Name;
-		int32 Count = 1;
+		int32 Count = 0;
 		float Time = 0.f;   // HUD Time of the last bump
-		bool bHighlight = false;
+		bool bTrick = false;
 	};
-	TArray<FStyleLine> StyleFeed; // newest first
+	TArray<FFeedLine> Feed; // newest first
+	bool bFeedEnded = false;
+	bool bWasInCombo = false;
+	float FeedEndTime = 0.f;
+	int32 ShownRank = 0;
+	int32 OldRank = 0;
+	float RankUpTime = -10.f;
+	FString BuiltWord;      // the finisher word being spelled at A
+	FString FinisherText;
+	float FinisherTime = -10.f;
+	bool bFinisherShatter = false;
+	FString WarningWord;
+	float WarningEnd = 0.f;
+	TArray<TWeakObjectPtr<APressureProjectile>> CuedShots; // incoming shots already beeped for
+	float NextCueTime = 0.f;
+	TWeakObjectPtr<const AActor> EnemyShown;
+	float EnemyTrail = 0.f;
 
 	// Hits and health
 	float HitMarkerTime = -10.f;
@@ -185,10 +191,8 @@ private:
 	float LastHealth = -1.f;
 	float HealthTrail = -1.f;    // lags behind health after a hit (the pale chunk on the bar)
 	float DamageFlashTime = -10.f;
-
-	// pressure.HudDemo
-	float DemoNext = 0.f;
-	int32 DemoStep = 0;
+	float HealFrom = 0.f;
+	float HealTime = -10.f;
 
 	FString Notice;
 	float NoticeEnd = 0.f;

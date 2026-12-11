@@ -4,6 +4,11 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Combat/PressureComboComponent.h"
+#include "EngineUtils.h"
+#include "PressureCharacter.h"
+#include "PressureProjectile.h"
+#include "TimerManager.h"
 #include "Engine/Font.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -11,6 +16,15 @@
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+	constexpr float DownTime = 3.f;
+	constexpr float ShootEvery = 3.5f;
+	constexpr float ShootRange = 2000.f;
+	constexpr float BladeSpeed = 1500.f;
+	TAutoConsoleVariable<int32> CVarShoots(TEXT("pressure.DummyShoots"), 1, TEXT("Training targets throw blades at nearby players."));
+}
 
 APressureTarget::APressureTarget()
 {
@@ -63,18 +77,79 @@ void APressureTarget::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(APressureTarget, LastDamage);
 	DOREPLIFETIME(APressureTarget, Hits);
+	DOREPLIFETIME(APressureTarget, Health);
 }
 
 float APressureTarget::TakeDamage(float Amount, FDamageEvent const& Event, AController* EventInstigator, AActor* Causer)
 {
+	if (IsDown())
+	{
+		return 0.f;
+	}
 	const float Actual = Super::TakeDamage(Amount, Event, EventInstigator, Causer);
 	if (HasAuthority() && Actual > 0.f)
 	{
 		LastDamage = Actual;
 		++Hits;
 		OnRep_Hits();
+		Health = FMath::Max(0.f, Health - Actual);
+		OnRep_Health();
+		if (IsDown())
+		{
+			FTimerHandle Handle;
+			GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this] { Health = 350.f; OnRep_Health(); }), DownTime, false);
+		}
 	}
 	return Actual;
+}
+
+void APressureTarget::OnRep_Health()
+{
+	Body->SetVisibility(!IsDown());
+	Head->SetVisibility(!IsDown());
+}
+
+void APressureTarget::BeginPlay()
+{
+	Super::BeginPlay();
+	if (HasAuthority())
+	{
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, this, &APressureTarget::ServerShoot, ShootEvery, true);
+	}
+}
+
+void APressureTarget::ServerShoot()
+{
+	if (IsDown() || !CVarShoots.GetValueOnGameThread())
+	{
+		return;
+	}
+	const FVector Eye = GetActorLocation() + FVector(0.f, 0.f, 150.f);
+	for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It)
+	{
+		const float Distance = FVector::Dist(It->GetActorLocation(), GetActorLocation());
+		if (It->IsDead() || Distance > ShootRange || !PressureCombat::CanSee(GetWorld(), Eye, *It))
+		{
+			continue;
+		}
+		// Only the target nearest to a player throws, so a row of them is not a firing squad.
+		bool bNearest = true;
+		for (TActorIterator<APressureTarget> Other(GetWorld()); Other; ++Other)
+		{
+			bNearest &= *Other == this || Other->IsDown() || FVector::Dist(It->GetActorLocation(), Other->GetActorLocation()) >= Distance;
+		}
+		if (!bNearest)
+		{
+			continue;
+		}
+		const FVector Dir = (It->GetActorLocation() - Eye).GetSafeNormal();
+		if (APressureProjectile* Blade = GetWorld()->SpawnActor<APressureProjectile>(Eye + Dir * 60.f, Dir.Rotation()))
+		{
+			Blade->Init(EPressureWeapon::Saw, this, BladeSpeed, 2);
+		}
+		return;
+	}
 }
 
 void APressureTarget::OnRep_Hits()

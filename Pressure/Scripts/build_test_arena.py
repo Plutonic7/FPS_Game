@@ -383,7 +383,7 @@ def build_lighting():
     lc = sun.light_component
     lc.set_mobility(unreal.ComponentMobility.MOVABLE)
     lc.set_editor_property("atmosphere_sun_light", True)
-    lc.set_intensity(3.0)
+    lc.set_intensity(6.0)
     lc.set_light_color(unreal.LinearColor(1.0, 0.38, 0.22, 1.0))
     lc.set_editor_property("light_source_angle", 0.0)  # hard shadows
     _finish(sun, "RedSun", f)
@@ -398,7 +398,7 @@ def build_lighting():
     sky = actors.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 3000))
     sky.light_component.set_editor_property("real_time_capture", True)
     sky.light_component.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
-    sky.light_component.set_intensity(0.12)
+    sky.light_component.set_intensity(0.8)
     _finish(sky, "SkyLight", f)
     fog = actors.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0, 0, -100))
     fc = fog.component
@@ -414,8 +414,8 @@ def build_lighting():
     ppv.set_editor_property("unbound", True)
     _finish(ppv, "PostProcess", f)
     s = ppv.settings
-    for name, value in (("auto_exposure_min_brightness", 1.0), ("auto_exposure_max_brightness", 1.0),  # fixed EV100: the dark stays dark
-                        ("auto_exposure_bias", 0.0), ("bloom_intensity", 1.1), ("vignette_intensity", 0.55),
+    for name, value in (("auto_exposure_min_brightness", 1.0), ("auto_exposure_max_brightness", 1.0),  # fixed EV100
+                        ("auto_exposure_bias", 1.2), ("bloom_intensity", 1.1), ("vignette_intensity", 0.25),
                         ("film_grain_intensity", 0.1)):
         try:
             s.set_editor_property("override_" + name, True)
@@ -433,6 +433,21 @@ def build_lighting():
 
 
 # ================================================================ spawn, armory, dummies
+
+def build_weapon_rack():
+    """Slots 4 and 5 on the back wall of the bay, behind spawn: walk up and press E."""
+    f = "Stations/WeaponRack"
+    x0 = -XI
+    # y stays within 450 so no weapon is in reach of the class bays on the side walls.
+    for i, name in enumerate(("HAND_CANNON", "SUPER_SHOTGUN", "NAILGUN", "ROCKET_ARM", "AXE", "COIN")):
+        a = actors.spawn_actor_from_class(unreal.PressureWeaponPickup, unreal.Vector(x0 + 60, -450 + 180 * i, 0),
+                                          unreal.Rotator(roll=0, pitch=0, yaw=90))
+        a.set_editor_property("weapon", getattr(unreal.PressureWeapon, name))
+        _finish(a, "Rack_" + name, f)
+    sign("WEAPONS 4 AND 5", x0 + 6, 0, 300, f, facing="+X", size=60, color=RED)
+    sign("NORMALLY EARNED: FOR EVERY 5 COMBOS THAT REACH RANK S, PICK ONE AT YOUR NEXT DEATH", x0 + 6, 0, 230, f, facing="+X", size=26, color=WHITE)
+    sign("here for testing: walk up and press E", x0 + 6, 0, 190, f, facing="+X", size=20, color=ORANGE)
+
 
 def build_spawn_and_armory():
     """A 10 m bay at the west end. Armory stations line its side walls: walk up and press E."""
@@ -476,6 +491,7 @@ def build_spawn_and_armory():
         sign(title, x, wall_y - side * 8, 230, f, facing=face, size=40, color=color)
         sign(sub, x, wall_y - side * 8, 180, f, facing=face, size=18, color=WHITE)
     light(x0 + 500, 0, 420, (1.0, 0.45, 0.2), 900, 1400, "Armory", shadows=True, label="Light_Armory")
+    build_weapon_rack()
 
 
 def build_dummies():

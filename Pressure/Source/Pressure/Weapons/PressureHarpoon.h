@@ -1,4 +1,4 @@
-// PRESSURE - the Zweihander harpoon: numbers and phase machine. Pure rules, unit-tested.
+// PRESSURE - the thrown greatsword (advanced weapon): numbers and phase machine. Pure rules, unit-tested.
 
 #pragma once
 
@@ -22,14 +22,13 @@ struct FHarpoonEvent
 struct FPressureHarpoonRules
 {
 	static constexpr float Range = 2000.f;
-	static constexpr float FlightSpeed = 6000.f;
+	static constexpr float FlightSpeed = 3500.f;  // slow enough to shoot your own blade out of the air
 	static constexpr float ArriveDistance = 200.f;
-	static constexpr float KickDamage = 40.f;
 	static constexpr float KickKnockback = 1200.f;
 	static constexpr float SelfLaunchBack = 800.f;
 	static constexpr float SelfLaunchUp = 700.f;
-	static constexpr float Cooldown = 4.f;
-	static constexpr float MissCooldown = 2.f;
+	static constexpr float Cooldown = 8.f;
+	static constexpr float MissCooldown = 4.f;
 	static constexpr float MaxAttached = 1.5f;
 	static constexpr float PullSpeed = 2500.f;  // Loom drags the victim
 	static constexpr float PullStagger = 0.6f;

@@ -30,7 +30,7 @@ public:
 
 	/** The nearest station the pawn can reach, or null. */
 	static APressureStation* FindInReach(const APawn* Pawn);
-	bool IsInReach(const APawn* Pawn) const;
+	virtual bool IsInReach(const APawn* Pawn) const;
 
 	/** The "[E] ..." line for this player. */
 	virtual FString Prompt(const APressureCharacter& Character) const;

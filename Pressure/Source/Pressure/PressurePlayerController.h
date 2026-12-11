@@ -32,7 +32,6 @@ public:
 	UInputAction* GetGrappleAction() const { return GrappleAction; }
 	UInputAction* GetAttackAction() const { return AttackAction; }
 	UInputAction* GetMeleeAction() const { return MeleeAction; }
-	UInputAction* GetHarpoonAction() const { return HarpoonAction; }
 	UInputAction* GetWeaponAction(int32 Slot) const { return WeaponActions[Slot]; }
 	UInputAction* GetWeaponNextAction() const { return WeaponNextAction; }
 	UInputAction* GetWeaponPrevAction() const { return WeaponPrevAction; }
@@ -92,7 +91,6 @@ protected:
 	UPROPERTY() TObjectPtr<UInputAction> GrappleAction;
 	UPROPERTY() TObjectPtr<UInputAction> AttackAction;
 	UPROPERTY() TObjectPtr<UInputAction> MeleeAction;
-	UPROPERTY() TObjectPtr<UInputAction> HarpoonAction;
 	UPROPERTY() TArray<TObjectPtr<UInputAction>> WeaponActions;
 	UPROPERTY() TObjectPtr<UInputAction> WeaponNextAction;
 	UPROPERTY() TObjectPtr<UInputAction> WeaponPrevAction;
@@ -105,6 +103,8 @@ protected:
 
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
+	/** While dead with an earned weapon waiting, number keys choose it. */
+	virtual void PlayerTick(float DeltaTime) override;
 
 	/** Returns true if the player should use UMG touch controls */
 	bool ShouldUseTouchControls() const;

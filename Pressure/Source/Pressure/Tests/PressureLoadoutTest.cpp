@@ -14,12 +14,12 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutKits, "Pressure.Loadout.Kits", LoadoutF
 bool FLoadoutKits::RunTest(const FString&)
 {
 	const FPressureClassKit& None = FPressureLoadoutRules::Kit(EPressureClass::None);
-	TestEqual(TEXT("no class = no items"), None.GrappleLevel, 0);
+	TestEqual(TEXT("everyone has the grapple"), None.GrappleLevel, 1);
 	TestEqual(TEXT("Vesper has the grapple"), FPressureLoadoutRules::Kit(EPressureClass::Vesper).GrappleLevel, 1);
 	TestEqual(TEXT("Vesper has 3 dashes"), FPressureLoadoutRules::Kit(EPressureClass::Vesper).DashCharges, 3);
 	TestEqual(TEXT("Loom keeps 2 dashes"), FPressureLoadoutRules::Kit(EPressureClass::Loom).DashCharges, 2);
 	TestEqual(TEXT("Brace has 1 dash"), FPressureLoadoutRules::Kit(EPressureClass::Brace).DashCharges, 1);
-	TestEqual(TEXT("junk value falls back to no class"), FPressureLoadoutRules::Kit(static_cast<EPressureClass>(200)).GrappleLevel, 0);
+	TestEqual(TEXT("junk value falls back to no class"), FPressureLoadoutRules::Kit(static_cast<EPressureClass>(200)).GrappleLevel, 1);
 	return true;
 }
 

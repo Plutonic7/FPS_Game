@@ -22,6 +22,7 @@ struct FPressureHarpoonNet
 	UPROPERTY() FVector_NetQuantizeNormal Dir = FVector::ForwardVector;
 	UPROPERTY() TObjectPtr<APressureCharacter> Target = nullptr;
 	UPROPERTY() float CooldownLength = 0.f;
+	UPROPERTY() uint8 Redirects = 0; // the blade was shot mid-flight and turned
 };
 
 UCLASS()
@@ -32,11 +33,15 @@ class PRESSURE_API UPressureHarpoonComponent : public UActorComponent
 public:
 	UPressureHarpoonComponent();
 
-	/** Owner: the harpoon key. */
+	/** Owner: fire with the greatsword on your arm. */
 	void Throw();
 	/** 1 = ready, less while it's out or recovering. For the HUD. */
 	float GetReadyAlpha() const;
 	bool IsAttachedTo(const APressureCharacter* Who) const;
+	/** Server: your own gunshot passing through your flying blade sends it where you aim (a trick). */
+	void TryTrickShot(const FVector& Origin, const FVector& Dir, float Range);
+	/** Server: a finished combo gives the sword back at once. */
+	void ServerRestore();
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -55,12 +60,11 @@ private:
 	void ServerAttached();
 	void Attach(APressureCharacter* Victim);
 	void Kick(APressureCharacter* Victim);
+	void Strike(AActor* Victim, const FVector& Point);
 	/** Stops whoever is being reeled. */
 	void Release();
 	void Draw();
 
-	UFUNCTION(Client, Reliable)
-	void ClientStyle(bool bKick);
 	UFUNCTION()
 	void OnRep_Net();
 
@@ -69,6 +73,8 @@ private:
 
 	float PhaseStart = 0.f;       // this machine's clock, when the phase last changed
 	float FlownDistance = 0.f;    // server
+	bool bTrickShot = false;      // server
+	uint8 LastRedirects = 0;
 	uint8 LastDrawnPhase = 0;
 
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Blade;

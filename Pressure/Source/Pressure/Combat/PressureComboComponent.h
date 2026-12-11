@@ -1,0 +1,131 @@
+// PRESSURE - a character's combo. The server owns the rank, deals all damage through ServerStrike and fires
+// finishers; the owner gets a copy to draw and to grey out locked weapons.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Combat/PressureRules.h"
+#include "PressureComboComponent.generated.h"
+
+class APressureCharacter;
+class UStaticMeshComponent;
+
+/** Who can be hurt: other-team players and training targets. */
+namespace PressureCombat
+{
+	PRESSURE_API bool IsAlive(const AActor* Who);
+	PRESSURE_API float Health(const AActor* Who);
+	PRESSURE_API bool IsEnemy(const AActor* Me, const AActor* Other);
+	PRESSURE_API FString Name(const AActor* Who);
+	PRESSURE_API bool CanSee(const UWorld* World, const FVector& Eye, const AActor* Who);
+	/** The living enemy closest to where you look, or null. */
+	PRESSURE_API AActor* AimedEnemy(const APressureCharacter* Me, const FVector& Eye, const FVector& Dir, float MaxDegrees, float Range);
+}
+
+/** One landed attack, for ServerStrike. */
+struct FPressureStrike
+{
+	AActor* Victim = nullptr;
+	EPressureWeapon Attack = EPressureWeapon::Saw;
+	int32 SourceRank = -1; // the rank when the shot was made; -1 = now
+	FVector Point = FVector::ZeroVector;
+	FVector Dir = FVector::ForwardVector;
+	bool bCountHit = true;   // a sequence step (false: extra victims, second coin)
+	bool bReturn = false;    // a parried shot coming back
+	bool bSmacked = false;   // the smacked axe
+	EPressureTrick Bonus = EPressureTrick::Count;
+	EPressureTrick Trick = EPressureTrick::Count;
+	float Volley = 1.f;
+	float DamageScale = 1.f;
+	int32 Landed = 1;        // for the feed counter
+};
+
+/** The owner's copy of the combo. */
+USTRUCT()
+struct FPressureComboNet
+{
+	GENERATED_BODY()
+
+	UPROPERTY() uint8 Rank = 0;
+	UPROPERTY() float Bar = 0.f;
+	UPROPERTY() bool bTree = false;
+	UPROPERTY() float TimeLeft = 0.f;
+	UPROPERTY() float HeadStart = 0.f;
+	UPROPERTY() uint32 Lit = ~0u;
+	UPROPERTY() EPressureWeapon Element = EPressureWeapon::Count;
+	UPROPERTY() EPressureWeapon Shape = EPressureWeapon::Count;
+};
+
+UCLASS()
+class PRESSURE_API UPressureComboComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UPressureComboComponent();
+
+	const FPressureComboNet& Get() const { return Net; }
+	bool IsBoostCarried() const { return bBoost; }
+	/** May this attack be used now? The server allows a moment of grace for lag. */
+	bool CanUse(EPressureWeapon W) const;
+
+	// ---- server
+	int32 GetRank() const { return State.Rank; }
+	void ServerStrike(const FPressureStrike& Strike);
+	/** Nails and coins: several projectiles, one hit. */
+	void ServerVolleyHit(int32 VolleyId, FPressureStrike Strike);
+	int32 ServerNewVolley(int32 Fired);
+	void ServerParried();
+	void ServerTookHit();
+	void ServerDied();
+
+	/** Owner: a short line under the crosshair. */
+	UFUNCTION(Client, Unreliable)
+	void ClientNote(const FString& Text);
+
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+private:
+	APressureCharacter* Character() const;
+	void ServerTick(float DeltaTime);
+	void Finisher(const FPressureStrike& Strike);
+	void WeakFinisher(int32 Rank);
+	void Heal(float Amount);
+	void RestoreCooldowns();
+	void Damage(AActor* Victim, float Amount, const FVector& Point, const FVector& Dir);
+	void Publish();
+
+	UFUNCTION(Client, Reliable)
+	void ClientFeed(EPressureWeapon Attack, int32 Count, bool bTrick, const FString& Label);
+	UFUNCTION(Client, Reliable)
+	void ClientFinisher(const FString& Word, bool bShatter);
+	UFUNCTION(Client, Reliable)
+	void ClientWarn(float Seconds, const FString& Word);
+	UFUNCTION(Client, Reliable)
+	void ClientRestored();
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastCyclone(AActor* Target);
+
+	UPROPERTY(Replicated) FPressureComboNet Net;
+	UPROPERTY(Replicated) bool bBoost = false;
+
+	FPressureComboState State;
+	TWeakObjectPtr<AActor> LastVictim;
+	uint32 PrevLit = ~0u;
+	float LitChanged = -10.f;
+	bool bWasMoving[static_cast<int32>(EPressureMoveKind::Count)] = {};
+
+	struct FVolleyRecord { int32 Fired = 1; int32 Landed = 0; float Extra = 0.f; };
+	TMap<int32, FVolleyRecord> Volleys;
+	int32 NextVolley = 0;
+
+	struct FPending { TWeakObjectPtr<AActor> Target; float Time = 0.f; bool bEscaped = false; bool bWasDashing = false; };
+	TArray<FPending> Ultimates;
+
+	// cosmetic: the CYCLONE axe orbiting its target
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Orbit;
+	TWeakObjectPtr<AActor> OrbitTarget;
+	float OrbitLeft = 0.f;
+};

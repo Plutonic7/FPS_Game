@@ -1,10 +1,13 @@
-// PRESSURE - your class loadout (carried from the ship into the match), punches, keys, death and the harpoon plumbing.
+// PRESSURE - your class loadout and six weapon slots, the shoto swing, keys, death and the harpoon plumbing.
 //
 // - On the ship you start with nothing; stations hand things out (Weapons/PressureStation.cpp).
 // - Your own machine remembers what you wear on the ship and asks the server for it again in the match.
-// - Punches are what you see only (no damage); the guns live in PressureArsenalComponent.
+// - The swing animation is what you see only; hits are judged in PressureArsenalComponent.
 
 #include "PressureCharacter.h"
+#include "Combat/PressureComboComponent.h"
+#include "Combat/PressurePlayerState.h"
+#include "Weapons/PressureWeaponPickup.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameModeBase.h"
@@ -24,13 +27,11 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
-#include "PressureHUD.h"
-#include "Weapons/PressureStation.h"
-#include "Weapons/PressureTarget.h"
 
 namespace
 {
 	constexpr float RespawnDelay = 3.f;
+	constexpr float PickDelay = 10.f; // longer, to choose an earned weapon
 	constexpr float ReelStopTimeout = 0.5f; // if the owner never answers, the server stops pulling anyway
 	constexpr float LoadoutRequestWindow = 10.f; // seconds after spawn the server accepts a carried loadout
 }
@@ -54,7 +55,27 @@ void APressureCharacter::PossessedBy(AController* NewController)
 	if (GetWorld()->GetAuthGameMode<APressureShipGameMode>())
 	{
 		SetLoadoutClass(EPressureClass::None);
+		return;
 	}
+	SetAdvanced(GetAdvanced()); // the intermediates you earned come back with you
+}
+
+EPressureWeapon APressureCharacter::GetAdvanced() const
+{
+	return Arsenal->GetSlot(FPressureArsenalRules::NumSlots - 1);
+}
+
+void APressureCharacter::SetAdvanced(EPressureWeapon W)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	const APressurePlayerState* State = GetPlayerState<APressurePlayerState>();
+	const EPressureWeapon Slots[FPressureArsenalRules::NumSlots] = { EPressureWeapon::Saw, EPressureWeapon::Shotgun,
+		FPressureRules::ClassBasic(LoadoutClass),
+		State ? State->Intermediate0 : EPressureWeapon::Count, State ? State->Intermediate1 : EPressureWeapon::Count, W };
+	Arsenal->ServerSetSlots(Slots);
 }
 
 void APressureCharacter::SetLoadoutClass(EPressureClass NewClass)
@@ -67,6 +88,7 @@ void APressureCharacter::SetLoadoutClass(EPressureClass NewClass)
 	OnRep_LoadoutClass();
 	const FPressureClassKit& Kit = FPressureLoadoutRules::Kit(NewClass);
 	ApplyItemUpgrade(EPressureItem::Grapple, Kit.GrappleLevel);
+	SetAdvanced(GetAdvanced());
 }
 
 void APressureCharacter::OnRep_LoadoutClass()
@@ -166,13 +188,11 @@ void APressureCharacter::AttackReleased()
 
 void APressureCharacter::SelectWeapon(int32 Slot)
 {
-	Arsenal->RequestSlot(static_cast<EPressureWeapon>(Slot));
+	Arsenal->RequestSlot(Slot);
 }
 
 void APressureCharacter::WeaponNext() { Arsenal->RequestCycle(1); }
 void APressureCharacter::WeaponPrev() { Arsenal->RequestCycle(-1); }
-
-void APressureCharacter::HarpoonPressed() { Harpoon->Throw(); }
 
 // ---------------------------------------------------------------- harpoon reel and stagger
 
@@ -294,8 +314,63 @@ void APressureCharacter::Die()
 {
 	bDead = true;
 	OnRep_Dead();
-	FTimerHandle Handle;
-	GetWorldTimerManager().SetTimer(Handle, this, &APressureCharacter::Respawn, RespawnDelay, false);
+	Combo->ServerDied();
+	if (GetAdvanced() < EPressureWeapon::Count)
+	{
+		// Dropped where you die, on the floor, for anyone to take.
+		FHitResult Floor;
+		const FVector From = GetActorLocation();
+		const bool bFloor = GetWorld()->LineTraceSingleByChannel(Floor, From, From - FVector(0.f, 0.f, 2000.f), ECC_Visibility,
+			FCollisionQueryParams(SCENE_QUERY_STAT(PressureDrop), false, this));
+		APressureWeaponPickup::Drop(GetWorld(), bFloor ? FVector(Floor.ImpactPoint) : From, GetAdvanced());
+		SetAdvanced(EPressureWeapon::Count);
+	}
+	const APressurePlayerState* State = GetPlayerState<APressurePlayerState>();
+	const bool bPick = State && FPressureRules::PicksPending(State->SCombos, State->PicksTaken) > 0;
+	GetWorldTimerManager().SetTimer(RespawnTimer, this, &APressureCharacter::Respawn, bPick ? PickDelay : RespawnDelay, false);
+}
+
+void APressureCharacter::ServerChoosePick_Implementation(EPressureWeapon W)
+{
+	APressurePlayerState* State = GetPlayerState<APressurePlayerState>();
+	if (!bDead || !State || !FPressureRules::IsIntermediate(W) || FPressureRules::PicksPending(State->SCombos, State->PicksTaken) <= 0
+		|| State->Intermediate0 == W || State->Intermediate1 == W)
+	{
+		return;
+	}
+	EPressureWeapon Slots[2] = { State->Intermediate0, State->Intermediate1 };
+	FPressureRules::TakePick(Slots, W);
+	State->Intermediate0 = Slots[0];
+	State->Intermediate1 = Slots[1];
+	++State->PicksTaken;
+	GetWorldTimerManager().SetTimer(RespawnTimer, this, &APressureCharacter::Respawn, 0.5f, false);
+}
+
+void APressureCharacter::ServerHeal(float Amount)
+{
+	if (HasAuthority() && !bDead && Amount > 0.f)
+	{
+		Health = FMath::Min(Health + Amount, MaxHealth);
+	}
+}
+
+void APressureCharacter::ClearGrappleCooldown()
+{
+	ClearGrappleCooldownLocal();
+	if (!IsLocallyControlled())
+	{
+		ClientClearGrappleCooldown();
+	}
+}
+
+void APressureCharacter::ClientClearGrappleCooldown_Implementation()
+{
+	ClearGrappleCooldownLocal();
+}
+
+void APressureCharacter::ClearGrappleCooldownLocal()
+{
+	GetPressureMovement()->ClearGrappleCooldown();
 }
 
 void APressureCharacter::OnRep_Dead()
@@ -310,7 +385,6 @@ void APressureCharacter::OnRep_Dead()
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	if (IsLocallyControlled())
 	{
-		bPunchQueued = false;
 		DisableInput(Cast<APlayerController>(GetController()));
 	}
 	else
@@ -344,17 +418,19 @@ void APressureCharacter::Respawn()
 
 void APressureCharacter::MeleePressed()
 {
-	if (bAttacking)
+	Arsenal->ShotoPressed();
+}
+
+void APressureCharacter::PlaySwing()
+{
+	if (!bAttacking)
 	{
-		bPunchQueued = true; // pressing during a punch chains the next one
-		return;
+		PlayPunch();
 	}
-	PlayPunch();
 }
 
 void APressureCharacter::PlayPunch()
 {
-	bPunchQueued = false;
 	const float Now = GetWorld()->GetTimeSeconds();
 	const int32 Punch = FPressureLoadoutRules::NextPunch(LastPunch, Now - PunchEndTime);
 	if (!LoadedPunches.IsValidIndex(Punch) || !LoadedPunches[Punch])
@@ -366,38 +442,5 @@ void APressureCharacter::PlayPunch()
 	{
 		LastPunch = Punch;
 		PunchEndTime = Now + LoadedPunches[Punch]->GetPlayLength() / Rate;
-		StrikeDummy(260.f, Punch);
-	}
-}
-
-void APressureCharacter::StrikeDummy(float Range, int32 Punch)
-{
-	const APlayerController* PC = Cast<APlayerController>(GetController());
-	APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr;
-	if (!HUD)
-	{
-		return;
-	}
-	for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It)
-	{
-		const FVector To = It->GetActorLocation() - GetActorLocation();
-		if (To.Size2D() > Range || FMath::Abs(To.Z) > 200.f
-			|| FVector::DotProduct(To.GetSafeNormal2D(), GetControlRotation().Vector().GetSafeNormal2D()) < 0.5f)
-		{
-			continue;
-		}
-		// Landing all three in order is the finisher.
-		PunchesLanded = Punch == 0 ? 1 : (PunchesLanded == Punch ? Punch + 1 : 0);
-		static const TCHAR* Names[] = { TEXT("RIGHT"), TEXT("LEFT"), TEXT("OVERHEAD") };
-		HUD->NotifyStrike(EPressureMove::Punch, Names[Punch], PunchesLanded == 3);
-		return;
-	}
-}
-
-void APressureCharacter::TickWeapons()
-{
-	if (bPunchQueued && !bAttacking)
-	{
-		PlayPunch();
 	}
 }

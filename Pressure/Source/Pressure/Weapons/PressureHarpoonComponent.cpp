@@ -1,17 +1,17 @@
 // PRESSURE - the Zweihander harpoon.
 
 #include "PressureHarpoonComponent.h"
+#include "Combat/PressureComboComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
-#include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
 #include "PressureCharacter.h"
-#include "PressureHUD.h"
 #include "PressureMovementComponent.h"
 #include "Weapons/PressureArsenalComponent.h"
 #include "Weapons/PressureArsenalSockets.h"
+#include "Weapons/PressureTarget.h"
 
 namespace
 {
@@ -98,10 +98,12 @@ void UPressureHarpoonComponent::Throw()
 void UPressureHarpoonComponent::ServerThrow_Implementation(FVector_NetQuantizeNormal Dir)
 {
 	const APressureCharacter* Owner = Character();
-	if (!Owner || Owner->IsDead() || Owner->IsStaggered() || Phase() != EHarpoonPhase::Idle)
+	if (!Owner || Owner->IsDead() || Owner->IsStaggered() || Phase() != EHarpoonPhase::Idle
+		|| Owner->GetArsenal()->GetCurrent() != EPressureWeapon::Greatsword || !Owner->GetCombo()->CanUse(EPressureWeapon::Greatsword))
 	{
 		return;
 	}
+	bTrickShot = false;
 	Net.From = Owner->GetPawnViewLocation();
 	Net.Dir = FVector(Dir).GetSafeNormal();
 	Net.Target = nullptr;
@@ -134,9 +136,10 @@ void UPressureHarpoonComponent::Advance(const FHarpoonEvent& Event)
 
 void UPressureHarpoonComponent::OnRep_Net()
 {
-	if (Net.Phase != LastDrawnPhase)
+	if (Net.Phase != LastDrawnPhase || Net.Redirects != LastRedirects)
 	{
 		LastDrawnPhase = Net.Phase;
+		LastRedirects = Net.Redirects;
 		PhaseStart = GetWorld()->GetTimeSeconds();
 	}
 }
@@ -199,12 +202,23 @@ void UPressureHarpoonComponent::ServerFly(float DeltaTime)
 		FCollisionShape::MakeSphere(BladeRadius), Params);
 	for (const FHitResult& Hit : Hits)
 	{
-		APressureCharacter* Victim = Cast<APressureCharacter>(Hit.GetActor());
-		if (Victim && !Victim->IsDead())
+		AActor* Other = Hit.GetActor();
+		if (!Other || !PressureCombat::IsEnemy(GetOwner(), Other) || !PressureCombat::IsAlive(Other))
+		{
+			continue;
+		}
+		if (APressureCharacter* Victim = Cast<APressureCharacter>(Other))
 		{
 			Attach(Victim);
 			return;
 		}
+		// A training target: the hit counts, there is nothing to reel.
+		Strike(Other, Other->GetActorLocation() + FVector(0.f, 0.f, 100.f));
+		FHarpoonEvent Event;
+		Event.bHitWorldOrNothing = true;
+		Advance(Event);
+		Net.CooldownLength = FPressureHarpoonRules::Cooldown;
+		return;
 	}
 	if (bWall || FlownDistance >= FPressureHarpoonRules::Range)
 	{
@@ -228,10 +242,54 @@ void UPressureHarpoonComponent::Attach(APressureCharacter* Victim)
 	Net.Target = Victim;
 	Event.bHitPlayer = true;
 	Advance(Event);
+	Strike(Victim, Victim->GetActorLocation());
+	if (Victim->IsDead())
+	{
+		return; // next tick drops the cable
+	}
 	const bool bPulls = FPressureLoadoutRules::Kit(Owner->GetLoadoutClass()).bHarpoonPulls;
 	Reeled = bPulls ? Victim : Owner;
 	Reeled->ServerStartReel(bPulls ? Owner : Victim, bPulls ? FPressureHarpoonRules::PullSpeed : ReelSpeed);
-	ClientStyle(false);
+}
+
+void UPressureHarpoonComponent::Strike(AActor* Victim, const FVector& Point)
+{
+	FPressureStrike Hit;
+	Hit.Victim = Victim;
+	Hit.Attack = EPressureWeapon::Greatsword;
+	Hit.Point = Point;
+	Hit.Dir = FVector(Net.Dir);
+	if (bTrickShot)
+	{
+		Hit.Trick = EPressureTrick::Greatsword;
+	}
+	Character()->GetCombo()->ServerStrike(Hit);
+}
+
+void UPressureHarpoonComponent::TryTrickShot(const FVector& Origin, const FVector& Dir, float Range)
+{
+	const FVector Tip = FVector(Net.From) + FVector(Net.Dir) * FlownDistance;
+	if (Phase() != EHarpoonPhase::Flying || bTrickShot || FMath::PointDistToSegment(Tip, Origin, Origin + Dir * Range) > 90.f)
+	{
+		return;
+	}
+	bTrickShot = true;
+	const AActor* Target = PressureCombat::AimedEnemy(Character(), Origin, Dir, 20.f, 6000.f);
+	Net.From = Tip;
+	Net.Dir = Target ? (Target->GetActorLocation() - Tip).GetSafeNormal() : Dir;
+	FlownDistance = 0.f;
+	++Net.Redirects;
+	OnRep_Net();
+}
+
+void UPressureHarpoonComponent::ServerRestore()
+{
+	if (Phase() == EHarpoonPhase::Cooldown)
+	{
+		FHarpoonEvent Event;
+		Event.bCooldownDone = true;
+		Advance(Event);
+	}
 }
 
 void UPressureHarpoonComponent::ServerAttached()
@@ -281,11 +339,6 @@ void UPressureHarpoonComponent::Kick(APressureCharacter* Victim)
 	Victim->ServerLaunch(Forward * FPressureHarpoonRules::KickKnockback);
 	Owner->ServerLaunch(-Forward.GetSafeNormal2D() * FPressureHarpoonRules::SelfLaunchBack
 		+ FVector::UpVector * FPressureHarpoonRules::SelfLaunchUp);
-	FHitResult Hit;
-	Hit.ImpactPoint = Victim->GetActorLocation();
-	Hit.ImpactNormal = -Forward;
-	Owner->GetArsenal()->ServerDamage(Victim, FPressureHarpoonRules::KickDamage, Forward, Hit, false, EPressureWeapon::Count, false);
-	ClientStyle(true);
 }
 
 void UPressureHarpoonComponent::Release()
@@ -295,16 +348,6 @@ void UPressureHarpoonComponent::Release()
 		Reeled->ServerStopReel();
 	}
 	Reeled = nullptr;
-}
-
-void UPressureHarpoonComponent::ClientStyle_Implementation(bool bKick)
-{
-	const APressureCharacter* Owner = Character();
-	const APlayerController* PC = Owner ? Cast<APlayerController>(Owner->GetController()) : nullptr;
-	if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
-	{
-		HUD->AddStyleBonus(bKick ? TEXT("KICK") : TEXT("HARPOON"), bKick ? 45 : 30, bKick);
-	}
 }
 
 void UPressureHarpoonComponent::Draw()
@@ -318,6 +361,7 @@ void UPressureHarpoonComponent::Draw()
 	const bool bStuck = Phase() == EHarpoonPhase::Attached && IsValid(Net.Target);
 	const bool bOut = bFlying || bStuck;
 	Cable->SetHiddenInGame(!bOut);
+	Blade->SetHiddenInGame(Owner->GetArsenal()->GetSlot(FPressureArsenalRules::NumSlots - 1) != EPressureWeapon::Greatsword && !bOut);
 	if (!bOut)
 	{
 		// Strapped across the back. Your own body is hidden from you, so you don't see it.

@@ -1321,9 +1321,7 @@ FVector UPressureMovementComponent::ScaleInputAcceleration(const FVector& InputA
 
 bool UPressureMovementComponent::HasGrappleItem() const
 {
-	// Checked by client and server alike. Other pawn types (no items) can always grapple.
-	const APressureCharacter* Pressure = Cast<APressureCharacter>(CharacterOwner);
-	return !Pressure || Pressure->GetItemLevel(EPressureItem::Grapple) > 0;
+	return true; // everyone carries one now: it is a step in the combo
 }
 
 void UPressureMovementComponent::RequestGrapple()

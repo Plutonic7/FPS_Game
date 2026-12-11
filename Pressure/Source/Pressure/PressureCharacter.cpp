@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "PressureCharacter.h"
+#include "Combat/PressureComboComponent.h"
 #include "Weapons/PressureArsenalComponent.h"
 #include "Weapons/PressureHarpoonComponent.h"
 #include "Animation/AnimInstance.h"
@@ -33,6 +34,7 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 {
 	Arsenal = CreateDefaultSubobject<UPressureArsenalComponent>(TEXT("Arsenal"));
 	Harpoon = CreateDefaultSubobject<UPressureHarpoonComponent>(TEXT("Harpoon"));
+	Combo = CreateDefaultSubobject<UPressureComboComponent>(TEXT("Combo"));
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(55.f, 96.0f);
 	
@@ -137,8 +139,6 @@ void APressureCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			EnhancedInputComponent->BindAction(PC->GetWeaponAction(3), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<3>);
 			EnhancedInputComponent->BindAction(PC->GetWeaponAction(4), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<4>);
 			EnhancedInputComponent->BindAction(PC->GetWeaponAction(5), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<5>);
-			EnhancedInputComponent->BindAction(PC->GetWeaponAction(6), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<6>);
-			EnhancedInputComponent->BindAction(PC->GetHarpoonAction(), ETriggerEvent::Started, this, &APressureCharacter::HarpoonPressed);
 			EnhancedInputComponent->BindAction(PC->GetWeaponNextAction(), ETriggerEvent::Started, this, &APressureCharacter::WeaponNext);
 			EnhancedInputComponent->BindAction(PC->GetWeaponPrevAction(), ETriggerEvent::Started, this, &APressureCharacter::WeaponPrev);
 			EnhancedInputComponent->BindAction(PC->GetMeleeAction(), ETriggerEvent::Started, this, &APressureCharacter::MeleePressed);
@@ -293,6 +293,10 @@ float APressureCharacter::TakeDamage(float DamageAmount, FDamageEvent const& Dam
 	if (HasAuthority() && Actual > 0.f)
 	{
 		Health = FMath::Clamp(Health - Actual, 0.f, MaxHealth);
+		if (!EventInstigator || EventInstigator != GetController())
+		{
+			Combo->ServerTookHit();
+		}
 		if (Health <= 0.f)
 		{
 			Die();
@@ -308,6 +312,11 @@ void APressureCharacter::PressureDamage(float Amount)
 
 void APressureCharacter::ServerPressureDamage_Implementation(float Amount)
 {
+	// Host only: a joined player must not be able to heal themselves from the console.
+	if (!IsLocallyControlled())
+	{
+		return;
+	}
 	if (Amount >= 0.f)
 	{
 		UGameplayStatics::ApplyDamage(this, Amount, GetController(), this, UDamageType::StaticClass());
@@ -412,11 +421,7 @@ void APressureCharacter::GrapplePressed()
 		if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
 		{
 			FHitResult Hit;
-			if (!PressureMovement->HasGrappleItem())
-			{
-				HUD->ShowNotice(TEXT("NO GRAPPLE  ·  TAKE ONE FROM A LOCKER OR PICK VESPER"));
-			}
-			else if (!PressureMovement->IsGrappling() && PressureMovement->GetGrappleCooldownRemaining() <= 0.f
+			if (!PressureMovement->IsGrappling() && PressureMovement->GetGrappleCooldownRemaining() <= 0.f
 				&& !PressureMovement->FindGrappleTarget(Hit))
 			{
 				HUD->ShowNotice(TEXT("NO ANCHOR IN RANGE"));

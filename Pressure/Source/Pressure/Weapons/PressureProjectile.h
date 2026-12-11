@@ -1,4 +1,5 @@
-// PRESSURE - nails and rockets. Spawned and judged by the server; clients just watch them fly.
+// PRESSURE - everything that flies: blades, knives, nails, rockets, the axe and coins. Spawned and judged by the
+// server; clients watch them fly. Parrying turns one round, faster each time.
 
 #pragma once
 
@@ -7,6 +8,7 @@
 #include "PressureArsenal.h"
 #include "PressureProjectile.generated.h"
 
+class APressureCharacter;
 class UProjectileMovementComponent;
 class USphereComponent;
 class UStaticMeshComponent;
@@ -19,9 +21,28 @@ class PRESSURE_API APressureProjectile : public AActor
 public:
 	APressureProjectile();
 
-	/** Server only, right after spawning. */
-	void Init(EPressureWeapon InWeapon, AController* InShooter, bool bInStylish);
+	/** Server only, right after spawning. Source is a character or a training target. */
+	void Init(EPressureWeapon InWeapon, AActor* InSource, float Speed, int32 InRank);
+	/** Nails and coins: several of these make one hit. */
+	void SetVolley(int32 Id, int32 InRank, float InDamageScale);
+	void SetHomingTarget(AActor* Target) { HomingTarget = Target; }
 
+	AActor* GetSource() const { return Source; }
+	AActor* GetHomingTarget() const { return HomingTarget; }
+	float GetSpeed() const;
+
+	bool CanBeParriedBy(const APressureCharacter* Who) const;
+	/** Seconds until it reaches them, or a big number if it will miss. */
+	float SecondsToHit(const AActor* Who) const;
+	bool CanBeSmackedBy(const APressureCharacter* Who) const;
+
+	// ---- server
+	void Reflect(APressureCharacter* By, bool bIsPerfect, int32 InRank);
+	void Smack(const FVector& Dir, AActor* Target, int32 InRank);
+	/** A hitscan shot from your own gun passing through your rocket. */
+	void TryTrickShot(APressureCharacter* By, const FVector& Origin, const FVector& Dir, float Range);
+
+	virtual void Tick(float DeltaSeconds) override;
 	virtual void PostNetReceiveVelocity(const FVector& NewVelocity) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -31,18 +52,37 @@ private:
 	UFUNCTION()
 	void OnWorld(const FHitResult& Hit);
 	void Impact(AActor* Direct, const FHitResult& Hit);
-	void Splash(const FVector& At);
-	/** Damage on the shooter's behalf, so charges and hit markers count. */
-	void Deal(AActor* Victim, float Amount, const FVector& Dir, const FHitResult& Hit);
+	void Splash(const FVector& At, AActor* Direct);
+	/** Damage on the source's behalf, so the combo counts it. */
+	void Deal(AActor* Victim, const FVector& Dir, const FVector& Point, bool bCountHit);
+	void Fly(const FVector& Dir, float Speed);
+	/** Slows while closing on an enemy player, so there is time to parry; speeds up again once past. */
+	void SlowNearTargets(float DeltaSeconds);
+	void StartReturn();
 
 	UFUNCTION()
-	void OnRep_Weapon();
+	void OnRep_Look();
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USphereComponent> Sphere;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Mesh;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UProjectileMovementComponent> Movement;
-	UPROPERTY(ReplicatedUsing=OnRep_Weapon) EPressureWeapon Weapon = EPressureWeapon::Nailgun;
-	TWeakObjectPtr<AController> Shooter;
-	bool bStylish = false;
+
+	UPROPERTY(ReplicatedUsing=OnRep_Look) EPressureWeapon Weapon = EPressureWeapon::Nailgun;
+	UPROPERTY(Replicated) TObjectPtr<AActor> Source;
+	UPROPERTY(Replicated) TObjectPtr<AActor> HomingTarget;
+	UPROPERTY(ReplicatedUsing=OnRep_Look) uint8 Rally = 0;
+	UPROPERTY(ReplicatedUsing=OnRep_Look) bool bReturning = false; // the axe on its way back
+	UPROPERTY(Replicated) bool bSmackUsed = false;
+
+	int32 SourceRank = 0;
+	int32 VolleyId = 0;
+	float DamageScale = 1.f;
+	float Age = 0.f;
+	float CruiseSpeed = 0.f; // the full speed, while slowed (0 = not slowed)
+	bool bParried = false;
+	bool bPerfect = false;
+	bool bSmacked = false;
+	bool bTrickShot = false;
 	bool bSpent = false;
+	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> AlreadyHit;
 };

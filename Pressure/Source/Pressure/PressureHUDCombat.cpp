@@ -1,0 +1,646 @@
+// PRESSURE - the combat HUD: combo meter, weapon slots and health, enemy bar, parry prompt, homing brackets,
+// finisher warning and the earned-weapon choice. Every word goes through Text/BigText (PressureTech).
+
+#include "PressureHUD.h"
+#include "PressureHUDStyle.h"
+#include "CanvasTypes.h"
+#include "Combat/PressureComboComponent.h"
+#include "Combat/PressurePlayerState.h"
+#include "Engine/Canvas.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "PressureCharacter.h"
+#include "PressureGameUserSettings.h"
+#include "PressureMovementComponent.h"
+#include "Sound/SoundBase.h"
+#include "Weapons/PressureArsenalComponent.h"
+#include "Weapons/PressureHarpoonComponent.h"
+#include "Weapons/PressureProjectile.h"
+#include "Weapons/PressureTarget.h"
+
+using namespace PressureHUDStyle;
+
+namespace
+{
+	constexpr float IncomingCueRange = 750.f; // about 0.9 s out at the slowed speed
+	constexpr float FeedAfterCombo = 3.f; // the feed lingers this long after a combo ends
+	constexpr int32 FeedRows = 7;
+	constexpr float FinisherHold = 2.f;
+	constexpr float ShatterTime = 0.25f;
+	constexpr float EnemyRange = 2500.f;
+	constexpr float MeterTilt = 7.f;     // degrees, rising to the right
+
+	const TCHAR* RankLetter(int32 Rank)
+	{
+		static const TCHAR* Letters[] = { TEXT("D"), TEXT("C"), TEXT("B"), TEXT("A"), TEXT("S") };
+		return Letters[FMath::Clamp(Rank, 0, 4)];
+	}
+	const TCHAR* RankWord(int32 Rank)
+	{
+		static const TCHAR* Words[] = { TEXT("DENTED"), TEXT("CRACKING"), TEXT("BURSTING"), TEXT("ABLAZE"), TEXT("SUPERHEATED") };
+		return Words[FMath::Clamp(Rank, 0, 4)];
+	}
+	FLinearColor TierColor(int32 Tier)
+	{
+		return Tier >= 6 ? HudPurple : Tier == 2 ? HudHeatOrange : HudCyan;
+	}
+	bool Calm()
+	{
+		const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+		return Settings && Settings->bReduceMotion;
+	}
+	FString KeyName(FName Action)
+	{
+		const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+		return Settings ? Settings->GetKey(Action).GetDisplayName(false).ToString().ToUpper() : FString();
+	}
+	FVector MiddleOf(const AActor* Who)
+	{
+		return Who->GetActorLocation() + FVector(0.f, 0.f, Who->IsA<APressureTarget>() ? 100.f : 0.f);
+	}
+}
+
+// ======================================================================== events
+
+void APressureHUD::ShowHitMarker(bool bKill)
+{
+	HitMarkerTime = Time;
+	bHitMarkerKill = bKill;
+}
+
+void APressureHUD::AddFeed(const FString& Label, int32 Count, bool bTrick)
+{
+	if (bFeedEnded)
+	{
+		Feed.Reset();
+		bFeedEnded = false;
+	}
+	FFeedLine Line{ Label, 0, Time, bTrick };
+	const int32 At = Feed.IndexOfByPredicate([&Label](const FFeedLine& Other) { return Other.Name == Label; });
+	if (At != INDEX_NONE)
+	{
+		Line.Count = Feed[At].Count;
+		Line.bTrick |= Feed[At].bTrick;
+		Feed.RemoveAt(At);
+	}
+	Line.Count += Count;
+	Feed.Insert(Line, 0);
+	if (Feed.Num() > FeedRows)
+	{
+		Feed.SetNum(FeedRows);
+	}
+}
+
+void APressureHUD::ShowFinisher(const FString& Word, bool bShatter)
+{
+	FinisherText = Word;
+	FinisherTime = Time;
+	bFinisherShatter = bShatter;
+	bFeedEnded = true;
+	FeedEndTime = Time;
+}
+
+void APressureHUD::ShowWarning(const FString& Word, float Seconds)
+{
+	WarningWord = Word;
+	WarningEnd = Time + Seconds;
+	if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/S_GrappleFire")))
+	{
+		UGameplayStatics::PlaySound2D(this, Sound, 1.f, 0.45f); // shortcut: reused sound, give ultimates their own
+	}
+}
+
+void APressureHUD::UpdateCombat(float DeltaTime)
+{
+	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
+	if (!Character)
+	{
+		LastHealth = -1.f;
+		return;
+	}
+	const FPressureComboNet& Combo = Character->GetCombo()->Get();
+	if (Combo.Rank > ShownRank)
+	{
+		RankUpTime = Time;
+		OldRank = ShownRank;
+	}
+	ShownRank = Combo.Rank;
+	const bool bActive = Combo.Rank > 0 || Combo.bTree;
+	if (bWasInCombo && !bActive && !bFeedEnded)
+	{
+		bFeedEnded = true;
+		FeedEndTime = Time;
+	}
+	bWasInCombo = bActive;
+	if (bFeedEnded && Time - FeedEndTime > FeedAfterCombo)
+	{
+		Feed.Reset();
+	}
+
+	// A beep as each enemy shot closes in. One that turns away and comes back (a rally) beeps again.
+	TArray<TWeakObjectPtr<APressureProjectile>> Incoming;
+	bool bNewShot = false;
+	for (TActorIterator<APressureProjectile> It(GetWorld()); It && !Character->IsDead(); ++It)
+	{
+		if (It->CanBeParriedBy(Character) && It->SecondsToHit(Character) < 100.f
+			&& FVector::Dist(It->GetActorLocation(), Character->GetActorLocation()) <= IncomingCueRange)
+		{
+			bNewShot |= !CuedShots.Contains(*It);
+			Incoming.Add(*It);
+		}
+	}
+	CuedShots = MoveTemp(Incoming);
+	if (bNewShot && Time >= NextCueTime)
+	{
+		NextCueTime = Time + 0.35f; // let the riff finish: a nail burst is one warning, not five
+		if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/S_Incoming")))
+		{
+			UGameplayStatics::PlaySound2D(this, Sound);
+		}
+	}
+
+	const float Health = Character->GetHealth();
+	if (LastHealth >= 0.f && Health < LastHealth - 0.5f)
+	{
+		DamageFlashTime = Time;
+	}
+	else if (LastHealth >= 0.f && Health > LastHealth + 0.5f)
+	{
+		HealFrom = LastHealth;
+		HealTime = Time;
+	}
+	// The trail holds for a moment after a hit, then drains down to the real health.
+	if (Health >= HealthTrail || HealthTrail < 0.f)
+	{
+		HealthTrail = Health;
+	}
+	else if (Time - DamageFlashTime > 0.35f)
+	{
+		HealthTrail = FMath::Max(Health, HealthTrail - DeltaTime * 250.f);
+	}
+	LastHealth = Health;
+}
+
+// ======================================================================== combo meter (top right)
+
+void APressureHUD::Letters(const FString& Word, float CentreX, float CentreY, float Size, const FLinearColor& Color, int32 Count, float Scatter)
+{
+	// One letter at a time, so a word can be spelled out or thrown apart. Positions are those of the whole word.
+	const float Left = CentreX - Measure(Word, Size, true).X * 0.5f;
+	for (int32 i = 0; i < FMath::Min(Count, Word.Len()); ++i)
+	{
+		const float Offset = Measure(Word.Left(i), Size, true).X;
+		const FVector2D Fly = Scatter > 0.f
+			? FVector2D((i - Word.Len() * 0.5f) * S(30.f) * Scatter, (FMath::Sin(i * 12.9f) * S(50.f) + S(90.f) * Scatter) * Scatter)
+			: FVector2D::ZeroVector;
+		BigText(Word.Mid(i, 1), Left + Offset + Fly.X, CentreY + Fly.Y, Size, Color, 0, 1.f, S(3.f));
+	}
+}
+
+void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
+{
+	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
+	if (!Character || !Canvas || !Canvas->Canvas)
+	{
+		return;
+	}
+	const FPressureComboNet& Combo = Character->GetCombo()->Get();
+	const bool bBoost = Character->GetCombo()->IsBoostCarried();
+	const bool bFinisher = !FinisherText.IsEmpty() && Time - FinisherTime < FinisherHold;
+	if (!bAlwaysShow && !bFinisher && !bBoost && Combo.Rank == 0 && !Combo.bTree && Combo.Bar <= 0.f && Feed.Num() == 0)
+	{
+		return;
+	}
+
+	const float W = S(360.f);
+	const float X = Canvas->ClipX - S(64.f) - W;
+	const float Y = S(70.f);
+	const FVector Pivot(X + W * 0.5f, Y + S(90.f), 0.f);
+	Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(-Pivot) * FRotationMatrix(FRotator(0.f, -MeterTilt, 0.f)) * FTranslationMatrix(Pivot));
+
+	const bool bCalm = Calm();
+	const int32 Rank = Combo.Rank;
+	const FLinearColor Color = HudRankColor(Rank);
+	const float TitleX = X + W * 0.5f;
+	const float TitleY = Y + S(40.f);
+	const FVector2D Shake = !bCalm && Rank >= 1
+		? FVector2D(FMath::Sin(Time * 71.3f), FMath::Cos(Time * 57.1f)) * S(0.8f) * Rank : FVector2D::ZeroVector;
+
+	if (bFinisher)
+	{
+		const float Age = Time - FinisherTime;
+		const float Fade = FMath::Clamp((FinisherHold - Age) / 0.4f, 0.f, 1.f);
+		const FLinearColor Hot = HudWithAlpha(bFinisherShatter ? HudLabel : HudRankColor(4), Fade);
+		if (bFinisherShatter && !bCalm && Age < 0.6f)
+		{
+			Letters(BuiltWord, TitleX, TitleY, S(56.f), HudWithAlpha(Hot, 1.f - Age / 0.6f), BuiltWord.Len(), Age * 2.f);
+		}
+		const float Size = FMath::Min(S(66.f), S(66.f) * W / FMath::Max(1.f, Measure(FinisherText, S(66.f), true).X));
+		const float Crash = bCalm ? 1.f : 1.f + 0.35f * FMath::Square(FMath::Clamp(1.f - Age / 0.18f, 0.f, 1.f));
+		BigText(FinisherText, TitleX, TitleY, Size, Hot, 1, Crash, S(4.f));
+	}
+	else if (Rank == 3 && Combo.bTree)
+	{
+		// The finisher's name spells itself out as the A bar fills.
+		BuiltWord = FPressureRules::UltimateWord(Combo.Element, Combo.Shape);
+		const float Size = FMath::Min(S(64.f), S(64.f) * W / FMath::Max(1.f, Measure(BuiltWord, S(64.f), true).X));
+		Letters(BuiltWord, TitleX, TitleY, Size, HudWithAlpha(Color, 0.18f), BuiltWord.Len(), 0.f);
+		const int32 Count = bCalm ? BuiltWord.Len() : 1 + FMath::FloorToInt(Combo.Bar * BuiltWord.Len());
+		Letters(BuiltWord, TitleX + Shake.X, TitleY + Shake.Y, Size, Color, Count, 0.f);
+		Text(TEXT("A  ·  ") + FPressureRules::PathLine(Combo.Element, Combo.Shape), TitleX, Y + S(76.f), S(15.f), HudLabel, 1);
+	}
+	else
+	{
+		const FString Title = FString::Printf(TEXT("%s  %s"), RankLetter(Rank), RankWord(Rank));
+		const float Size = FMath::Min(S(58.f), S(58.f) * W / FMath::Max(1.f, Measure(Title, S(58.f), true).X));
+		const float Age = Time - RankUpTime;
+		const bool bSlam = !bCalm && Age >= 0.f && Age < ShatterTime;
+		if (bSlam)
+		{
+			const FString Old = FString::Printf(TEXT("%s  %s"), RankLetter(OldRank), RankWord(OldRank));
+			Letters(Old, TitleX, TitleY, Size, HudWithAlpha(HudRankColor(OldRank), 1.f - Age / ShatterTime), Old.Len(), Age / ShatterTime);
+		}
+		const float Slam = bSlam ? 1.f + 0.8f * FMath::Square(1.f - Age / ShatterTime) : 1.f;
+		BigText(Title, TitleX + Shake.X, TitleY + Shake.Y, Size, Color, 1, Slam, S(4.f));
+	}
+
+	// ---- the rank bar, with the timer (or head start) line draining under it
+	const float BarY = Y + S(100.f);
+	DrawRect(HudWithAlpha(FLinearColor::Black, 0.8f), X - S(2.f), BarY - S(2.f), W + S(4.f), S(16.f));
+	DrawRect(Color, X, BarY, W * FMath::Clamp(Combo.Bar, 0.f, 1.f), S(12.f));
+	const bool bHeadStart = Combo.HeadStart > 0.f;
+	const float Left = Combo.bTree ? Combo.TimeLeft / FPressureRules::ComboTime : Combo.HeadStart / FPressureRules::HeadStartTime;
+	if (Combo.bTree || bHeadStart)
+	{
+		DrawRect(HudDim, X, BarY + S(18.f), W, S(4.f));
+		DrawRect(bHeadStart ? HudCyan : Left < 0.3f ? HudRed : HudWhite, X, BarY + S(18.f), W * FMath::Clamp(Left, 0.f, 1.f), S(4.f));
+	}
+	FString Reward;
+	if (Rank == 3)
+	{
+		Reward = TEXT("FINISH WITH SHOTO: +150 HEALTH");
+	}
+	if (bBoost)
+	{
+		Reward = TEXT("BOOST CARRIED: +150 ON NEXT S");
+	}
+	else if (bHeadStart)
+	{
+		Reward = TEXT("HEAD START: LAND A HIT");
+	}
+	Text(Reward, X + W, BarY + S(26.f), S(13.f), bBoost ? FLinearColor(0.3f, 1.f, 0.4f) : HudLabel, 2);
+
+	// ---- the feed, newest on top
+	const float Fade = bFeedEnded ? FMath::Clamp((FeedAfterCombo - (Time - FeedEndTime)) / 0.6f, 0.f, 1.f) : 1.f;
+	for (int32 i = 0; i < Feed.Num(); ++i)
+	{
+		const FFeedLine& Line = Feed[i];
+		const float Pop = bCalm ? 1.f : 1.f + 0.2f * FMath::Clamp(1.f - (Time - Line.Time) / 0.18f, 0.f, 1.f);
+		const float RowY = BarY + S(58.f) + i * S(28.f);
+		const FLinearColor Ink = HudWithAlpha(Line.bTrick ? HudHeatOrange : HudWhite, Fade);
+		const FString Row = Line.Count > 1 ? FString::Printf(TEXT("%s (X%d)"), *Line.Name, Line.Count) : Line.Name;
+		BigText(Row, X + W, RowY, S(21.f), Ink, 2, Pop, S(2.f));
+		if (Line.bTrick) // a symbol as well as the colour
+		{
+			Diamond(FVector2D(X + W - Measure(Row, S(21.f), true).X * Pop - S(14.f), RowY), S(7.f), Ink, HudWithAlpha(HudWhite, Fade));
+		}
+	}
+	Canvas->Canvas->PopTransform();
+}
+
+// ======================================================================== around the crosshair and the world
+
+void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
+{
+	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
+	if (!Character)
+	{
+		return;
+	}
+	if (Character->IsDead())
+	{
+		DrawPickChoice(Center);
+		return;
+	}
+	const UPressureArsenalComponent* Arsenal = Character->GetArsenal();
+	const FPressureComboNet& Combo = Character->GetCombo()->Get();
+	using S_ = UPressureGameUserSettings;
+
+	DrawHomingBrackets(*Character);
+	DrawEnemyBar(*Character);
+
+	// What you may use next, right of the crosshair.
+	if (Combo.bTree)
+	{
+		float Y = Center.Y - S(30.f);
+		auto Row = [&](const FString& Key, EPressureWeapon W)
+		{
+			if (Combo.Lit & FPressureRules::Bit(W))
+			{
+				const FString Line = FString::Printf(TEXT("[%s]  %s"), *Key, FPressureArsenalRules::Spec(W).Name);
+				Text(Line, Center.X + S(90.f), Y, S(15.f), TierColor(FPressureRules::Tier(W)));
+				Y += S(19.f);
+			}
+		};
+		for (int32 i = 0; i < FPressureArsenalRules::NumSlots; ++i)
+		{
+			if (Arsenal->GetSlot(i) < EPressureWeapon::Count)
+			{
+				Row(FString::FromInt(i + 1), Arsenal->GetSlot(i));
+			}
+		}
+		Row(KeyName(S_::ActionMelee), EPressureWeapon::Shoto);
+		Row(KeyName(S_::ActionGrapple), EPressureWeapon::Grapple);
+	}
+
+	// What V would do, left of and below the crosshair.
+	const float PromptX = Center.X - S(90.f);
+	const float PromptY = Center.Y + S(50.f);
+	float Seconds = 0.f;
+	if (Arsenal->FindParryable(Seconds))
+	{
+		const bool bNow = Seconds <= FPressureRules::PerfectParry;
+		Text(FString::Printf(TEXT("[%s]  %s"), *KeyName(S_::ActionMelee), bNow ? TEXT("NOW!") : TEXT("PARRY")),
+			PromptX, PromptY, S(bNow ? 30.f : 22.f), bNow ? HudWhite : HudHeatOrange, 2, true);
+		DrawRect(HudHeatOrange, PromptX - S(120.f), PromptY + S(36.f), S(120.f) * FMath::Clamp(Seconds / FPressureRules::ParryPrompt, 0.f, 1.f), S(5.f));
+	}
+	else if (Arsenal->FindSmackable())
+	{
+		Text(FString::Printf(TEXT("[%s]  SMACK THE AXE"), *KeyName(S_::ActionMelee)), PromptX, PromptY, S(22.f), HudHeatOrange, 2, true);
+	}
+	const float Coin = Arsenal->GetCoinHover();
+	if (Coin > 0.f)
+	{
+		const FVector2D At(Canvas->ClipX * 0.33f, Center.Y);
+		Diamond(At, S(22.f), HudGold, HudWhite);
+		DrawRect(HudGold, At.X - S(30.f), At.Y + S(30.f), S(60.f) * FMath::Min(Coin, 1.f), S(4.f));
+		Text(FString::Printf(TEXT("[FIRE] SHOOT   [%s] SPLIT"), *KeyName(S_::ActionMelee)), At.X, At.Y + S(40.f), S(15.f), HudWhite, 1);
+	}
+
+	// An ultimate is coming for you.
+	if (Time < WarningEnd)
+	{
+		const float Pulse = Calm() ? 1.f : 0.7f + 0.3f * FMath::Sin(Time * 2.f * PI * 3.f);
+		Frame(0.f, 0.f, Canvas->ClipX, Canvas->ClipY, HudWithAlpha(HudRed, Pulse), S(14.f));
+		Text(WarningWord + TEXT("  INCOMING"), Center.X, Center.Y - S(190.f), S(52.f), HudWithAlpha(HudRed, Pulse), 1, true);
+		Text(FString::Printf(TEXT("[%s]  DASH TO ESCAPE"), *KeyName(S_::ActionDash)), Center.X, Center.Y - S(122.f), S(24.f), HudWhite, 1, true);
+	}
+}
+
+void APressureHUD::DrawHomingBrackets(const APressureCharacter& Me)
+{
+	for (TActorIterator<APressureProjectile> It(GetWorld()); It; ++It)
+	{
+		const AActor* Target = It->GetHomingTarget();
+		FVector Eye;
+		FRotator Look;
+		GetOwningPlayerController()->GetPlayerViewPoint(Eye, Look);
+		if (It->GetSource() != &Me || !Target || !PressureCombat::IsAlive(Target) || !PressureCombat::CanSee(GetWorld(), Eye, Target)
+			|| FVector::DotProduct(MiddleOf(Target) - Eye, Look.Vector()) <= 0.f)
+		{
+			continue;
+		}
+		const FVector P = Project(MiddleOf(Target), false);
+		// Tightens as the shot closes.
+		const float Gap = S(26.f) + (Calm() ? S(12.f) : S(50.f) * FMath::Clamp(FVector::Dist(It->GetActorLocation(), MiddleOf(Target)) / 2000.f, 0.f, 1.f));
+		const float L = S(22.f);
+		const float T = FMath::Max(2.f, S(4.f));
+		DrawRect(HudHeatOrange, P.X - L * 0.5f, P.Y - Gap - T, L, T);
+		DrawRect(HudHeatOrange, P.X - L * 0.5f, P.Y + Gap, L, T);
+		DrawRect(HudHeatOrange, P.X - Gap - T, P.Y - L * 0.5f, T, L);
+		DrawRect(HudHeatOrange, P.X + Gap, P.Y - L * 0.5f, T, L);
+	}
+}
+
+void APressureHUD::DrawEnemyBar(const APressureCharacter& Me)
+{
+	FVector Eye;
+	FRotator Look;
+	GetOwningPlayerController()->GetPlayerViewPoint(Eye, Look);
+	auto Visible = [&](const AActor* Who)
+	{
+		return Who && PressureCombat::IsAlive(Who) && PressureCombat::IsEnemy(&Me, Who) && FVector::Dist(Who->GetActorLocation(), Eye) <= EnemyRange
+			&& FVector::DotProduct(MiddleOf(Who) - Eye, Look.Vector()) > 0.f && PressureCombat::CanSee(GetWorld(), Eye, Who);
+	};
+	const AActor* Shown = nullptr;
+	for (TActorIterator<APressureProjectile> It(GetWorld()); It && !Shown; ++It)
+	{
+		if (It->GetSource() == &Me && Visible(It->GetHomingTarget()))
+		{
+			Shown = It->GetHomingTarget();
+		}
+	}
+	if (!Shown)
+	{
+		float Best = 0.5f; // within 60 degrees of the crosshair
+		auto Consider = [&](const AActor* Who)
+		{
+			const float Dot = FVector::DotProduct((MiddleOf(Who) - Eye).GetSafeNormal(), Look.Vector());
+			if (Dot > Best && Visible(Who))
+			{
+				Shown = Who;
+				Best = Dot;
+			}
+		};
+		for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { Consider(*It); }
+		for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { Consider(*It); }
+	}
+	if (!Shown)
+	{
+		EnemyShown.Reset();
+		return;
+	}
+	const float Health = PressureCombat::Health(Shown);
+	if (EnemyShown.Get() != Shown || Health > EnemyTrail)
+	{
+		EnemyShown = Shown;
+		EnemyTrail = Health;
+	}
+	else
+	{
+		EnemyTrail = FMath::Max(Health, EnemyTrail - GetWorld()->GetDeltaSeconds() * 180.f);
+	}
+	const float W = S(520.f);
+	const float X = Canvas->ClipX * 0.5f - W * 0.5f;
+	const float Y = HasObjectives() ? S(110.f) : S(34.f); // below the objective strip when there is one
+	Text(PressureCombat::Name(Shown), X + W * 0.5f, Y, S(20.f), HudWhite, 1, true);
+	DrawRect(HudWithAlpha(FLinearColor::Black, 0.8f), X - S(2.f), Y + S(28.f), W + S(4.f), S(18.f));
+	DrawRect(HudWithAlpha(HudWhite, 0.55f), X, Y + S(30.f), W * FMath::Clamp(EnemyTrail / FPressureRules::MaxHealth, 0.f, 1.f), S(14.f));
+	DrawRect(HudRed, X, Y + S(30.f), W * FMath::Clamp(Health / FPressureRules::MaxHealth, 0.f, 1.f), S(14.f));
+}
+
+void APressureHUD::DrawPickChoice(const FVector2D& Center)
+{
+	const APressurePlayerState* State = GetOwningPlayerController() ? GetOwningPlayerController()->GetPlayerState<APressurePlayerState>() : nullptr;
+	if (!State || FPressureRules::PicksPending(State->SCombos, State->PicksTaken) <= 0)
+	{
+		return;
+	}
+	const TArray<EPressureWeapon> Options = State->PickOptions();
+	const float W = S(520.f);
+	const float X = Center.X - W * 0.5f;
+	const float Y = Center.Y - S(160.f);
+	Panel(X, Y, W, S(110.f) + Options.Num() * S(34.f), HudWithAlpha(HudPanelBg, 0.92f), HudHeatOrange);
+	Text(TEXT("EARNED A WEAPON"), Center.X, Y + S(12.f), S(30.f), HudWhite, 1, true);
+	const FString Replaces = State->Intermediate1 < EPressureWeapon::Count
+		? FString::Printf(TEXT("REPLACES %s"), FPressureArsenalRules::Spec(State->Intermediate0).Name) : FString(TEXT("FILLS AN EMPTY SLOT"));
+	Text(Replaces, Center.X, Y + S(52.f), S(15.f), HudLabel, 1);
+	for (int32 i = 0; i < Options.Num(); ++i)
+	{
+		Text(FString::Printf(TEXT("%d    %s"), i + 1, FPressureArsenalRules::Spec(Options[i]).Name), X + S(120.f), Y + S(86.f) + i * S(34.f), S(22.f), HudWhite);
+	}
+}
+
+// ======================================================================== bottom left: weapons, health, movement
+
+void APressureHUD::DrawVitals()
+{
+	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
+	if (!Character || Character->GetMaxHealth() <= 0.f)
+	{
+		return;
+	}
+	const UPressureMovementComponent* Move = Cast<UPressureMovementComponent>(Character->GetCharacterMovement());
+	const UPressureArsenalComponent* Arsenal = Character->GetArsenal();
+	const FPressureComboNet& Combo = Character->GetCombo()->Get();
+	const float MaxHealth = Character->GetMaxHealth();
+	const float Health = FMath::Clamp(Character->GetHealth(), 0.f, MaxHealth);
+	const bool bLow = Health / MaxHealth < 0.25f;
+	const bool bCalm = Calm();
+	DrawDamageFlash(Health / MaxHealth);
+
+	auto CapTop = [](float CapCentre, float Size) { return CapCentre - 0.76f * Size; };
+	const float Margin = S(32.f);
+	const float W = S(480.f);
+	const float H = S(140.f);
+	const float X = MinimapTarget ? Margin + MinimapScreenSize * UIScale + S(20.f) : Margin;
+	const float Y = Canvas->ClipY - Margin - H;
+	const float Pad = S(14.f);
+	const float Inner = W - 2.f * Pad;
+	Panel(X, Y, W, H, HudWithAlpha(HudPanelBg, 0.62f), HudRed);
+
+	// ---- six slots. Lit ones get a bright frame, a chevron and an aura that fades with the combo timer.
+	const float SlotW = Inner / FPressureArsenalRules::NumSlots;
+	const float Aura = Combo.bTree ? FMath::Clamp(Combo.TimeLeft / FPressureRules::ComboTime, 0.15f, 1.f) : 0.f;
+	for (int32 i = 0; i < FPressureArsenalRules::NumSlots; ++i)
+	{
+		const EPressureWeapon Weapon = Arsenal->GetSlot(i);
+		const float SX = X + Pad + i * SlotW + S(2.f);
+		const float SW = SlotW - S(4.f);
+		const float SY = Y + S(10.f);
+		const float SH = S(40.f);
+		if (Weapon >= EPressureWeapon::Count)
+		{
+			Frame(SX, SY, SW, SH, HudDim, 1.f);
+			Text(FString::FromInt(i + 1), SX + SW * 0.5f, CapTop(SY + SH * 0.5f, S(12.f)), S(12.f), HudDim, 1);
+			continue;
+		}
+		const int32 Tier = FPressureRules::Tier(Weapon);
+		const int32 Max = FPressureArsenalRules::Spec(Weapon).MaxCharges;
+		const int32 Left = Arsenal->GetCharges().Get(Weapon);
+		const bool bCurrent = Arsenal->GetCurrent() == Weapon;
+		const bool bLit = Combo.bTree && (Combo.Lit & FPressureRules::Bit(Weapon)) != 0;
+		const bool bLocked = Combo.bTree && !bLit;
+		if (bLit)
+		{
+			Glow(SX, SY, SW, SH, HudWithAlpha(TierColor(Tier), 0.6f * Aura), S(7.f));
+			Frame(SX, SY, SW, SH, TierColor(Tier), FMath::Max(2.f, S(2.f)));
+			Tri(FVector2D(SX + SW * 0.5f - S(6.f), SY - S(3.f)), FVector2D(SX + SW * 0.5f + S(6.f), SY - S(3.f)),
+				FVector2D(SX + SW * 0.5f, SY - S(10.f)), HudWhite);
+			if (!bCalm) // little sparks running round the frame
+			{
+				const float Run = FMath::Frac(Time * 0.9f + i * 0.17f);
+				DrawRect(HudWithAlpha(HudWhite, Aura), SX + Run * SW, SY - S(2.f), S(7.f), S(2.f));
+				DrawRect(HudWithAlpha(HudWhite, Aura), SX + (1.f - Run) * SW - S(7.f), SY + SH, S(7.f), S(2.f));
+			}
+		}
+		if (bCurrent)
+		{
+			DrawRect(HudWithAlpha(HudRed, 0.75f), SX, SY, SW, SH);
+		}
+		const FLinearColor Ink = bLocked || (Max > 0 && Left <= 0) ? HudWithAlpha(HudLabel, 0.35f) : HudWhite;
+		Text(FString::FromInt(i + 1), SX + SW * 0.5f, CapTop(SY + S(10.f), S(11.f)), S(11.f), Ink, 1);
+		Text(FPressureArsenalRules::Spec(Weapon).Short, SX + SW * 0.5f, CapTop(SY + S(25.f), S(13.f)), S(13.f), Ink, 1);
+		// Tier as marks too, not just colour: one, two or three.
+		for (int32 t = 0; t < (Tier >= 6 ? 3 : Tier); ++t)
+		{
+			DrawRect(HudWithAlpha(TierColor(Tier), bLocked ? 0.3f : 1.f), SX + S(3.f) + t * S(6.f), SY + S(3.f), S(4.f), S(4.f));
+		}
+		if (bLocked)
+		{
+			DrawLine(SX, SY + SH, SX + SW, SY, HudWithAlpha(HudLabel, 0.5f), FMath::Max(1.f, S(2.f)));
+		}
+		const float Pip = S(6.f);
+		const float PipsX = SX + SW * 0.5f - Max * (Pip + S(2.f)) * 0.5f;
+		for (int32 p = 0; p < Max; ++p)
+		{
+			DrawRect(p < Left ? HudHeatOrange : HudDim, PipsX + p * (Pip + S(2.f)), SY + S(34.f), Pip, S(4.f));
+		}
+		if (Weapon == EPressureWeapon::Greatsword && Character->GetHarpoon()->GetReadyAlpha() < 1.f)
+		{
+			DrawRect(HudRed, SX, SY + SH + S(2.f), SW * Character->GetHarpoon()->GetReadyAlpha(), S(3.f));
+		}
+		if (FPressureRules::IsIntermediate(Weapon) && Arsenal->GetCooldownLeft(Weapon) > 0.f)
+		{
+			DrawRect(HudRed, SX, SY + SH + S(2.f), SW * (1.f - Arsenal->GetCooldownLeft(Weapon)), S(3.f));
+		}
+	}
+
+	// ---- health: seven blocks of 50, a pale damage trail, a green heal fill, a red pulse under a quarter
+	const float BarX = X + Pad + S(86.f);
+	const float BarW = X + W - Pad - BarX;
+	const float BarY = Y + S(66.f);
+	const float BarH = S(30.f);
+	const float Pulse = bLow ? (bCalm ? 1.f : 0.5f + 0.5f * FMath::Sin(Time * 2.f * PI * 1.5f)) : 0.f;
+	Text(FString::FromInt(FMath::CeilToInt(Health)), BarX - S(10.f), CapTop(BarY + BarH * 0.5f, S(38.f)), S(38.f),
+		bLow ? FMath::Lerp(HudRed, HudWhite, Pulse) : HudWhite, 2, true);
+	constexpr int32 Blocks = 7;
+	const float Gap = S(4.f);
+	const float BlockW = (BarW - Gap * (Blocks - 1)) / Blocks;
+	const float BlockHealth = MaxHealth / Blocks;
+	const bool bHealing = Time - HealTime < 0.7f;
+	for (int32 i = 0; i < Blocks; ++i)
+	{
+		const float BX = BarX + i * (BlockW + Gap);
+		auto Part = [&](float Amount) { return BlockW * FMath::Clamp((Amount - i * BlockHealth) / BlockHealth, 0.f, 1.f); };
+		DrawRect(HudWithAlpha(FLinearColor::Black, 0.85f), BX, BarY, BlockW, BarH);
+		DrawRect(HudWithAlpha(FLinearColor(1.f, 0.85f, 0.75f), 0.85f), BX, BarY, Part(HealthTrail), BarH);
+		DrawRect(bHealing ? FLinearColor(0.2f, 0.9f, 0.3f) : HudRed, BX, BarY, Part(Health), BarH);
+		if (bHealing)
+		{
+			DrawRect(HudRed, BX, BarY, Part(HealFrom), BarH);
+		}
+		Frame(BX, BarY, BlockW, BarH, HudWithAlpha(bLow ? HudRed : HudWhite, bLow ? 0.4f + 0.6f * Pulse : 0.25f), FMath::Max(1.f, S(1.5f)));
+	}
+
+	// ---- dash charges, then the grapple recharge
+	if (!Move)
+	{
+		return;
+	}
+	const float SY = Y + S(112.f);
+	const float SH = S(12.f);
+	const float GrappleW = S(90.f);
+	const float GX = X + W - Pad - GrappleW;
+	const float DashW = GX - S(12.f) - BarX;
+	const int32 MaxCharges = FMath::Max(1, Move->DashMaxCharges);
+	const float Charges = Move->GetDashCharges();
+	const float SegGap = S(5.f);
+	const float SegW = (DashW - SegGap * (MaxCharges - 1)) / MaxCharges;
+	for (int32 i = 0; i < MaxCharges; ++i)
+	{
+		const float SX = BarX + i * (SegW + SegGap);
+		DrawRect(HudWithAlpha(FLinearColor::Black, 0.8f), SX, SY, SegW, SH);
+		const float Fill = FMath::Clamp(Charges - i, 0.f, 1.f);
+		if (Fill > 0.f)
+		{
+			DrawRect(Fill >= 1.f ? HudCyan : HudWithAlpha(HudCyan, 0.35f), SX, SY, SegW * Fill, SH);
+		}
+	}
+	const float Remaining = Move->GetGrappleCooldownRemaining();
+	const float Ready = Move->GrappleCooldown > 0.f ? 1.f - FMath::Clamp(Remaining / Move->GrappleCooldown, 0.f, 1.f) : 1.f;
+	DrawRect(HudWithAlpha(FLinearColor::Black, 0.8f), GX, SY, GrappleW, SH);
+	DrawRect(Ready >= 1.f ? HudWhite : HudWithAlpha(HudWhite, 0.3f), GX, SY, GrappleW * Ready, SH);
+}

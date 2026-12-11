@@ -42,8 +42,9 @@ void APressureShipHUD::DrawHUD()
 	DrawCrosshair(Center, Settings);
 	DrawMovementInfo(Center);
 	DrawComboMeter(Center, bAtDummy);
-	DrawTopRight(Settings);
+	DrawReadouts(Settings);
 	DrawVitals();
+	DrawCombatOverlay(Center);
 	DrawHeatReserve();
 	DrawAbilityStrip();
 	DrawWeaponCard();
