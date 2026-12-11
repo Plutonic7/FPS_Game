@@ -90,11 +90,6 @@ struct FPressureRules
 
 	static bool KillTrick(EPressureTrick Trick) { return Trick == EPressureTrick::PerfectParry || Trick == EPressureTrick::Rocket; }
 
-	static EPressureWeapon ClassBasic(EPressureClass Class)
-	{
-		return Class == EPressureClass::Loom ? EPressureWeapon::ChainWhip : Class == EPressureClass::Brace ? EPressureWeapon::FlameArm : EPressureWeapon::Knives;
-	}
-
 	static bool IsIntermediate(EPressureWeapon W) { return W != EPressureWeapon::Count && Tier(W) == 2; }
 
 	/** Intermediate picks owed: one per 5 S combos. */

@@ -35,6 +35,8 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	Arsenal = CreateDefaultSubobject<UPressureArsenalComponent>(TEXT("Arsenal"));
 	Harpoon = CreateDefaultSubobject<UPressureHarpoonComponent>(TEXT("Harpoon"));
 	Combo = CreateDefaultSubobject<UPressureComboComponent>(TEXT("Combo"));
+	FPressureLoadoutRules::DefaultLoadout(Loadout);
+	FPressureLoadoutRules::DefaultLoadout(PendingLoadout);
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(55.f, 96.0f);
 	
@@ -441,7 +443,6 @@ void APressureCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(APressureCharacter, Health);
 	DOREPLIFETIME(APressureCharacter, bDead);
 	DOREPLIFETIME(APressureCharacter, ItemLevels);
-	DOREPLIFETIME(APressureCharacter, LoadoutClass);
 }
 
 void APressureCharacter::UpdateGrappleRope()
@@ -674,7 +675,6 @@ void APressureCharacter::UpdateLegs()
 			LegsMesh->SetMaterial(i, Body->GetMaterial(i));
 		}
 		bLegsSetUp = true;
-		ApplyClassLook();
 		if (LegsMesh->GetBoneIndex(LegsHiddenFromBone) != INDEX_NONE)
 		{
 			LegsMesh->HideBoneByName(LegsHiddenFromBone, EPhysBodyOp::PBO_None);

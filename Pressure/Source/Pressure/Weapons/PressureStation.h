@@ -15,7 +15,6 @@ UENUM(BlueprintType)
 enum class EPressureStationKind : uint8
 {
 	Locker,   // a single item: the grapple
-	ClassBay, // swaps your whole kit to a class
 	Storage   // shows the stored furniture and lighting (your screen only)
 };
 
@@ -40,10 +39,6 @@ public:
 
 	UPROPERTY(EditAnywhere, Category="Pressure|Ship")
 	EPressureStationKind Kind = EPressureStationKind::Locker;
-
-	/** Class bays only. */
-	UPROPERTY(EditAnywhere, Category="Pressure|Ship")
-	EPressureClass BayClass = EPressureClass::None;
 
 	UPROPERTY(EditAnywhere, Category="Pressure|Ship")
 	float Reach = 220.f;

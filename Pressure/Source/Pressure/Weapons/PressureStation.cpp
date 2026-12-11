@@ -50,10 +50,8 @@ FString APressureStation::Prompt(const APressureCharacter& Character) const
 		return Character.GetItemLevel(EPressureItem::Grapple) > 0 ? TEXT("GRAPPLE EQUIPPED") : TEXT("[E]  TAKE GRAPPLE");
 	case EPressureStationKind::Storage:
 		return TEXT("[E]  STORAGE LOCKER");
-	default:
-		return FString::Printf(TEXT("%s%s"), Character.GetLoadoutClass() == BayClass ? TEXT("CLASS: ") : TEXT("[E]  BECOME "),
-			FPressureLoadoutRules::Kit(BayClass).Name);
 	}
+	return FString();
 }
 
 void APressureStation::Use(APressureCharacter& Character)
@@ -62,11 +60,7 @@ void APressureStation::Use(APressureCharacter& Character)
 	{
 		return;
 	}
-	if (Kind == EPressureStationKind::ClassBay)
-	{
-		Character.SetLoadoutClass(BayClass);
-	}
-	else if (Kind == EPressureStationKind::Locker)
+	if (Kind == EPressureStationKind::Locker)
 	{
 		const EPressureItem Item = EPressureItem::Grapple;
 		if (Character.GetItemLevel(Item) == 0)

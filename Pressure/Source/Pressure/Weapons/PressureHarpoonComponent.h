@@ -1,5 +1,5 @@
 // PRESSURE - the Zweihander harpoon. The server flies the blade and judges the hit; whoever gets reeled
-// (you, or your victim if you're LOOM) predicts the reel in their own movement component.
+// (you) predicts the reel in their own movement component.
 
 #pragma once
 

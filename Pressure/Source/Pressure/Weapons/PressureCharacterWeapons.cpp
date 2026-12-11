@@ -24,6 +24,7 @@
 #include "PressureMovementComponent.h"
 #include "PressureShip.h"
 #include "PressureShipSession.h"
+#include "PressureGameUserSettings.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
@@ -51,13 +52,12 @@ void APressureCharacter::BeginPlayWeapons()
 void APressureCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
-	// Everyone wakes up on the ship with their fists and nothing else.
-	if (GetWorld()->GetAuthGameMode<APressureShipGameMode>())
+	// One universal character (2026-12-11): everyone has the grapple, the standard dash and punch.
+	if (GetItemLevel(EPressureItem::Grapple) < 1)
 	{
-		SetLoadoutClass(EPressureClass::None);
-		return;
+		ApplyItemUpgrade(EPressureItem::Grapple, 1);
 	}
-	SetAdvanced(GetAdvanced()); // the intermediates you earned come back with you
+	SetAdvanced(GetAdvanced()); // slots 1-4 from the loadout; the intermediates you earned come back with you
 }
 
 EPressureWeapon APressureCharacter::GetAdvanced() const
@@ -72,72 +72,55 @@ void APressureCharacter::SetAdvanced(EPressureWeapon W)
 		return;
 	}
 	const APressurePlayerState* State = GetPlayerState<APressurePlayerState>();
-	const EPressureWeapon Slots[FPressureArsenalRules::NumSlots] = { EPressureWeapon::Saw, EPressureWeapon::Shotgun,
-		FPressureRules::ClassBasic(LoadoutClass), EPressureWeapon::Count,
+	const EPressureWeapon Slots[FPressureArsenalRules::NumSlots] = { Loadout[0], Loadout[1], Loadout[2], Loadout[3],
 		State ? State->Intermediate0 : EPressureWeapon::Count, State ? State->Intermediate1 : EPressureWeapon::Count, W };
 	Arsenal->ServerSetSlots(Slots);
 }
 
-void APressureCharacter::SetLoadoutClass(EPressureClass NewClass)
+void APressureCharacter::ApplyLoadout(const EPressureWeapon (&NewLoadout)[FPressureLoadoutRules::LoadoutSize])
 {
-	if (!HasAuthority() || NewClass >= EPressureClass::Count)
+	if (!HasAuthority())
 	{
 		return;
 	}
-	LoadoutClass = NewClass;
-	OnRep_LoadoutClass();
-	const FPressureClassKit& Kit = FPressureLoadoutRules::Kit(NewClass);
-	ApplyItemUpgrade(EPressureItem::Grapple, Kit.GrappleLevel);
-	SetAdvanced(GetAdvanced());
+	for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i)
+	{
+		Loadout[i] = NewLoadout[i];
+	}
+	bPendingLoadout = false;
+	SetAdvanced(GetAdvanced()); // a weapon you were holding that is gone: the arsenal switches to slot 1
 }
 
-void APressureCharacter::OnRep_LoadoutClass()
+void APressureCharacter::ServerSetLoadout_Implementation(const TArray<EPressureWeapon>& Weapons)
 {
-	// Runs on the server and the owner, so predicted dashes match.
-	UPressureMovementComponent* Move = GetPressureMovement();
-	if (!Move)
+	EPressureWeapon Clean[FPressureLoadoutRules::LoadoutSize];
+	FPressureLoadoutRules::FromArray(Weapons, Clean); // made-up or broken loadouts become the default
+	const FPressureComboNet& State = Combo->Get();
+	if (FPressureLoadoutRules::CanApplyNow(State.bTree, State.Rank))
+	{
+		ApplyLoadout(Clean);
+		return;
+	}
+	for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i)
+	{
+		PendingLoadout[i] = Clean[i];
+	}
+	bPendingLoadout = true; // no swapping mid-fight: it waits for your respawn
+}
+
+void APressureCharacter::SendSavedLoadout()
+{
+	const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+	if (!IsLocallyControlled() || !Settings)
 	{
 		return;
 	}
-	const UPressureMovementComponent* Standard = CastChecked<UPressureMovementComponent>(Move->GetArchetype());
-	const FPressureClassKit& Kit = FPressureLoadoutRules::Kit(LoadoutClass);
-	Move->DashMaxCharges = Kit.DashCharges;
-	Move->DashSpeed = Standard->DashSpeed * Kit.DashSpeedScale;
-	Move->DashDuration = Kit.DashDuration;
-	ApplyClassLook();
+	EPressureWeapon Saved[FPressureLoadoutRules::LoadoutSize];
+	Settings->GetLoadout(Saved);
+	ServerSetLoadout(TArray<EPressureWeapon>(Saved, FPressureLoadoutRules::LoadoutSize));
 }
 
-void APressureCharacter::ApplyClassLook()
-{
-	// The same suit materials the class bay mannequins wear (Scripts/build_ship_hub.py).
-	static const TCHAR* Suits[] = { nullptr, TEXT("M_SH_SuitVesper"), TEXT("M_SH_SuitLoom"), TEXT("M_SH_SuitBrace") };
-	static_assert(UE_ARRAY_COUNT(Suits) == static_cast<int32>(EPressureClass::Count), "one suit per class");
-	const TCHAR* Suit = LoadoutClass < EPressureClass::Count ? Suits[static_cast<int32>(LoadoutClass)] : nullptr;
-	UMaterialInterface* Material = nullptr;
-	if (Suit)
-	{
-		Material = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Pressure/Ship/%s.%s"), Suit, Suit));
-	}
-
-	const APressureCharacter* Defaults = GetClass()->GetDefaultObject<APressureCharacter>();
-	auto Dress = [Material](USkeletalMeshComponent* Target, const USkeletalMeshComponent* Default)
-	{
-		for (int32 i = 0; Target && i < Target->GetNumMaterials(); ++i)
-		{
-			// No class: back to whatever the character Blueprint gave this mesh (null = the asset's own).
-			Target->SetMaterial(i, Material ? Material
-				: (Default && Default->OverrideMaterials.IsValidIndex(i) ? Default->OverrideMaterials[i].Get() : nullptr));
-		}
-	};
-	Dress(GetMesh(), Defaults->GetMesh());
-	Dress(GetFirstPersonMesh(), Defaults->GetFirstPersonMesh());
-	if (bLegsSetUp)
-	{
-		Dress(LegsMesh, Defaults->GetMesh());
-	}
-}
-
-void APressureCharacter::ServerRestoreLoadout_Implementation(EPressureClass Class, uint8 GrappleLevel)
+void APressureCharacter::ServerRestoreLoadout_Implementation(uint8 GrappleLevel)
 {
 	// Once, right after spawning, and only level 1: the ship hands out nothing better.
 	if (bLoadoutRestored || GetGameTimeSinceCreation() > LoadoutRequestWindow || GetWorld()->GetAuthGameMode<APressureShipGameMode>())
@@ -145,12 +128,16 @@ void APressureCharacter::ServerRestoreLoadout_Implementation(EPressureClass Clas
 		return;
 	}
 	bLoadoutRestored = true;
-	SetLoadoutClass(Class);
 	ApplyItemUpgrade(EPressureItem::Grapple, FMath::Min<int32>(GrappleLevel, 1));
 }
 
 void APressureCharacter::SyncLoadout()
 {
+	if (!bLoadoutSent)
+	{
+		bLoadoutSent = true;
+		SendSavedLoadout(); // your saved weapons, every spawn
+	}
 	UPressureShipSession* Session = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPressureShipSession>() : nullptr;
 	if (!Session)
 	{
@@ -160,16 +147,15 @@ void APressureCharacter::SyncLoadout()
 	{
 		bLoadoutSyncStarted = true;
 		bOnShip = static_cast<bool>(TActorIterator<APressureLaunchTable>(GetWorld()));
-		// A map opened directly (gym, reactor) has nothing saved and keeps the default grapple.
+		// A map opened directly has nothing saved and keeps the default grapple.
 		if (!bOnShip && Session->bHasLoadout)
 		{
-			ServerRestoreLoadout(Session->Class, Session->GrappleLevel);
+			ServerRestoreLoadout(Session->GrappleLevel);
 		}
 	}
 	if (bOnShip)
 	{
 		Session->bHasLoadout = true;
-		Session->Class = LoadoutClass;
 		Session->GrappleLevel = static_cast<uint8>(GetItemLevel(EPressureItem::Grapple));
 	}
 }
@@ -398,7 +384,11 @@ void APressureCharacter::Respawn()
 {
 	AController* MyController = GetController();
 	AGameModeBase* GameMode = GetWorld()->GetAuthGameMode();
-	const EPressureClass Class = LoadoutClass;
+	EPressureWeapon Keep[FPressureLoadoutRules::LoadoutSize]; // a change you made mid-combo applies now
+	for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i)
+	{
+		Keep[i] = bPendingLoadout ? PendingLoadout[i] : Loadout[i];
+	}
 	const int32 Grapple = GetItemLevel(EPressureItem::Grapple);
 	if (!MyController || !GameMode)
 	{
@@ -410,7 +400,7 @@ void APressureCharacter::Respawn()
 	GameMode->RestartPlayer(MyController);
 	if (APressureCharacter* Fresh = Cast<APressureCharacter>(MyController->GetPawn()))
 	{
-		Fresh->SetLoadoutClass(Class);
+		Fresh->ApplyLoadout(Keep);
 		Fresh->ApplyItemUpgrade(EPressureItem::Grapple, Grapple);
 		Fresh->bLoadoutRestored = true; // or the loadout saved on the ship would overwrite this one
 	}
@@ -437,7 +427,7 @@ void APressureCharacter::PlayPunch()
 	{
 		return;
 	}
-	const float Rate = FPressureLoadoutRules::Kit(LoadoutClass).PunchRate;
+	constexpr float Rate = 1.f; // the standard punch (classes are gone)
 	if (PlayArmClip(LoadedPunches[Punch], Rate, true))
 	{
 		LastPunch = Punch;
