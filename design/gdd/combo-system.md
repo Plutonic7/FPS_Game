@@ -131,7 +131,9 @@ Damage grows about 4x per rank. Weapons vary around these values (not yet define
 - `tier`: basic 1 (including the shoto), intermediate 2, advanced 6 **[P]** (an advanced hit's first use fills any bar, so it ranks you up at once). A grapple step scores as tier 1 **[P]**.
 - A normal parry adds 25% of the current bar; a trick adds 50% on top of its rank jump **[P]**.
 - `difficulty = min(3, 1 + sum of bonuses)`: you wall running, sliding or grappling +0.5; target airborne +0.5; long range (20 m or more **[P]**) +0.5; different attack from your last +0.5; trick +1.0.
-- `repeat = max(0.5, 1 / (1 + times this attack already used since the last rank up))`.
+- `repeat = max(0.5, 1 / (1 + times this attack already used since the last rank up))`. This is for attacks.
+- Repeated movement **[P]**: the same movement again in one combo (including D) earns 100%, 50%, then 25% from there on.
+- Repeated tricks and parries, rallies included **[P]**: the same one again in one combo scores 100%, 50%, 25% and keeps halving, with no floor and no reset on rank up.
 - Bar size per step: D to C 45, C to B 50, B to A 60, A to S 75. Overflow does not carry over. A bar fills when points are equal to or above its size, and the opening hit counts as a different attack.
 - **Hit guarantee:** rank also goes up when the combo's landed hits, counting the opening hit, reach the marks below, whatever the points. The tree is set by the opening hit; which tree gets which length is **[P]**. Points and rank-jump tricks can get there sooner, never later.
 
