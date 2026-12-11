@@ -45,6 +45,8 @@ public:
 	void FireReleased() { bTriggerHeld = false; }
 	/** V: parry, else smack the axe, else parry the coin, else swing. */
 	void ShotoPressed();
+	/** The green swipe shown when V parries, smacks an axe or splits the coin (no punch). */
+	void ParrySwipe() const;
 
 	// ---- server
 	void ServerSetSlots(const EPressureWeapon (&In)[FPressureArsenalRules::NumSlots]);

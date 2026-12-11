@@ -406,6 +406,16 @@ APressureProjectile* UPressureArsenalComponent::FindSmackable() const
 	return nullptr;
 }
 
+void UPressureArsenalComponent::ParrySwipe() const
+{
+	const APressureCharacter* Owner = Character();
+	const APlayerController* PC = Owner ? Cast<APlayerController>(Owner->GetController()) : nullptr;
+	if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
+	{
+		HUD->ShowParrySwipe();
+	}
+}
+
 void UPressureArsenalComponent::ShotoPressed()
 {
 	APressureCharacter* Owner = Character();
@@ -417,18 +427,18 @@ void UPressureArsenalComponent::ShotoPressed()
 	float Seconds = 0.f;
 	if (APressureProjectile* Shot = FindParryable(Seconds))
 	{
-		Owner->PlaySwing();
+		ParrySwipe();
 		ServerParry(Shot, Seconds);
 	}
 	else if (APressureProjectile* Axe = FindSmackable())
 	{
-		Owner->PlaySwing();
+		ParrySwipe();
 		ServerSmack(Axe, Aim);
 	}
 	else if (GetCoinHover() > 0.f)
 	{
 		CoinEnd = 0.f;
-		Owner->PlaySwing();
+		ParrySwipe();
 		ServerCoinChoose(true, Aim);
 	}
 	else

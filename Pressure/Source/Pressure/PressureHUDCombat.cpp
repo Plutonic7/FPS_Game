@@ -69,6 +69,44 @@ void APressureHUD::ShowHitMarker(bool bKill)
 	PlayCombatSound(bKill ? TEXT("Combat/S_Kill") : TEXT("Combat/S_HitMarker"));
 }
 
+void APressureHUD::ShowParrySwipe()
+{
+	ParrySwipeTime = Time;
+}
+
+void APressureHUD::DrawParrySwipe(const FVector2D& Center)
+{
+	// One bright green stroke that sweeps from the lower right up to the upper left across the crosshair, then fades.
+	constexpr float Duration = 0.26f;
+	const float Age = Time - ParrySwipeTime;
+	if (Age < 0.f || Age > Duration)
+	{
+		return;
+	}
+	const float T = Age / Duration;
+	const float Head = 1.f - FMath::Square(1.f - FMath::Min(T * 2.2f, 1.f)); // the stroke races out...
+	const float Tail = FMath::Clamp((T - 0.25f) / 0.75f, 0.f, 1.f);          // ...and its tail catches up
+	const float Fade = 1.f - T * T;
+	const FVector2D From = Center + FVector2D(S(240.f), S(130.f));
+	const FVector2D To = Center + FVector2D(-S(240.f), -S(150.f));
+	auto Arc = [&](float Along)
+	{
+		const FVector2D Straight = FMath::Lerp(From, To, Along);
+		return Straight + FVector2D(S(40.f), -S(55.f)) * FMath::Sin(Along * PI); // bowed like a blade's swing
+	};
+	constexpr int32 Segments = 14;
+	for (int32 i = 0; i < Segments; ++i)
+	{
+		const float A = FMath::Lerp(Tail, Head, i / static_cast<float>(Segments));
+		const float B = FMath::Lerp(Tail, Head, (i + 1) / static_cast<float>(Segments));
+		const float Taper = (i + 1) / static_cast<float>(Segments); // thin at the tail, thick at the head
+		const FVector2D P0 = Arc(A);
+		const FVector2D P1 = Arc(B);
+		DrawLine(P0.X, P0.Y, P1.X, P1.Y, HudWithAlpha(FLinearColor::Black, Fade * 0.5f), S(14.f) * Taper + 2.f);
+		DrawLine(P0.X, P0.Y, P1.X, P1.Y, HudWithAlpha(HudParryGreen, Fade), S(9.f) * Taper + 1.f);
+	}
+}
+
 void APressureHUD::PlayCombatSound(const TCHAR* Name, float Volume)
 {
 	if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, *(FString(TEXT("/Game/Pressure/Audio/")) + Name)))
@@ -389,6 +427,7 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 	const FPressureComboNet& Combo = Character->GetCombo()->Get();
 	using S_ = UPressureGameUserSettings;
 
+	DrawParrySwipe(Center);
 	DrawHomingBrackets(*Character);
 	DrawEnemyBar(*Character);
 
