@@ -1,6 +1,6 @@
 # PRESSURE: combo system (design)
 
-Status: APPROVED for the first two build stages (Game Studios review and re-review, 2026-12-11; see `reviews/combo-system-review-log.md`). Decided with Declan in a planning chat. Nothing here is built.
+Status: APPROVED for the first two build stages before the 13-15 hit guarantee was added; that change is not re-reviewed (Game Studios, 2026-12-11; see `reviews/combo-system-review-log.md`). Decided with Declan in a planning chat. Nothing here is built.
 
 Values marked **[P]** are proposals that nobody has confirmed. All numbers are starting values for playtests.
 
@@ -31,7 +31,7 @@ You are a movement fighter who writes your own kill in real time. The game keeps
 1. Movement fills the bar from D to C: 15 points per second spent wall running, sliding or grappling **[P]**.
 2. At C your first hit on an enemy is the **opening hit**.
 3. Weapons then light up in alternating groups: basic (1-3), then heavier (4-6). If no heavier weapon is carried and ready, the shoto and grapple light instead.
-4. Points fill the bar. The hit that fills it ranks you up and counts as that rank's choice **[P]**.
+4. Points fill the bar, and landed hits guarantee it: a combo of 13-15 hits, depending on its tree, always reaches S (see Formulas). The hit that ranks you up, by either route, counts as that rank's choice **[P]**.
 5. During a combo only lit weapons can be used. Grapple movement and parry are never locked. The grapple counts as a combo step only when lit. A **grapple step** is a grapple that latches while the last enemy you damaged is within 15 m and in sight; it deals no damage. The grapple's cooldown clears whenever it lights **[P]**.
 6. A missed shot does not change what is lit. Weapons lock only from the opening hit onward **[P]**. If no lit weapon is usable, every ready weapon lights **[P]**.
 6a. One trigger pull, swing or burst is at most one hit and one damage event, however many pellets or nails land **[P]**.
@@ -123,8 +123,15 @@ Damage grows about 4x per rank. Weapons vary around these values (not yet define
 - `difficulty = min(3, 1 + sum of bonuses)`: you wall running, sliding or grappling +0.5; target airborne +0.5; long range (20 m or more **[P]**) +0.5; different attack from your last +0.5; trick +1.0.
 - `repeat = max(0.5, 1 / (1 + times this attack already used since the last rank up))`.
 - Bar size per step: D to C 45, C to B 50, B to A 60, A to S 75. Overflow does not carry over. A bar fills when points are equal to or above its size, and the opening hit counts as a different attack.
-- Target: about 15 landed hits from the opening hit to S. With starting weapons, alternating three basics with the shoto at difficulty 1.5, that is 4 hits to B, 5 more to A and 6 more to S. Better movement and heavier weapons get there sooner.
-- Damage dealt along that route: 4 x 2 + 5 x 8 + 6 x 30 = 228 of 350 health (the hit that ranks up deals the old rank's damage).
+- **Hit guarantee:** rank also goes up when the combo's landed hits, counting the opening hit, reach the marks below, whatever the points. The tree is set by the opening hit; which tree gets which length is **[P]**. Points and rank-jump tricks can get there sooner, never later.
+
+| Tree (opening hit) | B at hit | A at hit | S at hit |
+|---|---|---|---|
+| Basic **[P]** | 4 | 9 | 15 |
+| Intermediate **[P]** | 4 | 9 | 14 |
+| Advanced **[P]** | 4 | 8 | 13 |
+
+- Damage dealt along a 15-hit route: 4 x 2 + 5 x 8 + 6 x 30 = 228 of 350 health (the hit that ranks up deals the old rank's damage).
 
 ### Timer **[P]**
 
@@ -169,7 +176,7 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 8. With the server's record at C, a client claiming S deals 2 damage and fires no finisher; a parry claimed for a shot the server never gave a parry window does not reflect it.
 9. All combo text renders in PressureTech.
 10. With reduce-motion on, none of the effects it lists animates, and nothing flashes more than three times a second.
-11. Using Saw, shoto, Shotgun, shoto, Knives, shoto in that repeating order, at difficulty 1.5, with no hits taken, the 15th landed hit reaches S and the 14th does not.
+11. A combo that never earns a difficulty bonus and repeats only two weapons reaches S on exactly hit 15 (basic tree), 14 (intermediate) and 13 (advanced).
 12. A dash started during the wind-up avoids the ultimate; parrying does not.
 13. An idle combo ends after 3.3 s; two hits taken within one second shorten it by 1.0 s, not 2.0.
 
@@ -179,5 +186,5 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 - What does the next-S boost actually increase, and by how much?
 - How big are the massive heal and the two weak finishers?
 - Does a +1 rank trick count as that rank's element or shape choice?
-- Is 5 S combos per pick reachable in one match? At about 15 hits per S that is about 75 landed hits for the first pick, likely more than a match allows.
+- Is 5 S combos per pick reachable in one match? Declan: nothing should need 75 hits; whether one S should earn a pick is unanswered.
 - Is it fair that BRACE, with one dash charge, often cannot escape an ultimate?
