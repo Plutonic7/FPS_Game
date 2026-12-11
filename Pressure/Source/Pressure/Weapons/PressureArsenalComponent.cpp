@@ -448,7 +448,7 @@ void UPressureArsenalComponent::ShotoPressed()
 		{
 			return;
 		}
-		Owner->PlaySwing();
+		ParrySwipe();
 		if (!Owner->GetCombo()->CanUse(EPressureWeapon::Shoto))
 		{
 			const APlayerController* PC = Cast<APlayerController>(Owner->GetController());

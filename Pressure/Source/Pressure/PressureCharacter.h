@@ -298,8 +298,6 @@ public:
 	/** Server: the grapple is ready again (combo rewards). */
 	void ClearGrappleCooldown();
 	void ClearGrappleCooldownLocal();
-	/** What you see of a shoto cut. */
-	void PlaySwing();
 	/** The advanced weapon in slot 6 (Count = none). */
 	EPressureWeapon GetAdvanced() const;
 	/** Server: carry this advanced weapon and rebuild the six slots. */
@@ -429,10 +427,8 @@ private:
 
 	/** Plays a clip on the first-person arms with the camera held still. False if there is no world. */
 	bool PlayArmClip(UAnimSequenceBase* Clip, float Rate, bool bIsAttack);
-	void BeginPlayWeapons();
 	void SyncLoadout();
 
-	void PlayPunch();
 	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
 	TObjectPtr<UPressureComboComponent> Combo;
 	UFUNCTION(Client, Reliable)
@@ -477,11 +473,6 @@ private:
 	UFUNCTION()
 	void OnRep_Dead();
 
-	int32 LastPunch = INDEX_NONE;
-	float PunchEndTime = -100.f;
-
-	/** Right, left, overhead. */
-	UPROPERTY(Transient) TArray<TObjectPtr<UAnimSequenceBase>> LoadedPunches;
 	bool bAttacking = false;
 };
 

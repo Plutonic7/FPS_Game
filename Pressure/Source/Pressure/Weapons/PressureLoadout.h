@@ -7,12 +7,6 @@
 
 struct PRESSURE_API FPressureLoadoutRules
 {
-	// Punch chain: right, left, overhead. Pausing longer than this starts again from the right.
-	static constexpr float PunchChainWindow = 0.6f;
-	static int32 NextPunch(int32 LastPunch, float SecondsSinceItEnded)
-	{
-		return LastPunch == INDEX_NONE || SecondsSinceItEnded > PunchChainWindow ? 0 : (LastPunch + 1) % 3;
-	}
 
 	// ---- universal loadout (2026-12-11): any 4 of the five light weapons, no duplicates.
 	static constexpr int32 LoadoutSize = 4;
