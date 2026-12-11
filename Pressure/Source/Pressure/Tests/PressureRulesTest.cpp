@@ -63,7 +63,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesGuarantee, "Pressure.Combo.HitGuarantee",
 bool FRulesGuarantee::RunTest(const FString&)
 {
 	// Score forced to zero: only the landed-hit marks rank you up (acceptance criterion 11).
-	const TPair<EW, int32> Trees[] = { { EW::Saw, 15 }, { EW::HandCannon, 14 }, { EW::Railcannon, 13 } };
+	const TPair<EW, int32> Trees[] = { { EW::Saw, 17 }, { EW::HandCannon, 16 }, { EW::Railcannon, 15 } };
 	for (const TPair<EW, int32>& Tree : Trees)
 	{
 		FPressureComboState C = RulesAtC();
@@ -85,7 +85,7 @@ bool FRulesGuarantee::RunTest(const FString&)
 		C.Hit(RulesHit(Hits % 2 ? EW::Shoto : EW::Saw));
 		++Hits;
 	}
-	TestTrue(TEXT("alternating basics reaches S by hit 15"), Hits <= 15);
+	TestTrue(TEXT("alternating basics reaches S by hit 17"), Hits <= 17);
 	TestEqual(TEXT("every weapon is recorded"), C.Used.Num(), Hits);
 	return true;
 }
@@ -97,7 +97,10 @@ bool FRulesAdvanced::RunTest(const FString&)
 	C.Hit(RulesHit(EW::Railcannon));
 	TestEqual(TEXT("C to B"), C.Rank, 2);
 	C.Hit(RulesHit(EW::Saw));
-	C.Hit(RulesHit(EW::Railcannon));
+	// After a light hit the heavy weapons are lit, and the game marks the hit lit (x1.5): that is what still ranks B to A at once.
+	FPressureHitInfo LitRail = RulesHit(EW::Railcannon);
+	LitRail.bLit = true;
+	C.Hit(LitRail);
 	TestEqual(TEXT("B to A"), C.Rank, 3);
 	TestTrue(TEXT("the A hit sets the shape"), C.Shape == EW::Railcannon);
 	TestTrue(TEXT("the opening hit sets the element"), C.Element == EW::Railcannon);
@@ -133,8 +136,8 @@ bool FRulesTimer::RunTest(const FString&)
 	C.Tick(0.1f);
 	C.TookHit();
 	C.TookHit();
-	TestEqual(TEXT("two hits in a second cost one second"), C.TimeLeft, 2.2f, 0.001f);
-	TestTrue(TEXT("idle combo ends"), C.Tick(2.3f) == FPressureComboState::EEnd::TimedOut);
+	TestEqual(TEXT("two hits in a second cost one second"), C.TimeLeft, 3.4f, 0.001f);
+	TestTrue(TEXT("idle combo ends"), C.Tick(3.5f) == FPressureComboState::EEnd::TimedOut);
 	return true;
 }
 
@@ -190,6 +193,60 @@ bool FRulesPicks::RunTest(const FString&)
 	FPressureRules::TakePick(Slots, EW::Coin);
 	FPressureRules::TakePick(Slots, EW::Nailgun);
 	TestTrue(TEXT("fills, then replaces the older"), Slots[0] == EW::Coin && Slots[1] == EW::Nailgun);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesTuning, "Pressure.Combo.Tuning", RulesFlags)
+bool FRulesTuning::RunTest(const FString&)
+{
+	// 2026-12-11 (Quinn): slightly harder to charge, slower to decay.
+	TestEqual(TEXT("D bar unchanged (movement)"), FPressureRules::BarSize(0), 45.f);
+	TestEqual(TEXT("C bar"), FPressureRules::BarSize(1), 60.f);
+	TestEqual(TEXT("B bar"), FPressureRules::BarSize(2), 72.f);
+	TestEqual(TEXT("A bar"), FPressureRules::BarSize(3), 90.f);
+	TestEqual(TEXT("combo timer"), FPressureRules::ComboTime, 4.5f);
+	TestEqual(TEXT("5 hits: no promise yet"), FPressureRules::MarkRank(1, 5), 0);
+	TestEqual(TEXT("B at 6"), FPressureRules::MarkRank(1, 6), 2);
+	TestEqual(TEXT("basic: still B at 10"), FPressureRules::MarkRank(1, 10), 2);
+	TestEqual(TEXT("basic: A at 11"), FPressureRules::MarkRank(1, 11), 3);
+	TestEqual(TEXT("basic: still A at 16"), FPressureRules::MarkRank(1, 16), 3);
+	TestEqual(TEXT("basic: S at 17"), FPressureRules::MarkRank(1, 17), 4);
+	TestEqual(TEXT("intermediate: S at 16"), FPressureRules::MarkRank(2, 16), 4);
+	TestEqual(TEXT("advanced: A at 10"), FPressureRules::MarkRank(6, 10), 3);
+	TestEqual(TEXT("advanced: still A at 14"), FPressureRules::MarkRank(6, 14), 3);
+	TestEqual(TEXT("advanced: S at 15"), FPressureRules::MarkRank(6, 15), 4);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesLitBonus, "Pressure.Combo.LitBonus", RulesFlags)
+bool FRulesLitBonus::RunTest(const FString&)
+{
+	auto Lit = [](EW Attack) { FPressureHitInfo Info = RulesHit(Attack); Info.bLit = true; return Info; };
+	FPressureComboState Opening = RulesAtC();
+	TestEqual(TEXT("the opening hit gets no bonus"), Opening.Score(Lit(EW::Saw)), Opening.Score(RulesHit(EW::Saw)), 0.01f);
+	FPressureComboState C = RulesAtC();
+	C.Hit(RulesHit(EW::Saw));
+	TestEqual(TEXT("a lit hit scores x1.5"), C.Score(Lit(EW::HandCannon)), 1.5f * C.Score(RulesHit(EW::HandCannon)), 0.01f);
+	TestEqual(TEXT("no bonus for the shoto"), C.Score(Lit(EW::Shoto)), C.Score(RulesHit(EW::Shoto)), 0.01f);
+	TestEqual(TEXT("no bonus for the grapple"), C.Score(Lit(EW::Grapple)), C.Score(RulesHit(EW::Grapple)), 0.01f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesLitFollowsTier, "Pressure.Combo.LitFollowsTier", RulesFlags)
+bool FRulesLitFollowsTier::RunTest(const FString&)
+{
+	const EW Full[] = { EW::Saw, EW::Shotgun, EW::Knives, EW::ChainWhip, EW::HandCannon, EW::Axe, EW::Railcannon };
+	auto Has = [](uint32 Mask, EW Attack) { return (Mask & FPressureRules::Bit(Attack)) != 0; };
+	FPressureComboState C = RulesAtC();
+	C.Hit(RulesHit(EW::Saw));
+	TestTrue(TEXT("after a light opening: heavy lit"), Has(C.Lit(Full, ~0u), EW::HandCannon) && !Has(C.Lit(Full, ~0u), EW::Saw));
+	C.Hit(RulesHit(EW::HandCannon));
+	TestTrue(TEXT("after a heavy hit: light lit"), Has(C.Lit(Full, ~0u), EW::Saw) && !Has(C.Lit(Full, ~0u), EW::HandCannon));
+	C.Hit(RulesHit(EW::HandCannon));
+	TestTrue(TEXT("another heavy hit: light still lit"), Has(C.Lit(Full, ~0u), EW::Saw) && !Has(C.Lit(Full, ~0u), EW::HandCannon));
+	C.Hit(RulesHit(EW::Shoto));
+	TestTrue(TEXT("after a shoto step: light lit"), Has(C.Lit(Full, ~0u), EW::Saw));
+	TestTrue(TEXT("still below A (no S-step mask)"), C.Rank < 3);
 	return true;
 }
 

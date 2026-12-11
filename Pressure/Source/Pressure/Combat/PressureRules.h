@@ -12,7 +12,9 @@ enum class EPressureMoveKind : uint8 { WallRun, Slide, Grapple, Count };
 struct FPressureRules
 {
 	static constexpr float MaxHealth = 350.f;
-	static constexpr float ComboTime = 3.3f;
+	static constexpr float ComboTime = 4.5f; // 3.3 -> 4.5 (Quinn 2026-12-11): decays slower
+	/** Points for a hit with a lit (suggested) weapon, after the opening hit. Shoto and grapple never get it. */
+	static constexpr float LitBonus = 1.5f;
 	static constexpr float HitPenalty = 1.f;
 	static constexpr float HeadStartTime = 10.f;
 	static constexpr float MovePointsPerSecond = 15.f;
@@ -62,16 +64,18 @@ struct FPressureRules
 
 	static float BarSize(int32 Rank)
 	{
-		static const float Bars[] = { 45.f, 50.f, 60.f, 75.f };
+		// C, B and A +20% (Quinn 2026-12-11): slightly harder to charge. D stays: D to C is movement.
+		static const float Bars[] = { 45.f, 60.f, 72.f, 90.f };
 		return Bars[FMath::Clamp(Rank, 0, 3)];
 	}
 
 	/** The rank the landed-hit guarantee promises after this many hits. */
 	static int32 MarkRank(int32 OpeningTier, int32 Hits)
 	{
-		const int32 S = OpeningTier >= 6 ? 13 : OpeningTier == 2 ? 14 : 15;
-		const int32 A = OpeningTier >= 6 ? 8 : 9;
-		return Hits >= S ? 4 : Hits >= A ? 3 : Hits >= 4 ? 2 : 0;
+		// Each threshold +2 hits (Quinn 2026-12-11), so the bigger bars still matter.
+		const int32 S = OpeningTier >= 6 ? 15 : OpeningTier == 2 ? 16 : 17;
+		const int32 A = OpeningTier >= 6 ? 10 : 11;
+		return Hits >= S ? 4 : Hits >= A ? 3 : Hits >= 6 ? 2 : 0;
 	}
 
 	static float AttackRepeat(int32 TimesUsed) { return FMath::Max(0.5f, 1.f / (1 + TimesUsed)); }
@@ -158,6 +162,8 @@ struct FPressureHitInfo
 	bool bTargetAirborne = false;
 	bool bLongRange = false;
 	float Volley = 1.f;
+	/** The attack was lit (suggested) when it was used. Worth FPressureRules::LitBonus after the opening hit. */
+	bool bLit = false;
 	/** Smacked axe or coin: trick bonus and trick repeat halving. */
 	EPressureTrick Bonus = EPressureTrick::Count;
 	/** A midair trick that landed: rank jump once per combo. */
@@ -198,7 +204,8 @@ struct FPressureComboState
 		Bonus += bTrickHit ? 1.f : 0.f;
 		const float Repeat = bTrickHit ? FPressureRules::TrickRepeat(TrickUses[static_cast<int32>(Info.Bonus)])
 			: FPressureRules::AttackRepeat(AttackUses[static_cast<int32>(Info.Attack)]);
-		return 10.f * FPressureRules::Tier(Info.Attack) * FMath::Min(3.f, 1.f + Bonus) * Repeat * Info.Volley;
+		const bool bLitBonus = Info.bLit && bTree && Info.Attack != EPressureWeapon::Shoto && Info.Attack != EPressureWeapon::Grapple;
+		return 10.f * FPressureRules::Tier(Info.Attack) * FMath::Min(3.f, 1.f + Bonus) * Repeat * Info.Volley * (bLitBonus ? FPressureRules::LitBonus : 1.f);
 	}
 
 	/** A hit on an enemy. At D it fills the bar like movement does; the combo tree begins with your first hit at C. */
@@ -220,12 +227,10 @@ struct FPressureComboState
 			Element = Info.Attack;
 			OpeningTier = FPressureRules::Tier(Info.Attack);
 			HeadStartLeft = 0.f;
-			bNextHeavy = OpeningTier == 1;
 		}
-		else
-		{
-			bNextHeavy = !bNextHeavy;
-		}
+		// What lights next follows what you actually used (2026-12-11, no more lock): after a light
+		// weapon the heavy ones light; after a heavy weapon, shoto or grapple the light ones do.
+		bNextHeavy = FPressureRules::Tier(Info.Attack) == 1 && Info.Attack != EPressureWeapon::Shoto && Info.Attack != EPressureWeapon::Grapple;
 		++Hits;
 		Used.Add(Info.Attack);
 		TimeLeft = FPressureRules::ComboTime;
@@ -354,7 +359,7 @@ struct FPressureComboState
 		{
 			if (Slots[i] != EPressureWeapon::Count && (Ready & FPressureRules::Bit(Slots[i])))
 			{
-				(i < 4 ? Basic : Heavy) |= FPressureRules::Bit(Slots[i]);
+				(FPressureRules::Tier(Slots[i]) == 1 ? Basic : Heavy) |= FPressureRules::Bit(Slots[i]);
 			}
 		}
 		const uint32 All = Always | Basic | Heavy;
