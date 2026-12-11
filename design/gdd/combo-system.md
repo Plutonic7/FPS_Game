@@ -1,6 +1,6 @@
 # PRESSURE: combo system (design)
 
-Status: APPROVED for build stages 1-3; stages 4-7 need their own review (Game Studios, 2026-12-11; see `reviews/combo-system-review-log.md`). Decided with Declan in a planning chat. Nothing here is built.
+Status: APPROVED for build stages 1-3; stages 4-7 need their own review; decisions on the parried axe, trick choices and head start came after (Game Studios, 2026-12-11; see `reviews/combo-system-review-log.md`). Decided with Declan in a planning chat. Nothing here is built.
 
 Values marked **[P]** are proposals that nobody has confirmed. All numbers are starting values for playtests.
 
@@ -41,7 +41,7 @@ You are a movement fighter who writes your own kill in real time. The game keeps
 10. If it ends at B or A without reaching S, a weaker finisher fires on the last enemy damaged **[P: target]**, with its type set by the opening hit. Ending at C gives nothing. Death gives nothing.
 11. If a combo reached at least B **[P]**, all weapon cooldowns and charges are restored when it ends.
 
-Typical route, in Declan's own example: basic, advanced, basic (B), advanced, basic (A), advanced (S). It shows the rhythm of lit weapons, not the rank at each hit: an advanced hit ranks up at once, so with advanced weapons S can take about 5 hits.
+Typical route, in Declan's own example: basic, advanced, basic (B), advanced, basic (A), advanced (S). It shows the rhythm of lit weapons, not the rank at each hit: an advanced hit ranks up at once, so with advanced weapons S can take about 5 hits. This is accepted because advanced weapons have long cooldowns, which must stay long.
 
 ### Paths and finishers
 
@@ -55,6 +55,8 @@ A finisher is built from three choices:
 
 - At A, a grapple step also needs that enemy near your crosshair (within 15 degrees **[P]**), so an escape grapple does not pick the boost.
 - On the S step the shoto and grapple always light, and basic weapons also light if nothing heavier is ready, so all three payoffs are always selectable **[P]**. The S step is the whole of rank A.
+- Once your tree has begun, a trick's free rank-up also makes that rank's choice (element or shape), using the attack that performed the trick **[P: which attack]**.
+- **Head start:** a perfect parry (or other trick) before your opening hit raises your starting rank but does not begin the tree. The tree begins with your own first hit, which is the opening hit and sets the element.
 - If a parry or trick takes you to S, the payoff is the ultimate. If the hit that reaches S kills, the ultimate has no target and does nothing, but cooldowns still restore **[P]**.
 - Every path shows a short description as it builds, and each finisher has a one-word name. There are hundreds of paths. The names and effects are not written yet.
 - Elements **[P]**, except bleed, heal and boost: Saw bleed, Hand Cannon armour break, Shotgun knockback, Super Shotgun stun, Nailgun slow, Rocket burn, Railcannon mark, shoto heal, Knives poison. Chain Whip, Flame Arm, Greatsword and Axe have none yet.
@@ -97,7 +99,7 @@ A finisher is built from three choices:
 - The smacked axe homes gently on the enemy nearest your crosshair **[P: which enemy]**, shown by the homing marker as it returns to you.
 - A smacked axe that hits an enemy **counts as a combo hit**: toward the meter and the 13-15, as an intermediate hit with the trick bonus, whatever is lit **[P]**. Repeats follow the trick halving. No automatic rank jump and no kill below A **[P]**. Speed has a ceiling **[P]**.
 - If that hit reaches S, it unlocks a finisher only the smacked axe can give: **CYCLONE** **[P: name]**, an ultimate attack with the same dash-only escape. The axe spins in orbit around the target, then lands one final heavy strike.
-- Enemies can parry the axe like any other flying attack **[P]**.
+- Enemies can parry the axe like any other flying attack. A parried axe flies back to you; you can parry it in turn (a parry, not a smack), and if you do not, it still ends up back with you **[P: damage and catch]**.
 
 ### Coin
 
@@ -230,8 +232,6 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 - Can a hit start a combo from D, or only movement?
 - What does the next-S boost actually increase, and by how much?
 - How big are the massive heal and the two weak finishers?
-- Does a +1 rank trick count as that rank's element or shape choice?
 - Is 5 S combos per pick reachable in one match? Declan keeps 5; heavier weapons shorten the route (an intermediate alternated with basics reaches S in about 10 hits; one advanced hit saves 2 to 5, depending on the rank it lands at).
-- What happens to an axe an enemy parries: does it come back, and can its owner smack it?
-- Does a returned perfect-parry shot that hits at C count as the opening hit? (Reviewer recommends yes; otherwise B can be held with no timer.)
+- Should a head start expire? With no timer before the opening hit, a player could hold B or A indefinitely.
 - Is it fair that BRACE, with one dash charge, often cannot escape an ultimate?
