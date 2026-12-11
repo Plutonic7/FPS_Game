@@ -45,3 +45,8 @@ Findings:
 - [BLOCKING] Finishers: an escape grapple at A can spend S on boost (open decision)
 - [FIXED] AC11, hit marks, grapple steps, V priority, own-axe parry, coin damage events, letter build, HUD overlaps
 - [RECOMMENDED] Server rules for volleys, hit order, coin window and homing (technical design)
+
+### Designer decisions — 2026-12-11
+- One smack per axe throw.
+- No timer before the opening hit (reviewers noted C can then be held indefinitely).
+- At A, a grapple step needs the enemy near the crosshair.

@@ -1,6 +1,6 @@
 # PRESSURE: combo system (design)
 
-Status: NEEDS REVISION (Game Studios full review of the whole document, 2026-12-11; see `reviews/combo-system-review-log.md`). Decided with Declan in a planning chat. Nothing here is built.
+Status: IN REVIEW, decisions applied (Game Studios full review of the whole document, 2026-12-11; see `reviews/combo-system-review-log.md`). Decided with Declan in a planning chat. Nothing here is built.
 
 Values marked **[P]** are proposals that nobody has confirmed. All numbers are starting values for playtests.
 
@@ -37,7 +37,7 @@ You are a movement fighter who writes your own kill in real time. The game keeps
 6a. One trigger pull, swing or burst is at most one hit and one damage event, however many pellets or nails land **[P]**. Exception: two parried coins are one hit but two damage events **[P]**.
 7. The combo belongs to the attacker, not to a target: switching enemies keeps it.
 8. Rank only goes up. The meter never steps down.
-9. A combo ends when its timer runs out, when its S finisher fires, or on death. It then resets to D.
+9. A combo ends when its timer (which starts at the opening hit) runs out, when its S finisher fires, or on death. It then resets to D.
 10. If it ends at B or A without reaching S, a weaker finisher fires on the last enemy damaged **[P: target]**, with its type set by the opening hit. Ending at C gives nothing. Death gives nothing.
 11. If a combo reached at least B **[P]**, all weapon cooldowns and charges are restored when it ends.
 
@@ -53,6 +53,7 @@ A finisher is built from three choices:
 | Hit that reaches A | Shape |
 | Hit that reaches S | Payoff: any weapon = ultimate attack, shoto = massive heal, grapple = boost for your next S |
 
+- At A, a grapple step also needs that enemy near your crosshair (within 15 degrees **[P]**), so an escape grapple does not pick the boost.
 - On the S step the shoto and grapple always light, and basic weapons also light if nothing heavier is ready, so all three payoffs are always selectable **[P]**. The S step is the whole of rank A.
 - If a parry or trick takes you to S, the payoff is the ultimate. If the hit that reaches S kills, the ultimate has no target and does nothing, but cooldowns still restore **[P]**.
 - Every path shows a short description as it builds, and each finisher has a one-word name. There are hundreds of paths. The names and effects are not written yet.
@@ -92,6 +93,7 @@ A finisher is built from three choices:
 
 - Thrown forward, it flies out and returns to you. Only one can be out **[P]**. During a combo, throwing it needs it to be lit **[P]**.
 - Swinging the shoto (V) at your returning axe fires it forward again, much faster. This is never locked by the lit rule and shows the parry prompt **[P]**.
+- **One smack per throw.** A smacked axe cannot be smacked again; it comes back to be caught.
 - The smacked axe homes gently on the enemy nearest your crosshair **[P: which enemy]**, shown by the homing marker as it returns to you.
 - A smacked axe that hits an enemy **counts as a combo hit**: toward the meter and the 13-15, as an intermediate hit with the trick bonus, whatever is lit **[P]**. Repeats follow the trick halving. No automatic rank jump and no kill below A **[P]**. Speed has a ceiling **[P]**.
 - If that hit reaches S, it unlocks a finisher only the smacked axe can give: **CYCLONE** **[P: name]**, an ultimate attack with the same dash-only escape. The axe spins in orbit around the target, then lands one final heavy strike.
@@ -170,7 +172,7 @@ Damage grows about 4x per rank. Weapons vary around these values (not yet define
 
 ### Timer **[P]**
 
-3.3 s, refilled by each hit, shortened by 1.0 s when you take a hit, at most once per second. Grapple steps refill it; burn, bleed and poison ticks do not.
+There is no timer before the opening hit: D and C progress is kept until you die. From the opening hit it is 3.3 s, refilled by each hit, shortened by 1.0 s when you take a hit, at most once per second. Grapple steps refill it; burn, bleed and poison ticks do not.
 
 ## Edge Cases
 
@@ -206,6 +208,8 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 2. a) A combo whose timer reaches zero shows rank D. b) Ending by timer at B or A fires exactly one weak finisher. c) Ending at C fires none.
 3. After the opening hit, pressing an unlit weapon does not fire it; parry and grapple movement still work.
 4. From A with 74 of 75 bar points, with starting gear and again with a full loadout, a weapon hit, a shoto hit and a grapple step give ultimate, heal and boost.
+4a. At A, a grapple with the last enemy outside 15 degrees of the crosshair picks nothing.
+4b. A second shoto swing at an already smacked axe does not relaunch it.
 5. After a combo of at least B ends, every carried weapon has full charges and no cooldown.
 6. A death with 4 S combos offers no pick; the death after the 5th offers one; with that pick taken, a death at 6 offers none.
 7. An advanced weapon drops where its owner dies and can be picked up by anyone.
@@ -214,7 +218,7 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 10. With reduce-motion on, none of the effects it lists animates, and nothing flashes more than three times a second.
 11. With score points forced to zero, S is reached on exactly hit 15 (basic tree), 14 (intermediate) or 13 (advanced); with points on, never later.
 12. A dash started during the wind-up avoids the ultimate; parrying does not.
-13. An idle combo ends after 3.3 s; two hits taken within one second shorten it by 1.0 s, not 2.0.
+13. After the opening hit an idle combo ends after 3.3 s, while an idle player at C before it stays at C; two hits taken within one second shorten it by 1.0 s, not 2.0.
 14. At C, B or A, an advanced weapon's first hit since the last rank up raises the rank once, and that choice shows its advanced branch name.
 
 ## Later (on the radar, not in the first build)
