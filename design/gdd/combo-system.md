@@ -98,7 +98,7 @@ A trick pays only if it hits an enemy. The rank jump and kill apply once per com
 
 ### Screen and sound
 
-- Meter in the top right, in from the corner, tilted rising to the right: big coloured title, bar with the heal or boost amount, then a feed, newest on top, tilted with the meter and without a background box. Repeats in a row share one line with a counter, such as `SAW HITS (X5)`, which ticks up and pops on each new hit; a different action starts a new line **[P]**. Counts are landed hits (one per trigger pull), not pellets or nails **[P]**. Ordinary lines are white; tricks and special moves are orange.
+- Meter in the top right, in from the corner, tilted rising to the right: big coloured title, bar with the heal or boost amount, then a feed, newest on top, tilted with the meter and without a background box. Each attack has one line per combo with a counter, such as `NAIL HITS (X3)` after three bursts; each new hit ticks it up, pops it and moves it to the top, even if other attacks came between **[P]**. Counts are landed hits (one per trigger pull), not pellets or nails **[P]**. Ordinary lines are white; tricks and special moves are orange.
 - All text uses the PressureTech font.
 - On a rank up the new word slams into the old one and shatters it (about 0.25 s). The title shakes harder as rank grows.
 - Lit weapon slots at the bottom get a subtle electric aura noticeable in peripheral vision, fading as time runs out, coloured by tier **[P]**.
