@@ -4,6 +4,7 @@
 #include "PressureMatchSubsystem.h"
 #include "PressureShip.h"
 #include "PressureShipHUD.h"
+#include "PressureHUD.h"
 #include "PressureShipRules.h"
 #include "PressureCharacter.h"
 #include "Weapons/PressureStation.h"
@@ -44,6 +45,8 @@ APressurePlayerController::APressurePlayerController()
 	GrappleAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Grapple"));
 	AttackAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Attack"));
 	MeleeAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Melee"));
+	ReloadAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Reload"));
+	DropAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Drop"));
 	MenuAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Menu"));
 }
 
@@ -97,6 +100,8 @@ void APressurePlayerController::SetupInputComponent()
 	}
 
 	RebuildKeyBindings();
+
+	InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &APressurePlayerController::ReturnToShip);
 
 	// Ship hub keys. Non-consuming, so Space still jumps.
 	for (const FKey& Key : { EKeys::E, EKeys::Gamepad_FaceButton_Top })
@@ -167,6 +172,8 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(GrappleAction, Settings->GetKey(S::ActionGrapple));
 	Context->MapKey(AttackAction, Settings->GetKey(S::ActionAttack));
 	Context->MapKey(MeleeAction, Settings->GetKey(S::ActionMelee));
+	Context->MapKey(ReloadAction, Settings->GetKey(S::ActionReload));
+	Context->MapKey(DropAction, Settings->GetKey(S::ActionDrop));
 
 	// Fixed: arrow keys, mouse look, menu.
 	MapMove(EKeys::Up, true, false);
@@ -192,6 +199,8 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(GrappleAction, EKeys::Gamepad_LeftShoulder);
 	Context->MapKey(AttackAction, EKeys::Gamepad_RightTrigger);
 	Context->MapKey(MeleeAction, EKeys::Gamepad_RightThumbstick);
+	Context->MapKey(ReloadAction, EKeys::Gamepad_DPad_Right);
+	Context->MapKey(DropAction, EKeys::Gamepad_DPad_Down);
 	Context->MapKey(MenuAction, EKeys::Gamepad_Special_Right);
 
 	RuntimeMappingContext = Context;
@@ -279,10 +288,35 @@ void APressurePlayerController::PressurePhase(int32 Phase)
 	}
 }
 
+bool APressurePlayerController::IsOnShipHub() const
+{
+	// Only the hub has a launch table (the ship docked in a match doesn't).
+	return static_cast<bool>(TActorIterator<APressureLaunchTable>(GetWorld()));
+}
+
+void APressurePlayerController::ReturnToShip()
+{
+	if (!IsLocalPlayerController() || IsOnShipHub())
+	{
+		return;
+	}
+	CloseMenu();
+	const FString Ship(TEXT("/Game/Maps/Lvl_ShipHub"));
+	if (HasAuthority())
+	{
+		// The host takes everyone home, and keeps listening if hosting.
+		GetWorld()->ServerTravel(GetNetMode() == NM_Standalone ? Ship : Ship + TEXT("?listen"));
+	}
+	else
+	{
+		ClientTravel(Ship, TRAVEL_Absolute); // a guest leaves on their own
+	}
+}
+
 void APressurePlayerController::Interact()
 {
 	const APressureShipHUD* ShipHUD = GetHUD<APressureShipHUD>();
-	if (!ShipHUD || ShipHUD->IsIntroPlaying())
+	if (ShipHUD && ShipHUD->IsIntroPlaying())
 	{
 		return;
 	}
@@ -292,7 +326,14 @@ void APressurePlayerController::Interact()
 	}
 	else if (APressureStation* Station = APressureStation::FindInReach(GetPawn()))
 	{
-		ServerUseStation(Station);
+		if (Station->Kind != EPressureStationKind::Storage)
+		{
+			ServerUseStation(Station);
+		}
+		else if (APressureHUD* HUD = GetHUD<APressureHUD>())
+		{
+			HUD->ToggleStorage(); // looking only: nothing for the server to do
+		}
 	}
 }
 

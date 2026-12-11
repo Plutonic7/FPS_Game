@@ -4,39 +4,30 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "PressureCombo.h"
 #include "PressureHUD.generated.h"
 
 class APressureCharacter;
 class APressureMapZone;
 class APressureObjectiveMarker;
 class UPressureGameUserSettings;
-class UPressureMovementComponent;
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
-class UFont;
 
 /**
- *  The PRESSURE HUD ("Vesper Systems // Live Combat Link"). Layout at 1080p, scaled with screen height:
+ *  Layout at 1080p, scaled with screen height:
  *
- *   top centre     objective strip: phase, timer, team score, component diamonds (Phase 1) or the
- *                  5-checkpoint payload track (Phase 2). A DOOM-style banner flashes on zone change
- *                  and during the Reactor transformation.
- *   top right      FPS counter (optional).
- *   left           teammate cards (Deadzone co-op style) above the minimap.
- *   bottom left    minimap with objective diamonds and the current sector name under it,
- *                  then your vitals: hexagon portrait, health number + segmented bar, 5 hearts.
- *   bottom centre  HEAT (hot pink -> orange, framed, sparks as it fills) paired with a thin RESERVE
- *                  bar underneath, then the ability strip (weapons, equipment, dash, grapple, ultimate).
- *   bottom right   team bank and the weapon card (name, fusion level, big ammo count).
- *   centre         crosshair, stamina arc, grapple brackets; the LINK panel (DmC-style rank letter,
- *                  score x multiplier, a feed whose newest line is biggest) to the right of it;
- *                  the enemy scan card (STAGGER meter, hearts, next finisher) above-left when aiming
- *                  at another player; objective waypoints in the world.
+ *   top centre     objective strip and zone banner (match only)
+ *   top right      speedometer, team bank, teammate cards (and FPS if enabled)
+ *   bottom left    minimap (match only) and your vitals
+ *   bottom centre  HEAT, RESERVE and the dash / grapple / ultimate slots
+ *   bottom right   the weapon card: what you are really carrying, with yoyo ammo
+ *   centre         crosshair, combo meter to the right, prompts below
  *
- *  Live data: health, dash charges, grapple cooldown, movement state, speed, zone, phase and
- *  objectives. Placeholders until the systems exist: HEAT and the LINK panel run on movement chains
- *  (dash, slide, wall run, grapple, mantle, monkey bar, double jump), RESERVE, ammo, team bank,
- *  STAGGER, hearts and teammates show fixed values.
+ *  APressureShipHUD (the ship hub) draws a subset of the same panels.
+ *  Live data: health, class, items, ammo, dash, grapple, speed, zone, phase, objectives.
+ *  Placeholders until the systems exist: HEAT (runs on the combo), RESERVE, hearts, team bank,
+ *  STAGGER and teammates.
  */
 UCLASS()
 class PRESSURE_API APressureHUD : public AHUD
@@ -46,6 +37,13 @@ class PRESSURE_API APressureHUD : public AHUD
 public:
 	APressureHUD();
 	virtual void DrawHUD() override;
+
+	/** A hit on the training dummy, for the combo meter. bFinisher = the full three-punch chain. */
+	void NotifyStrike(EPressureMove Move, const TCHAR* Name, bool bFinisher);
+	/** A short line under the crosshair, e.g. why a key did nothing. */
+	void ShowNotice(const FString& InText);
+	/** The storage locker's contents (opens and closes with E at the locker). */
+	void ToggleStorage() { bStorageOpen = !bStorageOpen; }
 
 	/** World width the minimap shows across (cm). */
 	UPROPERTY(EditAnywhere, Category="Pressure|Minimap")
@@ -61,57 +59,68 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	/** False on the ship hub: no minimap, objectives or teammates there. */
+	virtual bool IsMatchHUD() const { return true; }
 
-private:
-	// ---- panels
+	/** Per-frame setup and combo update. False = nothing can be drawn. */
+	bool BeginFrame();
+
+	// ---- panels shared with the ship
 	void DrawCrosshair(const FVector2D& Center, const UPressureGameUserSettings& Settings);
-	void DrawMovementInfo(const FVector2D& Center, const UPressureGameUserSettings& Settings);
-	void DrawStaminaArc(const FVector2D& Center, float Charges, int32 MaxCharges);
-	void DrawObjectiveStrip();
-	void DrawBanner();
-	void DrawTeamCards();
-	void DrawMinimap();
+	void DrawMovementInfo(const FVector2D& Center);
 	void DrawVitals();
 	void DrawHeatReserve();
 	void DrawAbilityStrip();
 	void DrawWeaponCard();
-	void DrawLinkPanel(const FVector2D& Center);
+	void DrawTopRight(const UPressureGameUserSettings& Settings);
+	/** bAlwaysShow: draw it even with no chain going (at the training dummy). */
+	void DrawComboMeter(const FVector2D& Center, bool bAlwaysShow);
+	void DrawPrompts(const FVector2D& Center);
+
+	// ---- drawing helpers
+	/** Text in the game font at a real pixel size. Align: 0 left, 1 centre, 2 right. bTitle: detailed weight. */
+	void Text(const FString& InText, float X, float Y, float Size, const FLinearColor& Color, int32 Align = 0, bool bTitle = false);
+	FVector2D Measure(const FString& InText, float Size, bool bTitle = false) const;
+	void Diamond(const FVector2D& C, float R, const FLinearColor& Fill, const FLinearColor& Edge);
+	/** A dark plate with a thin accent rule along its top. */
+	void Panel(float X, float Y, float W, float H, const FLinearColor& Fill, const FLinearColor& Accent);
+	float S(float V) const { return V * UIScale; }
+
+	float UIScale = 1.f;
+	float Time = 0.f;
+
+private:
+	// ---- match-only panels
 	void DrawEnemyScan(const FVector2D& Center);
+	void DrawObjectiveStrip();
+	void DrawBanner();
+	void DrawMinimap();
 	void DrawWaypoints();
-	void DrawFPS();
+	void DrawStaminaArc(const FVector2D& Center, float Charges, int32 MaxCharges);
+	void DrawStorage(const FVector2D& Center);
 
 	// ---- data
 	void RefreshMapActors();
 	void UpdateZone();
-	void UpdateMovementChain(float DeltaTime);
-	void AddChainMove(const FString& Name, int32 Points, const FLinearColor& Color);
+	void UpdateCombo(float DeltaTime);
 	void ShowBanner(const FString& Title, const FString& Subtitle, const FLinearColor& Color, float Duration = 2.6f);
 
-	// ---- drawing helpers
-	/** Text with the engine's Roboto font at a real pixel size. Align: 0 left, 1 centre, 2 right. */
-	void Text(const FString& InText, float X, float Y, float Size, const FLinearColor& Color, int32 Align = 0, bool bBold = true);
-	FVector2D Measure(const FString& InText, float Size, bool bBold = true) const;
+	// ---- more drawing helpers
 	void Arc(const FVector2D& Center, float Radius, float StartDeg, float EndDeg, const FLinearColor& Color, float Thickness);
 	void Tri(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FLinearColor& Color, bool bAdditive = false);
 	void Quad(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FVector2D& D, const FLinearColor& Color, bool bAdditive = false);
 	/** Convex (or star-shaped around the first point) polygon, filled as a fan. */
 	void Poly(const TArray<FVector2D>& Points, const FLinearColor& Color, bool bAdditive = false);
 	void Outline(const TArray<FVector2D>& Points, const FLinearColor& Color, float Thickness);
-	/** A panel with the top-right and bottom-left corners cut at 45 degrees (the industrial frame). */
-	void Panel(float X, float Y, float W, float H, float Cut, const FLinearColor& Fill, const FLinearColor& Edge);
 	/** A parallelogram leaning right by Slant pixels. */
 	void Slanted(float X, float Y, float W, float H, float Slant, const FLinearColor& Color, bool bAdditive = false);
-	void Diamond(const FVector2D& C, float R, const FLinearColor& Fill, const FLinearColor& Edge);
 	void Hexagon(const FVector2D& C, float R, const FLinearColor& Fill, const FLinearColor& Edge);
 	void Heart(const FVector2D& C, float Size, const FLinearColor& Color);
-	/** A horizontal bar filled with diagonal stripes (HEAT / RESERVE style). */
+	/** A horizontal bar filled with diagonal stripes. */
 	void StripedBar(float X, float Y, float W, float H, float Fill, const FLinearColor& A, const FLinearColor& B, float Scroll);
 	/** Soft additive glow around a rectangle. */
 	void Glow(float X, float Y, float W, float H, const FLinearColor& Color, float Spread);
 
-	float S(float V) const { return V * UIScale; }
-
-	UPROPERTY(Transient) TObjectPtr<UFont> HUDFont;
 	UPROPERTY(Transient) TObjectPtr<USceneCaptureComponent2D> MinimapCapture;
 	UPROPERTY(Transient) TObjectPtr<UTextureRenderTarget2D> MinimapTarget;
 
@@ -127,18 +136,14 @@ private:
 	int32 LastPhase = 1;
 	bool bWasTransforming = false;
 
-	// Movement chain (placeholder for combo links)
-	struct FChainMove { FString Name; int32 Points = 0; FLinearColor Color; float Age = 0.f; };
-	TArray<FChainMove> ChainMoves;
-	int32 ChainScore = 0;
-	float ChainMultiplier = 1.f;
-	float ChainIdle = 99.f;     // seconds since the last move
+	// Combo
+	FPressureCombo Combo;
 	float HeatDisplay = 0.f;    // 0..1
-	TSet<FString> ChainKinds;
 	bool bPrevSliding = false, bPrevWallRun = false, bPrevGrapple = false, bPrevMantle = false, bPrevBar = false, bPrevDash = false;
 	int32 PrevJumpCount = 0;
 
-	float UIScale = 1.f;
-	float Time = 0.f;
+	FString Notice;
+	float NoticeEnd = 0.f;
+	bool bStorageOpen = false;
 	float SmoothedFPS = 0.f;
 };

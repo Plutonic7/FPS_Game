@@ -16,6 +16,11 @@
 #include "PressureMovementComponent.h"
 #include "PressureShip.h"
 #include "PressureShipIntro.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInterface.h"
+#include "PressureHUD.h"
+#include "Weapons/PressureStation.h"
 
 namespace
 {
@@ -32,7 +37,10 @@ void APressureCharacter::BeginPlayWeapons()
 	{
 		return FPackageName::DoesPackageExist(Package) ? LoadObject<UAnimSequenceBase>(nullptr, Package) : nullptr;
 	};
-	LoadedPunch = LoadIfPresent(TEXT("/Game/Pressure/Animations/A_Punch"));
+	LoadedPunches = {
+		LoadIfPresent(TEXT("/Game/Pressure/Animations/A_Punch")),
+		LoadIfPresent(TEXT("/Game/Pressure/Animations/A_PunchLeft")),
+		LoadIfPresent(TEXT("/Game/Pressure/Animations/A_PunchOverhead")) };
 	LoadedYoyoThrow = LoadIfPresent(TEXT("/Game/Pressure/Animations/A_YoyoThrow"));
 }
 
@@ -72,6 +80,37 @@ void APressureCharacter::OnRep_LoadoutClass()
 	Move->DashMaxCharges = Kit.DashCharges;
 	Move->DashSpeed = Standard->DashSpeed * Kit.DashSpeedScale;
 	Move->DashDuration = Kit.DashDuration;
+	ApplyClassLook();
+}
+
+void APressureCharacter::ApplyClassLook()
+{
+	// The same suit materials the class bay mannequins wear (Scripts/build_ship_hub.py).
+	static const TCHAR* Suits[] = { nullptr, TEXT("M_SH_SuitVesper"), TEXT("M_SH_SuitLoom"), TEXT("M_SH_SuitBrace") };
+	static_assert(UE_ARRAY_COUNT(Suits) == static_cast<int32>(EPressureClass::Count), "one suit per class");
+	const TCHAR* Suit = LoadoutClass < EPressureClass::Count ? Suits[static_cast<int32>(LoadoutClass)] : nullptr;
+	UMaterialInterface* Material = nullptr;
+	if (Suit)
+	{
+		Material = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Pressure/Ship/%s.%s"), Suit, Suit));
+	}
+
+	const APressureCharacter* Defaults = GetClass()->GetDefaultObject<APressureCharacter>();
+	auto Dress = [Material](USkeletalMeshComponent* Target, const USkeletalMeshComponent* Default)
+	{
+		for (int32 i = 0; Target && i < Target->GetNumMaterials(); ++i)
+		{
+			// No class: back to whatever the character Blueprint gave this mesh (null = the asset's own).
+			Target->SetMaterial(i, Material ? Material
+				: (Default && Default->OverrideMaterials.IsValidIndex(i) ? Default->OverrideMaterials[i].Get() : nullptr));
+		}
+	};
+	Dress(GetMesh(), Defaults->GetMesh());
+	Dress(GetFirstPersonMesh(), Defaults->GetFirstPersonMesh());
+	if (bLegsSetUp)
+	{
+		Dress(LegsMesh, Defaults->GetMesh());
+	}
 }
 
 void APressureCharacter::ServerRestoreLoadout_Implementation(EPressureClass Class, uint8 GrappleLevel, uint8 YoyoLevel)
@@ -122,17 +161,138 @@ void APressureCharacter::AttackPressed()
 		MeleePressed();
 		return;
 	}
-	if (!bAttacking && LoadedYoyoThrow && PlayArmClip(LoadedYoyoThrow, 1.f, true))
+	if (bAttacking || IsReloading())
+	{
+		return;
+	}
+	if (YoyoAmmo <= 0)
+	{
+		ReloadPressed();
+		return;
+	}
+	if (LoadedYoyoThrow && PlayArmClip(LoadedYoyoThrow, 1.f, true))
 	{
 		YoyoThrowStart = GetWorld()->GetTimeSeconds();
+		--YoyoAmmo;
+		StrikeDummy(500.f, INDEX_NONE);
 	}
 }
 
 void APressureCharacter::MeleePressed()
 {
-	if (!bAttacking && LoadedPunch)
+	if (bAttacking)
 	{
-		PlayArmClip(LoadedPunch, FPressureLoadoutRules::Kit(LoadoutClass).PunchRate, true);
+		bPunchQueued = true; // pressing during a punch chains the next one
+		return;
+	}
+	PlayPunch();
+}
+
+void APressureCharacter::PlayPunch()
+{
+	bPunchQueued = false;
+	const float Now = GetWorld()->GetTimeSeconds();
+	const int32 Punch = FPressureLoadoutRules::NextPunch(LastPunch, Now - PunchEndTime);
+	if (!LoadedPunches.IsValidIndex(Punch) || !LoadedPunches[Punch])
+	{
+		return;
+	}
+	const float Rate = FPressureLoadoutRules::Kit(LoadoutClass).PunchRate;
+	if (PlayArmClip(LoadedPunches[Punch], Rate, true))
+	{
+		LastPunch = Punch;
+		PunchEndTime = Now + LoadedPunches[Punch]->GetPlayLength() / Rate;
+		StrikeDummy(260.f, Punch);
+	}
+}
+
+void APressureCharacter::StrikeDummy(float Range, int32 Punch)
+{
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr;
+	if (!HUD)
+	{
+		return;
+	}
+	for (TActorIterator<APressureStation> It(GetWorld()); It; ++It)
+	{
+		const FVector To = It->GetActorLocation() - GetActorLocation();
+		if (It->Kind != EPressureStationKind::Dummy || To.Size2D() > Range || FMath::Abs(To.Z) > 200.f
+			|| FVector::DotProduct(To.GetSafeNormal2D(), GetControlRotation().Vector().GetSafeNormal2D()) < 0.5f)
+		{
+			continue;
+		}
+		if (Punch == INDEX_NONE)
+		{
+			HUD->NotifyStrike(EPressureMove::Yoyo, TEXT("YOYO"), false);
+			return;
+		}
+		// Landing all three in order is the finisher.
+		PunchesLanded = Punch == 0 ? 1 : (PunchesLanded == Punch ? Punch + 1 : 0);
+		static const TCHAR* Names[] = { TEXT("RIGHT"), TEXT("LEFT"), TEXT("OVERHEAD") };
+		HUD->NotifyStrike(EPressureMove::Punch, Names[Punch], PunchesLanded == 3);
+		return;
+	}
+}
+
+void APressureCharacter::ReloadPressed()
+{
+	if (!IsReloading() && YoyoAmmo < FPressureLoadoutRules::YoyoClip && GetItemLevel(EPressureItem::Yoyo) > 0)
+	{
+		ReloadEndTime = GetWorld()->GetTimeSeconds() + FPressureLoadoutRules::YoyoReload;
+	}
+}
+
+void APressureCharacter::TickWeapons()
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (IsReloading() && Now >= ReloadEndTime)
+	{
+		ReloadEndTime = -1.f;
+		YoyoAmmo = FPressureLoadoutRules::YoyoClip;
+	}
+	if (YoyoAmmo <= 0 && !bAttacking)
+	{
+		ReloadPressed(); // empty: reload by itself once the last throw is back
+	}
+	if (bPunchQueued && !bAttacking)
+	{
+		PlayPunch();
+	}
+}
+
+void APressureCharacter::DropPressed()
+{
+	if (GetItemLevel(EPressureItem::Yoyo) > 0)
+	{
+		ServerDropWeapon();
+	}
+}
+
+void APressureCharacter::ServerDropWeapon_Implementation()
+{
+	const int32 Level = GetItemLevel(EPressureItem::Yoyo);
+	if (Level <= 0)
+	{
+		return;
+	}
+	// A step ahead of you (short of any wall), then down to the floor.
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureDrop), false, this);
+	const FVector From = GetActorLocation();
+	FVector Spot = From + GetActorForwardVector() * 130.f;
+	FHitResult Hit;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, From, Spot, ECC_Visibility, Params))
+	{
+		Spot = Hit.ImpactPoint - GetActorForwardVector() * 25.f;
+	}
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Spot, Spot - FVector(0.f, 0.f, 2000.f), ECC_Visibility, Params))
+	{
+		Spot = Hit.ImpactPoint;
+	}
+	if (APressurePickup* Pickup = GetWorld()->SpawnActor<APressurePickup>(Spot, GetActorRotation()))
+	{
+		Pickup->SetItem(EPressureItem::Yoyo, Level);
+		ApplyItemUpgrade(EPressureItem::Yoyo, 0);
 	}
 }
 

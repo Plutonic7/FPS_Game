@@ -383,3 +383,10 @@ Planetary deployment:
 
 Post-match rewards:
   Winning grants exclusive rewards on the end-of-game screen (character cosmetics, ship customisation, personal upgrades), giving winning meaning and players a reason to keep playing.
+
+Cockpit (reference, 2026-12-10):
+  ![Cockpit reference](docs/superpowers/specs/images/cockpit-reference.png)
+  Two pilot consoles with control grips at the nose, tall-backed swivel seats on round pedestals (pilots plus crew), instrument panels along the walls and curved canopy ribs overhead.
+
+Lower deck (2026-12-10):
+  A smaller second level under the main deck, reached by a ladder at the back of the ship. It holds the workshop, the front ramp and the cargo access. In a match the ship docks at the team's spawn bay and the front ramp is the way out.

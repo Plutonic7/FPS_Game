@@ -17,6 +17,8 @@ const FName UPressureGameUserSettings::ActionDash(TEXT("Dash"));
 const FName UPressureGameUserSettings::ActionGrapple(TEXT("Grapple"));
 const FName UPressureGameUserSettings::ActionAttack(TEXT("Attack"));
 const FName UPressureGameUserSettings::ActionMelee(TEXT("Melee"));
+const FName UPressureGameUserSettings::ActionReload(TEXT("Reload"));
+const FName UPressureGameUserSettings::ActionDrop(TEXT("Drop"));
 
 UPressureGameUserSettings::UPressureGameUserSettings()
 {
@@ -66,7 +68,7 @@ void UPressureGameUserSettings::ResetPressureSettings()
 const TArray<FName>& UPressureGameUserSettings::GetRebindableActions()
 {
 	static const TArray<FName> Actions = {
-		ActionMoveForward, ActionMoveBackward, ActionMoveLeft, ActionMoveRight, ActionJump, ActionSlide, ActionDash, ActionGrapple, ActionAttack, ActionMelee };
+		ActionMoveForward, ActionMoveBackward, ActionMoveLeft, ActionMoveRight, ActionJump, ActionSlide, ActionDash, ActionGrapple, ActionAttack, ActionMelee, ActionReload, ActionDrop };
 	return Actions;
 }
 
@@ -82,6 +84,8 @@ FKey UPressureGameUserSettings::GetDefaultKey(FName Action)
 	if (Action == ActionGrapple)      return EKeys::Q; // Titanfall's tactical-ability key
 	if (Action == ActionAttack)       return EKeys::LeftMouseButton;
 	if (Action == ActionMelee)        return EKeys::V;
+	if (Action == ActionReload)       return EKeys::R;
+	if (Action == ActionDrop)         return EKeys::C;
 	return EKeys::Invalid;
 }
 

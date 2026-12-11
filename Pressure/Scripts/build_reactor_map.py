@@ -8,7 +8,11 @@ VESPER REACTOR-9 - an abandoned experimental reactor, overgrown, now an undergro
 Broad-strokes layout only: grid-material blocks, emissive light strips, lights, signage, gameplay
 actors. No detailed props yet.
 
-Footprint 172 m x 64 m (X -8600..8600, Y -3200..3200), mirrored across X = 0 for the two teams.
+Footprint about 596 m x 64 m (X -29800..29800, Y -3200..3200), mirrored across X = 0 for the two
+teams: 90 seconds end to end at walk 650. The layout is authored 172 m long and widen() then repeats
+each side's wing (X 2000..6800) five times and moves the bases out. The ship from build_ship_hub.py
+(run that first) is docked outside the west end wall, its ramp coming into the middle spawn bay;
+everyone spawns on its bridge.
 West (-X) = Team A "ALPHA" (cyan), East (+X) = Team B "OMEGA" (crimson). +Y is north.
 
 Two floors (Plan.md section 3):
@@ -28,11 +32,15 @@ The transformation: actors tagged Phase1Only (canyon deck plates, atrium iris, h
 cover) retract when Phase 2 starts; Phase2Only actors (lift pads, railings, hard-light bridges,
 checkpoint beams) appear. Preview in game with the console command "PressurePhase 2".
 
-Metrics (UPressureMovementComponent, walk 1500): single jump ~1.4 m, double ~2.8 m, mantle 2 m above
+Metrics (UPressureMovementComponent, walk 650): single jump ~1.4 m, double ~2.8 m, mantle 2 m above
 your feet, so ledges up to 4.5 m are climbable without help. Doors 5 m wide x 4.5 m tall, corridors
-6 m wide, cover 1.2-1.3 m (crouch) or 2.5 m+ (full), ramps under 40 degrees. Grapple range 18 m.
+6 m wide, cover 1.2-1.3 m (crouch) or 2.5 m+ (full), ramps under 40 degrees. Grapple range 35 m.
+Coordinates below are the authored (short) ones.
 """
+import importlib.util
 import math
+import os
+
 import unreal
 
 MAP_PATH = "/Game/Maps/Lvl_VesperReactor"
@@ -336,6 +344,12 @@ def ring(x, y, z, radius, width, height, sides, label, folder, mat, **kw):
 FACING = {"+X": 0, "-X": 180, "+Y": 90, "-Y": -90}
 
 
+def sign_font(size):
+    """The game font; big signs get the detailed title weight."""
+    name = "F_PressureTitle" if size >= 60 else "F_PressureSolid"
+    return unreal.load_asset("/Game/Pressure/Fonts/" + name)
+
+
 def sign(text, x, y, z, facing, folder, size=60.0, color=(230, 230, 230), floor=False, tags=None):
     """Text facing a direction ('+X' = readable from +X). floor=True lays it on the ground."""
     rot = unreal.Rotator(roll=0, pitch=90 if floor else 0, yaw=FACING[facing])
@@ -343,6 +357,7 @@ def sign(text, x, y, z, facing, folder, size=60.0, color=(230, 230, 230), floor=
     tr = actor.text_render
     tr.set_text(text)
     tr.set_world_size(size)
+    tr.set_font(sign_font(size))
     tr.set_horizontal_alignment(unreal.HorizTextAligment.EHTA_CENTER)
     tr.set_vertical_alignment(unreal.VerticalTextAligment.EVRTA_TEXT_CENTER)
     tr.set_text_render_color(unreal.Color(color[0], color[1], color[2], 255))
@@ -451,8 +466,9 @@ def build_shell():
     for h in north_holes:
         box(h[0], h[1], 3080, 3120, h[4], h[5], "Glass_N", f, "glass", shadows=False)
     box(-1500, 1500, -3120, -3080, 1850, 2600, "Glass_S", f, "glass", shadows=False)
-    for s in (-1, 1):
-        box(*X(s, XW, 8600), -3200, 3200, -100, 3700, "Wall_End_" + TEAM[s]["name"], f, "concrete")
+    # The west wall has the opening the docked ship's ramp comes through.
+    solid(*X(-1, XW, 8600), -3200, 3200, -100, 3700, [(*X(-1, XW, 8600), -300, 300, ZU, ZU + 500)], "Wall_End_WEST", f, "concrete")
+    box(*X(1, XW, 8600), -3200, 3200, -100, 3700, "Wall_End_EAST", f, "concrete")
 
     # Roof with the atrium sky opening and the hydroponics skylights.
     roof_holes = [(-1400, 1400, -1400, 1400, 0, 9999)]
@@ -757,10 +773,6 @@ def build_bases():
             box(*X(s, 7800, XW), y - 500, y + 500, 2800, 2860, "BayCanopy", f, "steel")
             strip(*X(s, 7795, 7805), y - 400, y + 400, ZU, 2600, "ShieldDoor", f, t["amat"])
             strip(*X(s, 7780, 7800), y - 400, y + 400, 2790, 2800, "BayLight", f, t["emat"])
-            for dy in (-200, 200):
-                ps = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(s * 8150, y + dy, ZU + 100), unreal.Rotator(0, 0, 0 if s < 0 else 180))
-                ps.set_editor_property("player_start_tag", "Team" + t["name"].title())
-                _finish(ps, "PlayerStart_{}_{}".format(t["name"], y + dy), f, None, False)
             light(s * 8100, y, 2500, t["rgb"], 120, 1100, "Bases")
         sign("{} // {}".format(t["name"], t["call"]), s * 8390, 0, 3150, "+X" if s < 0 else "-X", f, size=150, color=t["tc"])
         # Fusion station (weapon crafting) and armory.
@@ -1024,6 +1036,141 @@ def build_atmosphere():
     ppv.set_editor_property("settings", s)
 
 
+# ================================================================ length
+
+PERIOD = 5200             # one repeat of a wing: its 4800 plus a 400 breathing space
+REPEATS = 4               # extra copies of the wing on each side
+SHIFT = XC + (REPEATS + 1) * PERIOD - XG  # how far the bases move out
+BASE_EDGE = XG - 300      # endpoints this far out belong to the base
+CP_MID = 14000            # where the mid checkpoints sit on the long map (authored at 3200)
+
+
+def _out(v):
+    """An end of a long piece: it moves with the base if it reached the base."""
+    return v + math.copysign(SHIFT, v) if abs(v) >= BASE_EDGE else v
+
+
+def _shift(actor, dx):
+    actor.set_actor_location(actor.get_actor_location() + unreal.Vector(dx, 0, 0), False, True)
+
+
+def _span(actor):
+    if isinstance(actor, unreal.PressureMapZone):
+        x, half = actor.get_actor_location().x, actor.get_editor_property("extent").x
+        return x - half, x + half
+    if isinstance(actor, unreal.StaticMeshActor):
+        origin, extent = actor.get_actor_bounds(False)
+        return origin.x - extent.x, origin.x + extent.x
+    x = actor.get_actor_location().x
+    return x, x
+
+
+def _resize(actor, x0, x1):
+    """Gives a box (or zone) the new world X range."""
+    old0, old1 = _span(actor)
+    if abs(x0 - old0) < 1 and abs(x1 - old1) < 1:
+        return
+    loc = actor.get_actor_location()
+    if isinstance(actor, unreal.PressureMapZone):
+        extent = actor.get_editor_property("extent")
+        actor.set_editor_property("extent", unreal.Vector((x1 - x0) / 2.0, extent.y, extent.z))
+        actor.set_actor_location(unreal.Vector((x0 + x1) / 2.0, loc.y, loc.z), False, True)
+        return
+    ratio = (x1 - x0) / (old1 - old0)
+    scale = actor.get_actor_scale3d()
+    if abs(actor.get_actor_forward_vector().x) > 0.7:
+        scale.x *= ratio
+    else:
+        scale.y *= ratio
+    actor.set_actor_scale3d(scale)
+    loc.x = (x0 + x1) / 2.0 + (loc.x - (old0 + old1) / 2.0) * ratio
+    actor.set_actor_location(loc, False, True)
+
+
+def _clone(actor, dx):
+    """A copy of one of this script's actors, moved along X. (EditorActorSubsystem.duplicate_actor
+    crashes in the commandlet.)"""
+    loc, rot = actor.get_actor_location() + unreal.Vector(dx, 0, 0), actor.get_actor_rotation()
+    tags = [str(t) for t in actor.get_editor_property("tags")]
+    folder = str(actor.get_folder_path())
+    if isinstance(actor, unreal.StaticMeshActor):
+        src = actor.static_mesh_component
+        copy = _mesh(src.get_editor_property("static_mesh"), loc, rot, actor.get_actor_scale3d(), src.get_material(0),
+                     actor.get_actor_label(), folder, collision=src.get_collision_enabled() != unreal.CollisionEnabled.NO_COLLISION,
+                     tags=tags or None, shadows=src.get_editor_property("cast_shadow"),
+                     mobile=src.get_editor_property("mobility") == unreal.ComponentMobility.MOVABLE)
+    elif isinstance(actor, unreal.PointLight):
+        src = actor.light_component
+        c = src.get_editor_property("light_color")
+        copy = light(loc.x, loc.y, loc.z, (0, 0, 0), src.get_editor_property("intensity"), src.get_editor_property("attenuation_radius"),
+                     folder.split("/", 1)[1], shadows=src.get_editor_property("cast_shadows"), label=actor.get_actor_label())
+        copy.light_component.set_editor_property("light_color", c)
+    elif isinstance(actor, unreal.TextRenderActor):
+        src = actor.text_render
+        copy = actors.spawn_actor_from_class(unreal.TextRenderActor, loc, rot)
+        for name in ("text", "world_size", "font", "horizontal_alignment", "vertical_alignment", "text_render_color"):
+            copy.text_render.set_editor_property(name, src.get_editor_property(name))
+        copy.text_render.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+        _finish(copy, actor.get_actor_label(), folder, tags, False)
+    elif isinstance(actor, unreal.PressureMonkeyBar):
+        copy = monkey_bar(loc.x, loc.y, loc.z, actor.get_editor_property("length"), actor.get_actor_label(), folder)
+    elif actor.get_class() == JUMP_PAD:
+        v = actor.get_editor_property("Velocity")
+        copy = jump_pad(loc.x, loc.y, loc.z, (v.x, v.y, v.z), actor.get_actor_label(), folder, tags=tags or None)
+    else:
+        raise RuntimeError("widen() cannot copy a {}".format(actor.get_class().get_name()))
+    return copy
+
+
+def widen():
+    tiled = 0
+    for actor in actors.get_all_level_actors():
+        folder = str(actor.get_folder_path())
+        if folder.startswith(("Exterior", "Lighting/Sky")):
+            continue
+        x0, x1 = _span(actor)
+        centre = (x0 + x1) / 2.0
+        s = 1 if centre >= 0 else -1
+        straddles = x0 < -1 and x1 > 1
+        lo, hi = (0, max(-x0, x1)) if straddles else sorted((abs(x0), abs(x1)))
+
+        if "Checkpoints" in folder or isinstance(actor, unreal.PressureObjectiveMarker):  # spaced out, not repeated
+            if 2400 < abs(centre) < 4000:
+                _shift(actor, s * (CP_MID - 3200))
+            elif 5000 < abs(centre) < 6600:
+                _shift(actor, s * SHIFT)
+            elif abs(centre) >= BASE_EDGE:
+                _shift(actor, s * SHIFT)
+        elif "Bases" in folder:
+            _shift(actor, s * SHIFT)
+        elif hi <= XC + 1:
+            continue
+        elif straddles:
+            _resize(actor, _out(x0), _out(x1))
+        elif lo >= BASE_EDGE:
+            _shift(actor, s * SHIFT)
+        elif (folder in ("Shell", "UpperFloor/Slab") or isinstance(actor, unreal.PressureMapZone)
+              or hi > XG + 101 or lo < XC - 100 or "Hatch" in actor.get_actor_label()):
+            _resize(actor, _out(x0), _out(x1))  # long pieces stretch; one-offs stay put
+        else:
+            if hi >= XG - 1:  # reaches the end of the wing: bridge the breathing space
+                _resize(actor, x0 - (PERIOD - (XG - XC)) if s < 0 else x0, x1 + (PERIOD - (XG - XC)) if s > 0 else x1)
+            for k in range(1, REPEATS + 1):
+                _clone(actor, s * k * PERIOD)
+                tiled += 1
+    unreal.log_warning("REACTOR widened: end walls at +/-{}, {} wing copies".format(XW + SHIFT, tiled))
+
+
+def dock_ship():
+    """The party's ship, outside the west end wall: its ramp ends just inside the middle spawn bay."""
+    path = os.path.join(unreal.Paths.project_dir(), "Scripts", "build_ship_hub.py")
+    spec = importlib.util.spec_from_file_location("build_ship_hub", path)
+    ship = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ship)
+    ramp_tip = 1600 + ship.RAMP_RUN
+    ship.build_docked(unreal.Vector(-(XW + SHIFT) + 100 - ramp_tip, 0, ZU - ship.LOWER + ship.RAMP_DROP))
+
+
 # ================================================================ main
 
 def main():
@@ -1041,6 +1188,8 @@ def main():
     for step in steps:
         step()
         unreal.log_warning("REACTOR built {}".format(step.__name__))
+    widen()
+    dock_ship()
 
     settings = world.get_world_settings() if hasattr(world, "get_world_settings") else world.k2_get_world_settings()
     settings.set_editor_property("default_game_mode", GAME_MODE)

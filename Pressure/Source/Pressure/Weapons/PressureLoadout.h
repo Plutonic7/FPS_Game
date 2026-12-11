@@ -32,6 +32,17 @@ struct PRESSURE_API FPressureLoadoutRules
 	static constexpr float YoyoBack = 0.28f;
 	static constexpr float YoyoCatch = YoyoRelease + YoyoOut + YoyoHang + YoyoBack;
 
+	// Yoyo ammo: one per throw, reserves never run out.
+	static constexpr int32 YoyoClip = 8;
+	static constexpr float YoyoReload = 1.2f;
+
+	// Punch chain: right, left, overhead. Pausing longer than this starts again from the right.
+	static constexpr float PunchChainWindow = 0.6f;
+	static int32 NextPunch(int32 LastPunch, float SecondsSinceItEnded)
+	{
+		return LastPunch == INDEX_NONE || SecondsSinceItEnded > PunchChainWindow ? 0 : (LastPunch + 1) % 3;
+	}
+
 	/** How far along the string the yoyo is: 0 = in your hand, 1 = full reach. */
 	static float YoyoReachAlpha(float SecondsSinceThrow);
 };

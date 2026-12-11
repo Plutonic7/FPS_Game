@@ -59,6 +59,8 @@ public:
 	static const FName ActionGrapple;
 	static const FName ActionAttack;
 	static const FName ActionMelee;
+	static const FName ActionReload;
+	static const FName ActionDrop;
 
 	/** Default key for an action (used for "Reset to defaults" and missing entries). */
 	static FKey GetDefaultKey(FName Action);

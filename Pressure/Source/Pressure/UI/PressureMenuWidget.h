@@ -7,6 +7,8 @@
 #include "PressureMenuWidget.generated.h"
 
 class UButton;
+class UEditableTextBox;
+class UTextBlock;
 class UPanelWidget;
 class UPressureSettingRow;
 class UScrollBox;
@@ -14,7 +16,8 @@ class UVerticalBox;
 class UWidgetSwitcher;
 
 /**
- *  Pause page: Resume / Settings / Quit.
+ *  Pause page: Return to game / Multiplayer / Settings / Quit, over a near-black screen.
+ *  Multiplayer page: host, or join by address.
  *  Settings page: Gameplay, Controls, Crosshair, Video and Audio tabs.
  *  Gameplay/controls/crosshair/audio changes apply immediately; video changes apply with
  *  "Apply video". Everything is saved when the menu closes.
@@ -35,6 +38,10 @@ private:
 	void Build();
 	UVerticalBox* BuildPausePage();
 	UVerticalBox* BuildSettingsPage();
+	UVerticalBox* BuildMultiplayerPage();
+	void AddWordmark(UVerticalBox* Page, const FText& Subtitle);
+	/** A text-only menu item. Returns its label. */
+	UTextBlock* AddTextButton(UVerticalBox* Page, const FText& Label, UButton*& OutButton);
 	UScrollBox* AddTabPage();
 	UButton* MakeButton(const FText& Label, UPanelWidget* Parent);
 	UPressureSettingRow* AddRow(UPanelWidget* Parent);
@@ -46,6 +53,9 @@ private:
 	UFUNCTION() void OnResumeClicked();
 	UFUNCTION() void OnSettingsClicked();
 	UFUNCTION() void OnQuitClicked();
+	UFUNCTION() void OnMultiplayerClicked();
+	UFUNCTION() void OnHostClicked();
+	UFUNCTION() void OnJoinClicked();
 	UFUNCTION() void OnBackClicked();
 	UFUNCTION() void OnApplyVideoClicked();
 	UFUNCTION() void OnResetClicked();
@@ -56,6 +66,8 @@ private:
 	UFUNCTION() void OnTab4();
 
 	UPROPERTY() TObjectPtr<UWidgetSwitcher> PageSwitcher;
+	UPROPERTY() TObjectPtr<UTextBlock> QuitLabel;
+	UPROPERTY() TObjectPtr<UEditableTextBox> AddressBox;
 	UPROPERTY() TObjectPtr<UWidgetSwitcher> TabSwitcher;
 	UPROPERTY() TArray<TObjectPtr<UButton>> TabButtons;
 	UPROPERTY() TArray<TObjectPtr<UPressureSettingRow>> Rows;

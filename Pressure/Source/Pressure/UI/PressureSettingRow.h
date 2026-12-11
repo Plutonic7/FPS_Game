@@ -39,7 +39,7 @@ public:
 	TFunction<void()> OnChanged;
 
 	/** Shared text helper for the menu. */
-	static UTextBlock* MakeText(UWidgetTree* Tree, const FText& Text, int32 Size, const FLinearColor& Color, bool bBold = false);
+	static UTextBlock* MakeText(UWidgetTree* Tree, const FText& Text, int32 Size, const FLinearColor& Color);
 
 private:
 	enum class EKind : uint8 { None, Slider, Check, IntCombo, CustomCombo, Key };
@@ -50,6 +50,7 @@ private:
 	UFUNCTION() void HandleCheck(bool bIsChecked);
 	UFUNCTION() void HandleCombo(FString SelectedItem, ESelectInfo::Type SelectionType);
 	UFUNCTION() void HandleKey(FInputChord SelectedKey);
+	UFUNCTION() UWidget* MakeComboEntry(FString Item);
 
 	void UpdateValueText(float Value);
 

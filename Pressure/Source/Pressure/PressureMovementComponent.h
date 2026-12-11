@@ -15,6 +15,8 @@ enum class EPressureMovementMode : uint8
 	WallRun  UMETA(DisplayName="Wall Run"),
 	Mantle   UMETA(DisplayName="Mantle"),
 	MonkeyBar UMETA(DisplayName="Monkey Bar"),
+	LadderUp  UMETA(DisplayName="Ladder Up"),
+	LadderDown UMETA(DisplayName="Ladder Down"),
 };
 
 /**
@@ -224,7 +226,7 @@ public:
 
 	/** How far the hook reaches (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
-	float GrappleRange = 1800.f;
+	float GrappleRange = 3500.f;
 
 	/** Pull toward the hook (cm/s^2). Stronger than gravity, so you can swing and slingshot. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
@@ -366,6 +368,17 @@ public:
 	virtual FNetworkPredictionData_Client* GetPredictionData_Client() const override;
 	virtual bool IsMovingOnGround() const override;
 	virtual float GetMaxSpeed() const override;
+	virtual void BeginPlay() override;
+
+	/** Walking speed inside a ship (a map zone with sector code "SHIP"). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Ship", meta=(Units="CentimetersPerSecond"))
+	float ShipWalkSpeed = 450.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Ladder", meta=(Units="CentimetersPerSecond"))
+	float LadderClimbSpeed = 300.f;
+
+	UFUNCTION(BlueprintPure, Category="Pressure") bool IsOnLadder() const;
+	bool IsInShip() const;
 	virtual float GetMaxBrakingDeceleration() const override;
 	virtual bool CanAttemptJump() const override;
 	virtual bool DoJump(bool bReplayingMoves, float DeltaTime) override;
@@ -422,6 +435,15 @@ private:
 
 	void UpdateGrapple(float DeltaSeconds);
 	void ReleaseGrapple();
+
+	bool TryLadder();
+	void PhysLadder(float deltaTime, int32 Iterations);
+
+	// Map actors that never move, found once. shortcut: a ladder or ship streamed in later is missed.
+	TArray<TWeakObjectPtr<class APressureLadder>> Ladders;
+	TArray<TWeakObjectPtr<class APressureMapZone>> ShipZones;
+	/** Stops you being caught again right after stepping off. */
+	float LadderCooldown = 0.f;
 
 	FCollisionQueryParams IgnoreOwnerParams() const;
 	float CapsuleRadius() const;
