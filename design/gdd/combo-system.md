@@ -200,7 +200,7 @@ S combos per intermediate pick (5); damage per rank; health (350); tier and diff
 
 ## Acceptance Criteria
 
-1. a C-rank hit, a C-rank burn and a weak finisher from a combo ending at B, each dealing more than the target's remaining health, all leave the target at 1.
+1. A C-rank hit, a C-rank burn and a weak finisher from a combo ending at B, each dealing more than the target's remaining health, all leave the target at 1.
 2. a) A combo whose timer reaches zero shows rank D. b) Ending at B or A fires exactly one weak finisher. c) Ending at C fires none.
 3. After the opening hit, pressing an unlit weapon does not fire it; parry and grapple movement still work.
 4. From A with 74 of 75 bar points, with starting gear and again with a full loadout, a weapon hit, a shoto hit and a grapple step give ultimate, heal and boost.
