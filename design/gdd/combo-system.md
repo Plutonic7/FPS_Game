@@ -85,6 +85,7 @@ A finisher is built from three choices:
 - Success reflects the shot, adds score and refills the combo timer. It is not a sequence step. Missing has no extra penalty.
 - **Perfect parry** (within 0.1 s): large score, one rank up, and its returned shot can kill at C or B.
 - A parried shot can be parried back. Each return is faster and burns more visibly, homes gently toward its target, and ends on a wall. Speed has a ceiling.
+- **Homing marker:** thin angled brackets above, below and beside an enemy show who a homing attack will hit. They appear on the sender as soon as the parry prompt does, stay while the shot flies, and tighten as it closes in **[P]**. Other homing attacks use the same marker. They do not show through walls **[P]**.
 
 ### Axe
 
