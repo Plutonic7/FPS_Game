@@ -46,7 +46,7 @@ APressurePlayerController::APressurePlayerController()
 	GrappleAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Grapple"));
 	AttackAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Attack"));
 	MeleeAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Melee"));
-	for (int32 i = 1; i <= 6; ++i)
+	for (int32 i = 1; i <= FPressureArsenalRules::NumSlots; ++i)
 	{
 		WeaponActions.Add(CreateDefaultSubobject<UInputAction>(*FString::Printf(TEXT("IA_Weapon%d"), i)));
 	}
@@ -194,7 +194,7 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(GrappleAction, Settings->GetKey(S::ActionGrapple));
 	Context->MapKey(AttackAction, Settings->GetKey(S::ActionAttack));
 	Context->MapKey(MeleeAction, Settings->GetKey(S::ActionMelee));
-	const FName SlotNames[] = { S::ActionWeapon1, S::ActionWeapon2, S::ActionWeapon3, S::ActionWeapon4, S::ActionWeapon5, S::ActionWeapon6 };
+	const FName SlotNames[] = { S::ActionWeapon1, S::ActionWeapon2, S::ActionWeapon3, S::ActionWeapon4, S::ActionWeapon5, S::ActionWeapon6, S::ActionWeapon7 };
 	for (int32 i = 0; i < WeaponActions.Num(); ++i)
 	{
 		Context->MapKey(WeaponActions[i], Settings->GetKey(SlotNames[i]));

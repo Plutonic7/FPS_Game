@@ -139,6 +139,7 @@ void APressureCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			EnhancedInputComponent->BindAction(PC->GetWeaponAction(3), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<3>);
 			EnhancedInputComponent->BindAction(PC->GetWeaponAction(4), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<4>);
 			EnhancedInputComponent->BindAction(PC->GetWeaponAction(5), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<5>);
+			EnhancedInputComponent->BindAction(PC->GetWeaponAction(6), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<6>);
 			EnhancedInputComponent->BindAction(PC->GetWeaponNextAction(), ETriggerEvent::Started, this, &APressureCharacter::WeaponNext);
 			EnhancedInputComponent->BindAction(PC->GetWeaponPrevAction(), ETriggerEvent::Started, this, &APressureCharacter::WeaponPrev);
 			EnhancedInputComponent->BindAction(PC->GetMeleeAction(), ETriggerEvent::Started, this, &APressureCharacter::MeleePressed);

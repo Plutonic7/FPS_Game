@@ -157,8 +157,8 @@ bool FRulesHeadStart::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesLit, "Pressure.Combo.Lit", RulesFlags)
 bool FRulesLit::RunTest(const FString&)
 {
-	const EW Starting[] = { EW::Saw, EW::Shotgun, EW::Knives, EW::Count, EW::Count, EW::Count };
-	const EW Full[] = { EW::Saw, EW::Shotgun, EW::Knives, EW::HandCannon, EW::Axe, EW::Railcannon };
+	const EW Starting[] = { EW::Saw, EW::Shotgun, EW::Knives, EW::ChainWhip, EW::Count, EW::Count, EW::Count };
+	const EW Full[] = { EW::Saw, EW::Shotgun, EW::Knives, EW::ChainWhip, EW::HandCannon, EW::Axe, EW::Railcannon };
 	auto Has = [](uint32 Mask, EW Attack) { return (Mask & FPressureRules::Bit(Attack)) != 0; };
 	FPressureComboState C = RulesAtC();
 	TestTrue(TEXT("nothing locked before the opening hit"), Has(C.Lit(Full, ~0u), EW::Railcannon));

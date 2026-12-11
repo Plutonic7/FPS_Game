@@ -354,7 +354,7 @@ struct FPressureComboState
 		{
 			if (Slots[i] != EPressureWeapon::Count && (Ready & FPressureRules::Bit(Slots[i])))
 			{
-				(i < 3 ? Basic : Heavy) |= FPressureRules::Bit(Slots[i]);
+				(i < 4 ? Basic : Heavy) |= FPressureRules::Bit(Slots[i]);
 			}
 		}
 		const uint32 All = Always | Basic | Heavy;

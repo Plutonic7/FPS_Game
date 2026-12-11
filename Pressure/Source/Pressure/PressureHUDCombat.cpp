@@ -521,7 +521,7 @@ void APressureHUD::DrawVitals()
 	const float Inner = W - 2.f * Pad;
 	Panel(X, Y, W, H, HudWithAlpha(HudPanelBg, 0.62f), HudRed);
 
-	// ---- six slots. Lit ones get a bright frame, a chevron and an aura that fades with the combo timer.
+	// ---- seven slots. Lit ones get a bright frame, a chevron and an aura that fades with the combo timer.
 	const float SlotW = Inner / FPressureArsenalRules::NumSlots;
 	const float Aura = Combo.bTree ? FMath::Clamp(Combo.TimeLeft / FPressureRules::ComboTime, 0.15f, 1.f) : 0.f;
 	for (int32 i = 0; i < FPressureArsenalRules::NumSlots; ++i)

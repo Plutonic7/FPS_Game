@@ -65,6 +65,7 @@ public:
 	static const FName ActionWeapon4;
 	static const FName ActionWeapon5;
 	static const FName ActionWeapon6;
+	static const FName ActionWeapon7;
 	static const FName ActionWeaponNext;
 	static const FName ActionWeaponPrev;
 

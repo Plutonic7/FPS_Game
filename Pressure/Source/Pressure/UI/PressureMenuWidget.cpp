@@ -317,12 +317,13 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddRow(P)->InitKey(LOCTEXT("KeyAttack", "Attack"), S::ActionAttack);
 		AddRow(P)->InitKey(LOCTEXT("KeyMelee", "Shoto / parry"), S::ActionMelee);
 		AddSectionHeader(P, LOCTEXT("Weapons", "WEAPONS"));
-		AddRow(P)->InitKey(LOCTEXT("KeyWeapon1", "Saw (1)"), S::ActionWeapon1);
-		AddRow(P)->InitKey(LOCTEXT("KeyWeapon2", "Shotgun (2)"), S::ActionWeapon2);
-		AddRow(P)->InitKey(LOCTEXT("KeyWeapon3", "Class weapon (3)"), S::ActionWeapon3);
-		AddRow(P)->InitKey(LOCTEXT("KeyWeapon4", "Earned weapon (4)"), S::ActionWeapon4);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon1", "Loadout weapon (1)"), S::ActionWeapon1);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon2", "Loadout weapon (2)"), S::ActionWeapon2);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon3", "Loadout weapon (3)"), S::ActionWeapon3);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon4", "Loadout weapon (4)"), S::ActionWeapon4);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeapon5", "Earned weapon (5)"), S::ActionWeapon5);
-		AddRow(P)->InitKey(LOCTEXT("KeyWeapon6", "Found weapon (6)"), S::ActionWeapon6);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon6", "Earned weapon (6)"), S::ActionWeapon6);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon7", "Found weapon (7)"), S::ActionWeapon7);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeaponNext", "Next weapon"), S::ActionWeaponNext);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeaponPrev", "Previous weapon"), S::ActionWeaponPrev);
 		P->AddChild(UPressureSettingRow::MakeText(WidgetTree,

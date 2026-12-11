@@ -73,7 +73,7 @@ void APressureCharacter::SetAdvanced(EPressureWeapon W)
 	}
 	const APressurePlayerState* State = GetPlayerState<APressurePlayerState>();
 	const EPressureWeapon Slots[FPressureArsenalRules::NumSlots] = { EPressureWeapon::Saw, EPressureWeapon::Shotgun,
-		FPressureRules::ClassBasic(LoadoutClass),
+		FPressureRules::ClassBasic(LoadoutClass), EPressureWeapon::Count,
 		State ? State->Intermediate0 : EPressureWeapon::Count, State ? State->Intermediate1 : EPressureWeapon::Count, W };
 	Arsenal->ServerSetSlots(Slots);
 }
