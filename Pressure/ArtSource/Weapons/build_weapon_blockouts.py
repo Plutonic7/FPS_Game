@@ -7,8 +7,7 @@ Writes next to this script:
   <Name>/<Name>.blend   one object named after the weapon, made of basic shapes; two flat materials (body, trim), no image textures
   <Name>/<Name>.png     a small workbench render, just to tell them apart
 
-These are NOT used in the game yet (the game still draws placeholder blocks). They are for checking proportions and
-silhouettes before anyone spends time on detail. Units are metres; the origin is the grip / attach point and +X is forward
+Also writes <Name>/SM_<Name>_Rough.fbx, which Scripts/import_weapon_blockouts.py brings into the game as the held placeholder. Units are metres; the origin is the grip / attach point and +X is forward
 (the barrel or blade points along +X, +Z is up). The Grapple and the retired Yoyo have their own files (build_weapons.py).
 """
 import math
@@ -202,6 +201,14 @@ WEAPONS = {
 }
 
 
+def export_fbx(obj, path):
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={"MESH"}, use_mesh_modifiers=True, mesh_smooth_type="FACE",
+                             apply_scale_options="FBX_SCALE_UNITS", axis_forward="X", axis_up="Z", bake_space_transform=True, add_leaf_bones=False)
+
+
 def render_preview(obj, path):
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_WORKBENCH"
@@ -234,6 +241,7 @@ def main():
         for image in list(bpy.data.images):  # the render leaves a "Render Result" image behind: not a texture
             bpy.data.images.remove(image)
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, name + ".blend"))
+        export_fbx(obj, os.path.join(folder, "SM_%s_Rough.fbx" % name))
         print("BLOCKOUT", name, "tris", sum(len(p.vertices) - 2 for p in obj.data.polygons), "dims", tuple(round(d, 3) for d in obj.dimensions))
 
 

@@ -159,6 +159,15 @@ void UPressureArsenalComponent::ShowWeapon()
 	USkeletalMesh* Module = FPackageName::DoesPackageExist(MeshPath) ? LoadObject<USkeletalMesh>(nullptr, *MeshPath) : nullptr;
 	BodyModule->SetSkeletalMesh(Module);
 	BodyBlock->SetVisibility(!Module);
+	// The held placeholder: the rough Blender model if it is imported, otherwise a scaled cube.
+	const FString Name = StaticEnum<EPressureWeapon>()->GetNameStringByValue(static_cast<int64>(Switch.Weapon));
+	const FString RoughPath = Switch.Weapon == EPressureWeapon::Grapple ? FString(TEXT("/Game/Pressure/Weapons/Grapple/SM_Grapple_L1"))
+		: FString::Printf(TEXT("/Game/Pressure/Arsenal/%s/SM_%s_Rough"), *Name, *Name);
+	UStaticMesh* Rough = FPackageName::DoesPackageExist(RoughPath) ? LoadObject<UStaticMesh>(nullptr, *RoughPath) : nullptr;
+	UStaticMesh* Shape = Rough ? Rough : LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	BlockScale = Rough ? FVector::OneVector : BlockSizes[static_cast<int32>(Switch.Weapon)] / 100.f;
+	ViewBlock->SetStaticMesh(Shape);
+	BodyBlock->SetStaticMesh(Shape);
 	const FString Deploy = AssetPath(Switch.Weapon, TEXT("A_"), TEXT("_Deploy"));
 	if (UAnimSequenceBase* Clip = Module && FPackageName::DoesPackageExist(Deploy) ? LoadObject<UAnimSequenceBase>(nullptr, *Deploy) : nullptr)
 	{
@@ -464,7 +473,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	}
 	if (ViewBlock && Switch.Weapon < EPressureWeapon::Count)
 	{
-		const FVector Full = BlockSizes[static_cast<int32>(Switch.Weapon)] / 100.f;
+		const FVector Full = BlockScale;
 		const float Alpha = GetSwitchAlpha();
 		const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
 		const bool bCalm = Settings && Settings->bReduceMotion;
