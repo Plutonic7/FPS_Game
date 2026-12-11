@@ -19,6 +19,16 @@ const FName UPressureGameUserSettings::ActionAttack(TEXT("Attack"));
 const FName UPressureGameUserSettings::ActionMelee(TEXT("Melee"));
 const FName UPressureGameUserSettings::ActionReload(TEXT("Reload"));
 const FName UPressureGameUserSettings::ActionDrop(TEXT("Drop"));
+const FName UPressureGameUserSettings::ActionHarpoon(TEXT("Harpoon"));
+const FName UPressureGameUserSettings::ActionWeapon1(TEXT("Weapon1"));
+const FName UPressureGameUserSettings::ActionWeapon2(TEXT("Weapon2"));
+const FName UPressureGameUserSettings::ActionWeapon3(TEXT("Weapon3"));
+const FName UPressureGameUserSettings::ActionWeapon4(TEXT("Weapon4"));
+const FName UPressureGameUserSettings::ActionWeapon5(TEXT("Weapon5"));
+const FName UPressureGameUserSettings::ActionWeapon6(TEXT("Weapon6"));
+const FName UPressureGameUserSettings::ActionWeapon7(TEXT("Weapon7"));
+const FName UPressureGameUserSettings::ActionWeaponNext(TEXT("WeaponNext"));
+const FName UPressureGameUserSettings::ActionWeaponPrev(TEXT("WeaponPrev"));
 
 UPressureGameUserSettings::UPressureGameUserSettings()
 {
@@ -69,7 +79,8 @@ void UPressureGameUserSettings::ResetPressureSettings()
 const TArray<FName>& UPressureGameUserSettings::GetRebindableActions()
 {
 	static const TArray<FName> Actions = {
-		ActionMoveForward, ActionMoveBackward, ActionMoveLeft, ActionMoveRight, ActionJump, ActionSlide, ActionDash, ActionGrapple, ActionAttack, ActionMelee, ActionReload, ActionDrop };
+		ActionMoveForward, ActionMoveBackward, ActionMoveLeft, ActionMoveRight, ActionJump, ActionSlide, ActionDash, ActionGrapple, ActionAttack, ActionMelee, ActionReload, ActionDrop,
+		ActionHarpoon, ActionWeapon1, ActionWeapon2, ActionWeapon3, ActionWeapon4, ActionWeapon5, ActionWeapon6, ActionWeapon7, ActionWeaponNext, ActionWeaponPrev };
 	return Actions;
 }
 
@@ -87,6 +98,16 @@ FKey UPressureGameUserSettings::GetDefaultKey(FName Action)
 	if (Action == ActionMelee)        return EKeys::V;
 	if (Action == ActionReload)       return EKeys::R;
 	if (Action == ActionDrop)         return EKeys::C;
+	if (Action == ActionHarpoon) return EKeys::F;
+	if (Action == ActionWeapon1) return EKeys::One;
+	if (Action == ActionWeapon2) return EKeys::Two;
+	if (Action == ActionWeapon3) return EKeys::Three;
+	if (Action == ActionWeapon4) return EKeys::Four;
+	if (Action == ActionWeapon5) return EKeys::Five;
+	if (Action == ActionWeapon6) return EKeys::Six;
+	if (Action == ActionWeapon7) return EKeys::Seven;
+	if (Action == ActionWeaponNext) return EKeys::MouseScrollUp;
+	if (Action == ActionWeaponPrev) return EKeys::MouseScrollDown;
 	return EKeys::Invalid;
 }
 

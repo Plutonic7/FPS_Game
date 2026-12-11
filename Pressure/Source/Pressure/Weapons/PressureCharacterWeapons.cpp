@@ -6,6 +6,11 @@
 //   don't see items (no third-person sockets).
 
 #include "PressureCharacter.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameModeBase.h"
+#include "TimerManager.h"
+#include "Weapons/PressureArsenalComponent.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -24,6 +29,7 @@
 
 namespace
 {
+	constexpr float RespawnDelay = 3.f;
 	constexpr float YoyoReachDistance = 450.f; // cm of string
 	constexpr float YoyoFlightScale = 2.f;     // the model is hand-sized; bigger in flight so it reads
 	constexpr float YoyoSpinDegPerSec = 2200.f;
@@ -156,25 +162,74 @@ void APressureCharacter::SyncLoadout()
 
 void APressureCharacter::AttackPressed()
 {
-	if (GetItemLevel(EPressureItem::Yoyo) == 0)
+	Arsenal->FirePressed();
+}
+
+void APressureCharacter::AttackReleased()
+{
+	Arsenal->FireReleased();
+}
+
+void APressureCharacter::SelectWeapon(int32 Slot)
+{
+	Arsenal->RequestSlot(static_cast<EPressureWeapon>(Slot));
+}
+
+void APressureCharacter::WeaponNext() { Arsenal->RequestCycle(1); }
+void APressureCharacter::WeaponPrev() { Arsenal->RequestCycle(-1); }
+
+// ---------------------------------------------------------------- death
+
+void APressureCharacter::Die()
+{
+	bDead = true;
+	OnRep_Dead();
+	FTimerHandle Handle;
+	GetWorldTimerManager().SetTimer(Handle, this, &APressureCharacter::Respawn, RespawnDelay, false);
+}
+
+void APressureCharacter::OnRep_Dead()
+{
+	if (!bDead)
 	{
-		MeleePressed();
 		return;
 	}
-	if (bAttacking || IsReloading())
+	Arsenal->FireReleased();
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (IsLocallyControlled())
 	{
+		bPunchQueued = false;
+		EndYoyoThrow();
+		DisableInput(Cast<APlayerController>(GetController()));
+	}
+	else
+	{
+		GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
+		GetMesh()->SetSimulatePhysics(true);
+	}
+}
+
+void APressureCharacter::Respawn()
+{
+	AController* MyController = GetController();
+	AGameModeBase* GameMode = GetWorld()->GetAuthGameMode();
+	const EPressureClass Class = LoadoutClass;
+	const int32 Grapple = GetItemLevel(EPressureItem::Grapple);
+	if (!MyController || !GameMode)
+	{
+		Destroy();
 		return;
 	}
-	if (YoyoAmmo <= 0)
+	MyController->UnPossess();
+	Destroy();
+	GameMode->RestartPlayer(MyController);
+	if (APressureCharacter* Fresh = Cast<APressureCharacter>(MyController->GetPawn()))
 	{
-		ReloadPressed();
-		return;
-	}
-	if (LoadedYoyoThrow && PlayArmClip(LoadedYoyoThrow, 1.f, true))
-	{
-		YoyoThrowStart = GetWorld()->GetTimeSeconds();
-		--YoyoAmmo;
-		StrikeDummy(500.f, INDEX_NONE);
+		Fresh->SetLoadoutClass(Class);
+		Fresh->ApplyItemUpgrade(EPressureItem::Grapple, Grapple);
+		Fresh->bLoadoutRestored = true; // or the loadout saved on the ship would overwrite this one
 	}
 }
 

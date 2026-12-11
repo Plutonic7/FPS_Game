@@ -317,6 +317,17 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddRow(P)->InitKey(LOCTEXT("KeyMelee", "Punch"), S::ActionMelee);
 		AddRow(P)->InitKey(LOCTEXT("KeyReload", "Reload"), S::ActionReload);
 		AddRow(P)->InitKey(LOCTEXT("KeyDrop", "Drop weapon"), S::ActionDrop);
+		AddSectionHeader(P, LOCTEXT("Weapons", "WEAPONS"));
+		AddRow(P)->InitKey(LOCTEXT("KeyHarpoon", "Harpoon"), S::ActionHarpoon);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon1", "Saw-Arm (1)"), S::ActionWeapon1);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon2", "Hand Cannon (2)"), S::ActionWeapon2);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon3", "Shotgun (3)"), S::ActionWeapon3);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon4", "Super Shotgun (4)"), S::ActionWeapon4);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon5", "Nailgun (5)"), S::ActionWeapon5);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon6", "Rocket Arm (6)"), S::ActionWeapon6);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon7", "Railcannon (7)"), S::ActionWeapon7);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeaponNext", "Next weapon"), S::ActionWeaponNext);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeaponPrev", "Previous weapon"), S::ActionWeaponPrev);
 		P->AddChild(UPressureSettingRow::MakeText(WidgetTree,
 			LOCTEXT("PadNote", "Controller: A jump, B slide, X dash, LB grapple, RT attack, R3 punch, D-pad right reload, D-pad down drop, Start menu (not rebindable yet)"), 13, TextDim));
 	}

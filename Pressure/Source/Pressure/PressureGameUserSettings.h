@@ -61,6 +61,16 @@ public:
 	static const FName ActionMelee;
 	static const FName ActionReload;
 	static const FName ActionDrop;
+	static const FName ActionHarpoon;
+	static const FName ActionWeapon1;
+	static const FName ActionWeapon2;
+	static const FName ActionWeapon3;
+	static const FName ActionWeapon4;
+	static const FName ActionWeapon5;
+	static const FName ActionWeapon6;
+	static const FName ActionWeapon7;
+	static const FName ActionWeaponNext;
+	static const FName ActionWeaponPrev;
 
 	/** Default key for an action (used for "Reset to defaults" and missing entries). */
 	static FKey GetDefaultKey(FName Action);

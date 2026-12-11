@@ -87,4 +87,29 @@ bool FArsenalKills::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalSwitch, "Pressure.Arsenal.SwitchCancelsPending", ArsenalFlags)
+bool FArsenalSwitch::RunTest(const FString&)
+{
+	FPressureSwitchState S;
+	S.Start(EPressureWeapon::Railcannon, 10.f);
+	S.bChargeUpPending = true;
+	S.Start(EPressureWeapon::Shotgun, 11.f);
+	TestFalse(TEXT("the pending charge-up is dropped"), S.bChargeUpPending);
+	TestTrue(TEXT("now holding the shotgun"), S.Weapon == EPressureWeapon::Shotgun);
+	TestFalse(TEXT("still transforming"), S.CanFire(11.11f));
+	TestTrue(TEXT("may fire before the transform ends"), S.CanFire(11.13f));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalFireRate, "Pressure.Arsenal.ServerFireRate", ArsenalFlags)
+bool FArsenalFireRate::RunTest(const FString&)
+{
+	float Next = 0.f;
+	TestTrue(TEXT("first shot"), FPressureArsenalRules::TakeShot(Next, 10.f, 1.f));
+	TestFalse(TEXT("spam is refused"), FPressureArsenalRules::TakeShot(Next, 10.1f, 1.f));
+	TestTrue(TEXT("a shot arriving a little early (jitter) counts"), FPressureArsenalRules::TakeShot(Next, 10.7f, 1.f));
+	TestFalse(TEXT("but early shots don't add up to a faster gun"), FPressureArsenalRules::TakeShot(Next, 11.2f, 1.f));
+	return true;
+}
+
 #endif

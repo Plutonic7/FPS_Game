@@ -42,6 +42,33 @@ struct PRESSURE_API FPressureArsenalRules
 		constexpr int32 N = static_cast<int32>(EPressureWeapon::Count);
 		return static_cast<EPressureWeapon>(((static_cast<int32>(From) + Dir) % N + N) % N);
 	}
+
+	/** Server rate limit. A shot may arrive half an interval early (network jitter), but early shots don't add up. */
+	static bool TakeShot(float& NextShot, float Now, float Interval)
+	{
+		if (Now < NextShot - Interval * 0.5f)
+		{
+			return false;
+		}
+		NextShot = FMath::Max(NextShot, Now) + Interval;
+		return true;
+	}
+};
+
+/** What is on the arm and since when. Switching drops anything that was about to fire. */
+struct FPressureSwitchState
+{
+	EPressureWeapon Weapon = EPressureWeapon::HandCannon;
+	float StartTime = -100.f;
+	bool bChargeUpPending = false;
+
+	void Start(EPressureWeapon W, float Now)
+	{
+		Weapon = W;
+		StartTime = Now;
+		bChargeUpPending = false;
+	}
+	bool CanFire(float Now) const { return Now - StartTime >= FPressureArsenalRules::FireAllowedAfter - KINDA_SMALL_NUMBER; }
 };
 
 /** Charges for the power weapons. Starts full; damage dealt and kills refill. */

@@ -9,6 +9,8 @@
 #include "Weapons/PressureLoadout.h"
 #include "PressureCharacter.generated.h"
 
+class UPressureArsenalComponent;
+
 class UInputComponent;
 class USkeletalMeshComponent;
 class UCameraComponent;
@@ -273,6 +275,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Pressure|Health") float GetHealth() const { return Health; }
 	UFUNCTION(BlueprintPure, Category="Pressure|Health") float GetMaxHealth() const { return MaxHealth; }
+	bool IsDead() const { return bDead; }
+	UPressureArsenalComponent* GetArsenal() const { return Arsenal; }
 
 	// ---------------------------------------------------------------- items + inspect (PressureCharacterItems.cpp)
 
@@ -398,6 +402,19 @@ private:
 	void PlayPunch();
 	/** Counts a hit on the training dummy for the combo meter, if you're close enough and facing it. */
 	void StrikeDummy(float Range, int32 Punch);
+	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
+	TObjectPtr<UPressureArsenalComponent> Arsenal;
+	void AttackReleased();
+	template <int32 Slot> void WeaponKey() { SelectWeapon(Slot); }
+	void SelectWeapon(int32 Slot);
+	void WeaponNext();
+	void WeaponPrev();
+	void Die();
+	void Respawn();
+	UPROPERTY(ReplicatedUsing=OnRep_Dead)
+	bool bDead = false;
+	UFUNCTION()
+	void OnRep_Dead();
 	UFUNCTION(Server, Reliable)
 	void ServerDropWeapon();
 	/** Suit colours on every mesh of yours, matching the class bay you picked. */

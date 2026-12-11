@@ -47,6 +47,13 @@ APressurePlayerController::APressurePlayerController()
 	MeleeAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Melee"));
 	ReloadAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Reload"));
 	DropAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Drop"));
+	HarpoonAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Harpoon"));
+	for (int32 i = 1; i <= 7; ++i)
+	{
+		WeaponActions.Add(CreateDefaultSubobject<UInputAction>(*FString::Printf(TEXT("IA_Weapon%d"), i)));
+	}
+	WeaponNextAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_WeaponNext"));
+	WeaponPrevAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_WeaponPrev"));
 	MenuAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Menu"));
 }
 
@@ -170,6 +177,14 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(MeleeAction, Settings->GetKey(S::ActionMelee));
 	Context->MapKey(ReloadAction, Settings->GetKey(S::ActionReload));
 	Context->MapKey(DropAction, Settings->GetKey(S::ActionDrop));
+	Context->MapKey(HarpoonAction, Settings->GetKey(S::ActionHarpoon));
+	const FName SlotNames[] = { S::ActionWeapon1, S::ActionWeapon2, S::ActionWeapon3, S::ActionWeapon4, S::ActionWeapon5, S::ActionWeapon6, S::ActionWeapon7 };
+	for (int32 i = 0; i < WeaponActions.Num(); ++i)
+	{
+		Context->MapKey(WeaponActions[i], Settings->GetKey(SlotNames[i]));
+	}
+	Context->MapKey(WeaponNextAction, Settings->GetKey(S::ActionWeaponNext));
+	Context->MapKey(WeaponPrevAction, Settings->GetKey(S::ActionWeaponPrev));
 
 	// Fixed: arrow keys, mouse look, menu.
 	MapMove(EKeys::Up, true, false);
@@ -197,6 +212,9 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(MeleeAction, EKeys::Gamepad_RightThumbstick);
 	Context->MapKey(ReloadAction, EKeys::Gamepad_DPad_Right);
 	Context->MapKey(DropAction, EKeys::Gamepad_DPad_Down);
+	Context->MapKey(HarpoonAction, EKeys::Gamepad_RightShoulder);
+	Context->MapKey(WeaponNextAction, EKeys::Gamepad_DPad_Up);
+	Context->MapKey(WeaponPrevAction, EKeys::Gamepad_DPad_Left);
 	Context->MapKey(MenuAction, EKeys::Gamepad_Special_Right);
 
 	RuntimeMappingContext = Context;

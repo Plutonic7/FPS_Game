@@ -34,6 +34,14 @@ public:
 	UInputAction* GetMeleeAction() const { return MeleeAction; }
 	UInputAction* GetReloadAction() const { return ReloadAction; }
 	UInputAction* GetDropAction() const { return DropAction; }
+	UPROPERTY() TObjectPtr<UInputAction> HarpoonAction;
+	UPROPERTY() TArray<TObjectPtr<UInputAction>> WeaponActions;
+	UPROPERTY() TObjectPtr<UInputAction> WeaponNextAction;
+	UPROPERTY() TObjectPtr<UInputAction> WeaponPrevAction;
+	UInputAction* GetHarpoonAction() const { return HarpoonAction; }
+	UInputAction* GetWeaponAction(int32 Slot) const { return WeaponActions[Slot]; }
+	UInputAction* GetWeaponNextAction() const { return WeaponNextAction; }
+	UInputAction* GetWeaponPrevAction() const { return WeaponPrevAction; }
 
 	/** F6: reload the test arena (the ship hub it used to return to was removed). Does nothing aboard a ship hub. */
 	void ReturnToShip();
