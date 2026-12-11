@@ -17,6 +17,7 @@
 #include "PressureCharacter.h"
 #include "PressureHUD.h"
 #include "Weapons/PressureArsenalSockets.h"
+#include "Weapons/PressureBlood.h"
 #include "Weapons/PressureProjectile.h"
 
 namespace
@@ -359,8 +360,14 @@ void UPressureArsenalComponent::ServerDamage(AActor* Victim, float Amount, const
 	const float Done = UGameplayStatics::ApplyPointDamage(Victim, Amount, Dir, Hit, Owner->GetController(), Owner, UDamageType::StaticClass());
 	if (Done > 0.f)
 	{
+		MulticastBlood(Hit.ImpactPoint, -Dir, Done, Fighter && Fighter->IsDead());
 		ServerReportHit(Victim, FMath::Min(Done, Before), Fighter && Fighter->IsDead(), bHeadshot, W, bStylish);
 	}
+}
+
+void UPressureArsenalComponent::MulticastBlood_Implementation(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, float Damage, bool bKill)
+{
+	APressureBlood::Spray(GetWorld(), Point, Normal, Damage, bKill);
 }
 
 void UPressureArsenalComponent::ServerReportHit(AActor* Victim, float Amount, bool bKill, bool bHeadshot, EPressureWeapon W, bool bStylish)

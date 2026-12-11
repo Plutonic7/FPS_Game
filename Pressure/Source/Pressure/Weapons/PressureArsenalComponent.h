@@ -61,6 +61,8 @@ private:
 	void ClientHit(bool bKill, bool bHeadshot, bool bAirborne, EPressureWeapon W);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastFired(EPressureWeapon W);
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastBlood(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, float Damage, bool bKill);
 
 	UPROPERTY(ReplicatedUsing=OnRep_Current) EPressureWeapon Current = EPressureWeapon::HandCannon;
 	UPROPERTY(ReplicatedUsing=OnRep_Charges) TArray<uint8> RepCharges;
