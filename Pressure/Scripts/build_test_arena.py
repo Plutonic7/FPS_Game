@@ -254,11 +254,13 @@ CYAN = (40, 220, 255)
 
 def sign(text, x, y, z, folder, facing="-X", size=50.0, color=ORANGE, floor=False):
     """Text readable from the `facing` side ('-X' = from the west, where you spawn). floor=True lays it
-    on the ground. Uses the engine's default font on purpose: no dependency on the game's UI fonts."""
+    on the ground. Always the game's own font (Scripts/import_fonts.py bakes it)."""
     rot = unreal.Rotator(roll=0, pitch=90 if floor else 0, yaw=FACING[facing])
     actor = actors.spawn_actor_from_class(unreal.TextRenderActor, unreal.Vector(x, y, z), rot)
     tr = actor.text_render
     tr.set_text(text)
+    face = "F_PressureTitle" if size >= 60 else "F_PressureSolid"
+    tr.set_font(unreal.load_asset("/Game/Pressure/Fonts/" + face))
     tr.set_world_size(size)
     tr.set_horizontal_alignment(unreal.HorizTextAligment.EHTA_CENTER)
     tr.set_vertical_alignment(unreal.VerticalTextAligment.EVRTA_TEXT_CENTER)

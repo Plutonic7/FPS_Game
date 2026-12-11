@@ -300,7 +300,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		const float Base = S(66.f);
 		const float Size = FMath::Min(Base, Base * Inner / FMath::Max(1.f, Measure(Word, Base, true).X));
 		Glow(X + S(14.f), Y + S(24.f), Inner, S(56.f), HudWithAlpha(HudRed, 0.35f), S(14.f));
-		BigText(Word, X + S(14.f) + Inner * 0.5f + Shake.X, Y + S(58.f) - 0.15f * Size + Shake.Y, Size, RankColor, 1, Pop, S(4.f));
+		BigText(Word, X + S(14.f) + Inner * 0.5f + Shake.X, Y + S(58.f) + Shake.Y, Size, RankColor, 1, Pop, S(4.f));
 	}
 	else
 	{
@@ -309,8 +309,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		const float LetterBox = S(118.f);
 		const float Base = S(80.f);
 		const float Size = FMath::Min(Base, Base * LetterBox / FMath::Max(1.f, Measure(Letter, Base, true).X));
-		// BigText centres the line box; Anton capitals sit ~0.15 x size below its middle.
-		const FVector2D LC(X + S(14.f) + LetterBox * 0.5f + Shake.X, Y + S(58.f) - 0.15f * Size + Shake.Y);
+		const FVector2D LC(X + S(14.f) + LetterBox * 0.5f + Shake.X, Y + S(58.f) + Shake.Y);
 		// A blood-red offset copy behind the letter gives it a hard, printed edge.
 		BigText(Letter, LC.X + S(5.f), LC.Y + S(4.f), Size, HudWithAlpha(HudBlood, 0.9f), 1, Pop, 0.f);
 		BigText(Letter, LC.X, LC.Y, Size, RankColor, 1, Pop, 0.f);
@@ -320,8 +319,8 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		const float WordRoom = X + W - S(14.f) - WordX;
 		const float WordBase = S(30.f);
 		const float WordSize = FMath::Min(WordBase, WordBase * WordRoom / FMath::Max(1.f, Measure(Word, WordBase, true).X));
-		Text(Word, WordX + Shake.X * 0.5f, Y + S(66.f) - 0.9f * WordSize, WordSize, RankColor, 0, true);
-		Text(TEXT("STYLE"), WordX, Y + S(30.f) - 0.72f * S(15.f), S(15.f), HudLabel);
+		Text(Word, WordX + Shake.X * 0.5f, Y + S(66.f) - 0.76f * WordSize, WordSize, RankColor, 0, true);
+		Text(TEXT("STYLE"), WordX, Y + S(30.f) - 0.76f * S(15.f), S(15.f), HudLabel);
 	}
 
 	// The draining bar: rank colour on black, a white head, a red flash when a rank is lost.
@@ -533,10 +532,8 @@ void APressureHUD::DrawVitals()
 	const bool bLow = Fraction <= 0.3f;
 	DrawDamageFlash(Fraction);
 
-	// Rows are placed by the centre of their capitals (measured): Anton caps are ~1.1 x size tall,
-	// centred ~0.9 x size below the draw point; VT323 capitals are centred ~0.72 x size down.
-	auto DisplayTop = [](float CapCentre, float Size) { return CapCentre - 0.9f * Size; };
-	auto BodyTop = [](float CapCentre, float Size) { return CapCentre - 0.72f * Size; };
+	// Rows are placed by the centre of their capitals, ~0.76 x size below the draw point in both PressureTech weights.
+	auto CapTop = [](float CapCentre, float Size) { return CapCentre - 0.76f * Size; };
 
 	const float Margin = S(32.f);
 	const float W = S(400.f);
@@ -554,7 +551,7 @@ void APressureHUD::DrawVitals()
 	const FLinearColor VariantColors[] = { HudWhite, HudHeatOrange, HudRed, HudGold };
 	const FLinearColor Variant = VariantColors[FMath::Clamp(YoyoLevel, 0, 3)];
 	DrawRect(Variant, X + Pad, WeaponMid - S(6.f), S(12.f), S(12.f));
-	Text(YoyoLevel > 0 ? TEXT("TWIN ORBIT") : TEXT("FISTS"), X + Pad + S(20.f), DisplayTop(WeaponMid, S(24.f)), S(24.f), HudWhite, 0, true);
+	Text(YoyoLevel > 0 ? TEXT("TWIN ORBIT") : TEXT("FISTS"), X + Pad + S(20.f), CapTop(WeaponMid, S(24.f)), S(24.f), HudWhite, 0, true);
 	if (YoyoLevel > 0)
 	{
 		const int32 Ammo = Character->GetYoyoAmmo();
@@ -569,14 +566,14 @@ void APressureHUD::DrawVitals()
 		}
 		const bool bReloading = Character->IsReloading();
 		const FString Sub = bReloading ? FString(TEXT("RELOADING")) : FString::Printf(TEXT("V%d"), YoyoLevel);
-		Text(Sub, PipX - S(10.f), BodyTop(WeaponMid, S(15.f)), S(15.f),
+		Text(Sub, PipX - S(10.f), CapTop(WeaponMid, S(15.f)), S(15.f),
 			bReloading ? HudWithAlpha(HudHeatOrange, 0.6f + 0.4f * FMath::Sin(Time * 14.f)) : HudWithAlpha(Variant, 0.9f), 2);
 	}
 	else
 	{
 		const FString Key = Settings ? Settings->GetKey(UPressureGameUserSettings::ActionMelee).GetDisplayName(false).ToString().ToUpper() : FString();
 		Text(Key.IsEmpty() ? FString(TEXT("3 HIT CHAIN")) : FString::Printf(TEXT("[%s]  3 HIT CHAIN"), *Key),
-			X + W - Pad, BodyTop(WeaponMid, S(15.f)), S(15.f), HudLabel, 2);
+			X + W - Pad, CapTop(WeaponMid, S(15.f)), S(15.f), HudLabel, 2);
 	}
 	DrawRect(HudDim, X + Pad, Y + S(42.f), Inner, FMath::Max(1.f, S(1.f)));
 
@@ -587,7 +584,7 @@ void APressureHUD::DrawVitals()
 	const float BarH = S(32.f);
 	const float LowPulse = bLow ? 0.5f + 0.5f * FMath::Sin(Time * 9.f) : 0.f;
 	const FLinearColor NumberColor = bLow ? FMath::Lerp(HudRed, HudWhite, LowPulse) : HudWhite;
-	Text(FString::FromInt(FMath::CeilToInt(Health)), BarX - S(10.f), DisplayTop(BarY + BarH * 0.5f, S(40.f)), S(40.f), NumberColor, 2, true);
+	Text(FString::FromInt(FMath::CeilToInt(Health)), BarX - S(10.f), CapTop(BarY + BarH * 0.5f, S(40.f)), S(40.f), NumberColor, 2, true);
 
 	DrawRect(HudWithAlpha(FLinearColor::Black, 0.85f), BarX, BarY, BarW, BarH);
 	const float TrailFrac = FMath::Clamp(HealthTrail / MaxHealth, Fraction, 1.f);
