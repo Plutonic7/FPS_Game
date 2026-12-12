@@ -20,6 +20,7 @@
 #include "PressurePlayerController.h"
 #include "PressureHUD.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
@@ -102,6 +103,16 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	GrappleRope->SetUsingAbsoluteRotation(true);
 	GrappleRope->SetUsingAbsoluteScale(true);
 	GrappleRope->SetHiddenInGame(true);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> LinkMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	GrappleLinks = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Grapple Links"));
+	GrappleLinks->SetupAttachment(GetCapsuleComponent());
+	GrappleLinks->SetStaticMesh(LinkMesh.Object);
+	GrappleLinks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	GrappleLinks->SetCastShadow(false);
+	GrappleLinks->SetUsingAbsoluteLocation(true);
+	GrappleLinks->SetUsingAbsoluteRotation(true);
+	GrappleLinks->SetUsingAbsoluteScale(true);
+	GrappleLinks->SetHiddenInGame(true);
 
 	InitItemComponents(); // upgradable item models on the arms (PressureCharacterItems.cpp)
 }
@@ -499,6 +510,7 @@ void APressureCharacter::UpdateGrappleRope()
 	if (!bGrappling)
 	{
 		GrappleRope->SetHiddenInGame(true);
+		GrappleLinks->SetHiddenInGame(true);
 		return;
 	}
 
@@ -517,16 +529,30 @@ void APressureCharacter::UpdateGrappleRope()
 	if (Length < 1.f)
 	{
 		GrappleRope->SetHiddenInGame(true);
+		GrappleLinks->SetHiddenInGame(true);
 		return;
 	}
 	if (!bRopeStyled)
 	{
 		bRopeStyled = true;
-		if (UMaterialInterface* Style = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Effects/M_GrappleRope"))) { GrappleRope->SetMaterial(0, Style); }
+		if (UMaterialInterface* Style = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Effects/M_GrappleRope"))) { GrappleRope->SetMaterial(0, Style); GrappleLinks->SetMaterial(0, Style); }
 	}
 	GrappleRope->SetWorldLocationAndRotation(Start + Span * 0.5f, FRotationMatrix::MakeFromZ(Span / Length).Rotator());
-	GrappleRope->SetWorldScale3D(FVector(GrappleRopeThickness / 100.f, GrappleRopeThickness / 100.f, Length / 100.f));
+	GrappleRope->SetWorldScale3D(FVector(GrappleRopeThickness * 0.35f / 100.f, GrappleRopeThickness * 0.35f / 100.f, Length / 100.f));
 	GrappleRope->SetHiddenInGame(false);
+
+	// Glowing links, each turned a quarter turn from the last so the chain reads from every side.
+	constexpr float Spacing = 15.f;
+	const FVector Dir = Span / Length;
+	const FQuat Aim = FRotationMatrix::MakeFromZ(Dir).ToQuat();
+	const int32 Links = FMath::Clamp(FMath::FloorToInt(Length / Spacing), 2, 240);
+	GrappleLinks->ClearInstances();
+	for (int32 i = 0; i < Links; ++i)
+	{
+		const FQuat Turn = Aim * FQuat(FVector::UpVector, (i % 2) * HALF_PI);
+		GrappleLinks->AddInstance(FTransform(Turn, Start + Dir * (Spacing * (i + 0.5f)), FVector(0.07f, 0.03f, 0.2f)), true);
+	}
+	GrappleLinks->SetHiddenInGame(false);
 }
 
 bool APressureCharacter::CanJumpInternal_Implementation() const

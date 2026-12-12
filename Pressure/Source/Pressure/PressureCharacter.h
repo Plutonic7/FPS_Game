@@ -120,6 +120,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category="Pressure|Grapple")
 	TObjectPtr<UStaticMeshComponent> GrappleRope;
 
+	/** The cable drawn as a chain of glowing links around a thin core (it was a plain cylinder). */
+	UPROPERTY(VisibleAnywhere, Category="Pressure|Grapple")
+	TObjectPtr<class UInstancedStaticMeshComponent> GrappleLinks;
+
 	/** Rope thickness (cm). */
 	UPROPERTY(EditAnywhere, Category="Pressure|Grapple")
 	float GrappleRopeThickness = 3.f;
