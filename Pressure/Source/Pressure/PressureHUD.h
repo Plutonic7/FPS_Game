@@ -156,6 +156,9 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudChrome; // the vitals' frames and glow (ArtSource/UI/HudReference.png)
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGlass;  // a dark backing under them
+	float VitalsLastHealth = -1.f;   // the vitals shake when this drops
+	float VitalsShakeStart = -10.f;
+	float VitalsShakeAmp = 0.f;
 	UPROPERTY(Transient) TObjectPtr<USceneCaptureComponent2D> MinimapCapture;
 	UPROPERTY(Transient) TObjectPtr<UTextureRenderTarget2D> MinimapTarget;
 

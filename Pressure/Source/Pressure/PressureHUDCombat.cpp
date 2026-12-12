@@ -800,11 +800,26 @@ void APressureHUD::DrawVitals()
 	// The whole block is turned a couple of degrees about its bottom left corner so it sits in the scene instead of looking pasted on.
 	constexpr float TiltDegrees = -2.f;
 	const FVector2D Pivot = Origin + FVector2D(45.f, 600.f) * K;
+	// A little shake: a faint idle tremble, a kick when you are hurt, and a small bump when you pick a weapon. None with Reduce motion.
+	if (VitalsLastHealth >= 0.f && Health < VitalsLastHealth - 0.5f)
+	{
+		VitalsShakeStart = Time;
+		VitalsShakeAmp = FMath::Clamp((VitalsLastHealth - Health) / 40.f, 0.35f, 1.f);
+	}
+	VitalsLastHealth = Health;
+	FVector2D Shake = FVector2D::ZeroVector;
+	if (!bCalm)
+	{
+		const float Hurt = FMath::Square(FMath::Clamp(1.f - (Time - VitalsShakeStart) / 0.35f, 0.f, 1.f)) * VitalsShakeAmp;
+		const float Pick = FMath::Square(FMath::Clamp(1.f - Arsenal->GetSwitchAge() / 0.2f, 0.f, 1.f));
+		const float Amp = S(0.7f) + S(6.f) * Hurt + S(2.f) * Pick;
+		Shake = FVector2D(Amp * (FMath::Sin(Time * 47.f) + 0.6f * FMath::Sin(Time * 83.f + 1.f)), Amp * (FMath::Sin(Time * 59.f + 2.f) + 0.6f * FMath::Sin(Time * 71.f)));
+	}
 	const float Cs = FMath::Cos(FMath::DegreesToRadians(TiltDegrees)), Sn = FMath::Sin(FMath::DegreesToRadians(TiltDegrees));
 	auto P = [&](float x, float y)
 	{
 		const FVector2D d = Origin + FVector2D(x, y) * K - Pivot;
-		return Pivot + FVector2D(d.X * Cs - d.Y * Sn, d.X * Sn + d.Y * Cs);
+		return Pivot + Shake + FVector2D(d.X * Cs - d.Y * Sn, d.X * Sn + d.Y * Cs);
 	};
 	// A vertical slice of a texture (u0..u1 of the picture), tilted like everything else.
 	auto Strip = [&](UTexture2D* Tex, float u0, float u1, const FLinearColor& Tint, bool bAdditive)
