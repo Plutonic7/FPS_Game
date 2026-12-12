@@ -42,8 +42,7 @@ namespace
 	constexpr float SuperJumpWindow = 0.9f; // seconds to press jump after the dash
 	constexpr float SuperJumpSpeed = 2100.f;
 	constexpr float DashRadius = 90.f;
-	constexpr float DashExitSpeed = 60.f;   // nearly stopped after the cut, so the super jump has time to be pressed
-	constexpr float DashStuckTime = 0.3f;  // the blade sticks in the first enemy
+	constexpr float DashStuckTime = 0.15f;  // the blade sticks in the first enemy
 
 	// Placeholder block per weapon (cm: length, width, height), so you can tell them apart until the art exists.
 	const FVector BlockSizes[] = { {26, 3, 18}, {34, 7, 7}, {30, 14, 9}, {38, 18, 10}, {30, 12, 16}, {48, 14, 14}, {60, 8, 6},
@@ -434,7 +433,7 @@ void UPressureArsenalComponent::FirePressed()
 	}
 	else if (!Owner->GetCombo()->CanUse(Switch.Weapon))
 	{
-		HUD->ShowNotice(TEXT("LOCKED  Â·  USE A LIT WEAPON"));
+		HUD->ShowNotice(TEXT("LOCKED  Ã‚Â·  USE A LIT WEAPON"));
 	}
 	else if (FPressureArsenalRules::Spec(Switch.Weapon).MaxCharges > 0 && Charges.Get(Switch.Weapon) <= 0)
 	{
@@ -859,9 +858,9 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 	const float Speed = Distance / DashTime;
 	const bool bStuck = FirstHitAt >= 0.f && FirstHitAt < Distance - 50.f;
 	const float TimeToHit = bStuck ? FMath::Max(FirstHitAt, 40.f) / Speed : DashTime;
-	// After the hit you drag through slowly (a third of the speed, never longer than 0.25 s), not out the other side at full tilt.
-	const float AfterSpeed = Speed * 0.33f;
-	const float AfterTime = bStuck ? FMath::Min(0.25f, (Distance - FirstHitAt) / AfterSpeed) : 0.f;
+	// After the freeze you rip through at full speed and keep your momentum out the other side.
+	const float AfterSpeed = Speed;
+	const float AfterTime = bStuck ? (Distance - FirstHitAt) / AfterSpeed : 0.f;
 	const float Total = bStuck ? TimeToHit + DashStuckTime + AfterTime : DashTime;
 	Owner->ServerLaunch(Dir * Speed, Total + 0.15f); // through them, not into them
 	UWorld* World = GetWorld();
@@ -877,7 +876,6 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 		{
 			if (APressureCharacter* Me = Character())
 			{
-				Me->ServerLaunch(Dir * DashExitSpeed);
 				ServerSuperJumpUntil = GetWorld()->GetTimeSeconds() + SuperJumpWindow + 0.3f;
 				ClientSuperJumpWindow(SuperJumpWindow); // press jump now for the super jump
 			}
