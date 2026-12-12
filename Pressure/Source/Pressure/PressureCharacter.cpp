@@ -244,6 +244,7 @@ const TCHAR* APressureCharacter::SfxAssetName(ESfx Sfx)
 	case ESfx::WallRunLoop:    return TEXT("S_WallRunLoop");
 	case ESfx::BarGrab:        return TEXT("S_BarGrab");
 	case ESfx::JumpPad:        return TEXT("Movement/S_JumpPad");
+	case ESfx::GrappleHit:     return TEXT("Movement/S_GrappleHit");
 	default:                   return TEXT("");
 	}
 }
@@ -435,7 +436,7 @@ void APressureCharacter::UpdateMovementSounds()
 	if (bMantling && !bWasMantling)       { PlaySfx(ESfx::Mantle, 0.8f); }
 	if (bOnBar && !bWasOnBar)             { PlaySfx(ESfx::BarGrab, 0.8f, FMath::FRandRange(0.95f, 1.05f)); }
 	if (bDashing && !bWasDashing)         { PlaySfx(ESfx::Dash, 0.8f); }
-	if (bGrappling && !bWasGrappling)     { PlaySfx(ESfx::GrappleFire, 0.8f); }
+	if (bGrappling && !bWasGrappling)     { PlaySfx(PressureMovement->GetGrappleState().bEnemy ? ESfx::GrappleHit : ESfx::GrappleFire, 0.9f); }
 	if (!bGrappling && bWasGrappling)     { PlaySfx(ESfx::GrappleRelease, 0.6f); }
 
 	bWasSliding = bSliding;
@@ -517,6 +518,11 @@ void APressureCharacter::UpdateGrappleRope()
 	{
 		GrappleRope->SetHiddenInGame(true);
 		return;
+	}
+	if (!bRopeStyled)
+	{
+		bRopeStyled = true;
+		if (UMaterialInterface* Style = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Effects/M_GrappleRope"))) { GrappleRope->SetMaterial(0, Style); }
 	}
 	GrappleRope->SetWorldLocationAndRotation(Start + Span * 0.5f, FRotationMatrix::MakeFromZ(Span / Length).Rotator());
 	GrappleRope->SetWorldScale3D(FVector(GrappleRopeThickness / 100.f, GrappleRopeThickness / 100.f, Length / 100.f));
