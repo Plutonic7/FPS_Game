@@ -10,7 +10,7 @@ import unreal
 SRC = os.path.join(unreal.Paths.project_dir(), "ArtSource", "UI")
 DEST = "/Game/Pressure/UI"
 
-for name in ("T_HudChrome", "T_HudGlass"):
+for name in ("T_HudChrome", "T_HudGold", "T_HudGlass"):
     task = unreal.AssetImportTask()
     task.set_editor_property("filename", os.path.join(SRC, name + ".png"))
     task.set_editor_property("destination_path", DEST)
