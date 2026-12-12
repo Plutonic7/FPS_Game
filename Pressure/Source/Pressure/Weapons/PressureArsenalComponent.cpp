@@ -220,6 +220,21 @@ float UPressureArsenalComponent::GetSwingSpeedScale() const
 void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 {
 	FireSwingStart = GetWorld() ? GetWorld()->GetTimeSeconds() : -10.f;
+	{
+		struct FFireSound { const TCHAR* Name; float Pitch; };
+		static const FFireSound Sounds[] = { {TEXT("S_Shot"), 0.9f}, {TEXT("S_Shot"), 0.75f}, {TEXT("S_Blast"), 1.f}, {TEXT("S_Blast"), 0.75f}, {TEXT("S_Shot"), 1.5f}, {TEXT("S_Blast"), 0.6f},
+			{TEXT("S_Rail"), 1.f}, {TEXT("S_Throw"), 1.2f}, {TEXT("S_Whip"), 1.f}, {TEXT("S_Flame"), 1.f}, {TEXT("S_Throw"), 0.7f}, {TEXT("S_Throw"), 1.6f}, {TEXT("S_Heavy"), 1.f} };
+		const int32 I = static_cast<int32>(W);
+		const APressureCharacter* Shooter = Character();
+		if (I < UE_ARRAY_COUNT(Sounds) && Shooter && GetWorld() && GetNetMode() != NM_DedicatedServer) // the Shoto has its own (ParrySwipe)
+		{
+			if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, *(FString(TEXT("/Game/Pressure/Audio/Weapons/")) + Sounds[I].Name)))
+			{
+				if (Shooter->IsLocallyControlled()) { UGameplayStatics::PlaySound2D(this, Sound, 0.9f, Sounds[I].Pitch); }
+				else { UGameplayStatics::PlaySoundAtLocation(this, Sound, Shooter->GetActorLocation(), 0.8f, Sounds[I].Pitch); }
+			}
+		}
+	}
 	const FString Path = AssetPath(W, TEXT("A_"), TEXT("_Fire"));
 	if (BodyModule && BodyModule->GetSkeletalMeshAsset() && FPackageName::DoesPackageExist(Path))
 	{
@@ -497,6 +512,10 @@ void UPressureArsenalComponent::ParrySwipe() const
 {
 	ShotoSwipeStart = GetWorld() ? GetWorld()->GetTimeSeconds() : -10.f;
 	const APressureCharacter* Owner = Character();
+	if (Owner && Owner->IsLocallyControlled())
+	{
+		if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/Weapons/S_Shing"))) { UGameplayStatics::PlaySound2D(this, Sound, 0.9f); }
+	}
 	const APlayerController* PC = Owner ? Cast<APlayerController>(Owner->GetController()) : nullptr;
 	if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
 	{

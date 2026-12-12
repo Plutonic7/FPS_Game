@@ -67,6 +67,7 @@ void APressureHUD::ShowHitMarker(bool bKill)
 	HitMarkerTime = Time;
 	bHitMarkerKill = bKill;
 	PlayCombatSound(bKill ? TEXT("Combat/S_Kill") : TEXT("Combat/S_HitMarker"));
+	if (bKill) { PlayCombatSound(TEXT("Weapons/S_Gore"), 0.9f); } // gore is always on
 }
 
 void APressureHUD::ShowParrySwipe(float Delay)
