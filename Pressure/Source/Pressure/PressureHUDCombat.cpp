@@ -864,15 +864,21 @@ void APressureHUD::DrawVitals()
 	const float Breathe = bCalm ? 1.f : 0.92f + 0.08f * FMath::Sin(Time * 2.f);
 	for (const FBand& B : Bands)
 	{
-		if (B.bBlood) { continue; } // the slots and the health row are crimson, not gold
+		if (B.bShakes) { continue; } // the health row is crimson, not gold
 		const int32 Slices = FMath::Max(1, FMath::CeilToInt((B.V1 - B.V0) * 48.f));
 		for (int32 k = 0; k < Slices; ++k)
 		{
 			const float v0 = FMath::Lerp(B.V0, B.V1, static_cast<float>(k) / Slices), v1 = FMath::Lerp(B.V0, B.V1, static_cast<float>(k + 1) / Slices);
 			const float d = 0.5f * (v0 + v1) - Band;
 			const float Shine = FMath::Exp(-d * d / (2.f * 0.05f * 0.05f));
-			Strip(HudGoldArt, 0.f, 1.f, v0, FMath::Min(1.f, v1 + 0.002f), FLinearColor(Breathe + Shine * 1.4f, Breathe + Shine * 1.1f, Breathe + Shine * 0.7f, 1.f), true,
-				B.bShakes ? HealthShake : FVector2D::ZeroVector);
+			// The weapon slots are crimson too, but keep gold at their very ends (beside slots 1 and 7).
+			const int32 Spans = B.bBlood ? 2 : 1;
+			for (int32 Span = 0; Span < Spans; ++Span)
+			{
+			const float u0 = !B.bBlood ? 0.f : Span == 0 ? 0.f : 0.885f, u1 = !B.bBlood ? 1.f : Span == 0 ? 0.135f : 1.f;
+			Strip(HudGoldArt, u0, u1, v0, FMath::Min(1.f, v1 + 0.002f), FLinearColor(Breathe + Shine * 1.4f, Breathe + Shine * 1.1f, Breathe + Shine * 0.7f, 1.f), true,
+				FVector2D::ZeroVector);
+			}
 		}
 	}
 
