@@ -1,4 +1,4 @@
-// PRESSURE - the arm arsenal: switching, firing (server side hits), shoto, parry, coin, axe, charges.
+﻿// PRESSURE - the arm arsenal: switching, firing (server side hits), shoto, parry, coin, axe, charges.
 
 #include "PressureArsenalComponent.h"
 #include "Animation/AnimSequenceBase.h"
@@ -163,6 +163,13 @@ void UPressureArsenalComponent::ShowWeapon()
 	USkeletalMesh* Module = FPackageName::DoesPackageExist(MeshPath) ? LoadObject<USkeletalMesh>(nullptr, *MeshPath) : nullptr;
 	BodyModule->SetSkeletalMesh(Module);
 	BodyBlock->SetVisibility(!Module);
+	// Other players see it in the matching hand.
+	{
+		USkeletalMeshComponent* Mesh = Character()->GetMesh();
+		const FName HandBone = FPressureArsenalRules::Hand(Switch.Weapon) < 0 ? PressureSockets::OrBone(Mesh, TEXT("arm_module_l"), TEXT("lowerarm_l")) : PressureSockets::OrBone(Mesh, PressureSockets::ArmModule, TEXT("lowerarm_r"));
+		BodyBlock->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, HandBone);
+		BodyModule->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, HandBone);
+	}
 	// The held placeholder: the rough Blender model if it is imported, otherwise a scaled cube.
 	const FString Name = StaticEnum<EPressureWeapon>()->GetNameStringByValue(static_cast<int64>(Switch.Weapon));
 	const FString RoughPath = Switch.Weapon == EPressureWeapon::Grapple ? FString(TEXT("/Game/Pressure/Weapons/Grapple/SM_Grapple_L1"))
@@ -423,7 +430,7 @@ void UPressureArsenalComponent::FirePressed()
 	}
 	else if (!Owner->GetCombo()->CanUse(Switch.Weapon))
 	{
-		HUD->ShowNotice(TEXT("LOCKED  ·  USE A LIT WEAPON"));
+		HUD->ShowNotice(TEXT("LOCKED  Â·  USE A LIT WEAPON"));
 	}
 	else if (FPressureArsenalRules::Spec(Switch.Weapon).MaxCharges > 0 && Charges.Get(Switch.Weapon) <= 0)
 	{
@@ -550,8 +557,11 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		const FPressureArsenalRules::FPulloutPose Pose = FPressureArsenalRules::PulloutPose(Switch.Weapon, FMath::Clamp((Now - Switch.StartTime) / FPressureArsenalRules::PulloutTime, 0.f, 1.f));
 		// ...and the motion of the last shot (a flail for the whip, a thrust for the greatsword, a small kick for guns).
 		const FPressureArsenalRules::FPulloutPose Swing = FPressureArsenalRules::FireSwingPose(Switch.Weapon, (Now - FireSwingStart) / FPressureArsenalRules::FireSwingTime(Switch.Weapon));
-		ViewBlock->SetRelativeLocation(FVector(55.f, 24.f, -22.f) + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset));
-		ViewBlock->SetRelativeRotation(bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch, Pose.Rotation.Yaw + Swing.Rotation.Yaw, Pose.Rotation.Roll + Swing.Rotation.Roll));
+		// A left-handed weapon sits on the left and its motion is mirrored.
+		const float Side = static_cast<float>(FPressureArsenalRules::Hand(Switch.Weapon));
+		const FVector Moved = bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset;
+		ViewBlock->SetRelativeLocation(FVector(55.f, 24.f * Side, -22.f) + FVector(Moved.X, Moved.Y * Side, Moved.Z));
+		ViewBlock->SetRelativeRotation(bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch, (Pose.Rotation.Yaw + Swing.Rotation.Yaw) * Side, (Pose.Rotation.Roll + Swing.Rotation.Roll) * Side));
 		ViewBlock->SetRelativeScale3D(bCalm ? Full * Alpha : Full);
 		BodyBlock->SetWorldScale3D(Full * Alpha);
 		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->IsLocallyControlled());

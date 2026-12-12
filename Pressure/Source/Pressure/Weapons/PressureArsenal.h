@@ -109,6 +109,8 @@ struct PRESSURE_API FPressureArsenalRules
 		default:                           return Recoil;
 		}
 	}
+	/** Which hand holds it: -1 left, 1 right. The kunai are thrown from the left (2026-12-12); more weapons can follow. */
+	static int32 Hand(EPressureWeapon W) { return W == EPressureWeapon::Knives ? -1 : 1; }
 	/** Seconds the firing motion takes. */
 	static float FireSwingTime(EPressureWeapon W)
 	{
