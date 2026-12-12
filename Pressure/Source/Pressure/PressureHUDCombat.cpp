@@ -115,11 +115,11 @@ void APressureHUD::DrawBladeTrail(const FVector2D& Center)
 			}
 			if (Pass == 2)
 			{
-				DrawLine(P1.X, P1.Y, P2.X, P2.Y, HudWithAlpha(W == EPressureWeapon::ChainWhip ? FLinearColor(0.02f, 0.02f, 0.025f) : HudWhite, Alpha), FMath::Max(2.f, S(5.f))); // the kusarigama's edge is black
+				DrawLine(P1.X, P1.Y, P2.X, P2.Y, HudWithAlpha(W == EPressureWeapon::ChainWhip ? FLinearColor(0.02f, 0.02f, 0.025f) : HudWhite, W == EPressureWeapon::ChainWhip ? Alpha * 0.25f : Alpha), W == EPressureWeapon::ChainWhip ? 2.f : FMath::Max(2.f, S(5.f))); // the kusarigama's edge is black
 			}
 			else
 			{
-				Quad(P0, P1, P2, P3, HudWithAlpha(Pass == 0 ? (W == EPressureWeapon::ChainWhip ? FLinearColor(0.02f, 0.02f, 0.025f) : HudRed) : Color, Alpha * (Pass == 0 ? (W == EPressureWeapon::ChainWhip ? 0.45f : 0.35f) : 0.9f)));
+				Quad(P0, P1, P2, P3, HudWithAlpha(Pass == 0 ? (W == EPressureWeapon::ChainWhip ? FLinearColor(0.02f, 0.02f, 0.025f) : HudRed) : Color, Alpha * (Pass == 0 ? (W == EPressureWeapon::ChainWhip ? 0.12f : 0.35f) : 0.9f)));
 			}
 		}
 	}
