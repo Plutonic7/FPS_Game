@@ -107,7 +107,7 @@ void APressurePlayerController::SetupInputComponent()
 
 	RebuildKeyBindings();
 
-	InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &APressurePlayerController::ReturnToShip);
+	InputComponent->BindKey(EKeys::F7, IE_Pressed, this, &APressurePlayerController::DebugHurt); // debug: take 20 damage
 	InputComponent->BindKey(EKeys::F3, IE_Pressed, this, &APressurePlayerController::ToggleThirdPerson); // debug camera
 
 	// Ship hub keys. Non-consuming, so Space still jumps.
@@ -217,7 +217,6 @@ void APressurePlayerController::RebuildKeyBindings()
 		Mouse.Modifiers.Add(NegateY);
 	}
 	Context->MapKey(MenuAction, EKeys::Escape);
-	Context->MapKey(MenuAction, EKeys::F10); // Esc stops Play-In-Editor, so F10 opens the menu there
 
 	// Fixed: gamepad.
 	DeadZone(Context->MapKey(MoveAction, EKeys::Gamepad_Left2D));
@@ -330,7 +329,7 @@ void APressurePlayerController::ReturnToShip()
 		return;
 	}
 	CloseMenu();
-	// The ship hub is gone (2026-12-10); F6 now reloads the test arena, a quick reset while testing.
+	// The ship hub is gone (2026-12-10); it now reloads the test arena, a quick reset while testing.
 	const FString Ship(TEXT("/Game/Maps/Lvl_TestArena"));
 	if (HasAuthority())
 	{
