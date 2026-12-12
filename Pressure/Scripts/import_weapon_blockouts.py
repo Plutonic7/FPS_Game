@@ -48,6 +48,10 @@ def kusarigama_materials():
     """The kusarigama (item ChainWhip) is metal black and gold: two instances of the weapon master material."""
     base = unreal.load_asset("/Game/Pressure/Weapons/Materials/M_Weapon_Base")
     mat_dir = "/Game/Pressure/Weapons/Materials"
+    # The chain is drawn as instanced meshes, which need the master material flagged for it (else the game shows a pale default material).
+    base.set_editor_property("used_with_instanced_static_meshes", True)
+    unreal.MaterialEditingLibrary.recompile_material(base)
+    eal.save_loaded_asset(base)
     out = {}
     for name, slot, colour, metallic, rough in (("MI_Weapon_MetalBlack", "body", (0.012, 0.012, 0.016, 1.0), 0.95, 0.3), ("MI_Weapon_Gold", "trim", (1.0, 0.62, 0.08, 1.0), 1.0, 0.25)):
         path = mat_dir + "/" + name
