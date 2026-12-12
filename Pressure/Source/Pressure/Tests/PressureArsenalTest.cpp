@@ -24,7 +24,7 @@ bool FArsenalSpecs::RunTest(const FString&)
 	using W = EPressureWeapon;
 	for (const W Basic : { W::Saw, W::Shotgun, W::Knives, W::ChainWhip, W::FlameArm })
 	{
-		TestEqual(TEXT("slots 1-3 have no cooldown"), R::Spec(Basic).Interval, 0.f);
+		TestTrue(TEXT("slots 1-3 have a fire rate, not a cooldown (under 2 s)"), R::Spec(Basic).Interval > 0.f && R::Spec(Basic).Interval < 2.f);
 		TestTrue(TEXT("and fire once per click, never every frame"), R::Spec(Basic).bPerPress);
 	}
 	for (const W Mid : { W::HandCannon, W::SuperShotgun, W::Nailgun, W::RocketArm, W::Axe, W::Coin })
