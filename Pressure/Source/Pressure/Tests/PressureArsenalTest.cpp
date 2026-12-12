@@ -199,6 +199,12 @@ bool FArsenalSlayer::RunTest(const FString&)
 	TestTrue(TEXT("mostly melee heals"), FPressureRules::MostlyMelee(5, 8));
 	TestFalse(TEXT("half is not mostly"), FPressureRules::MostlyMelee(4, 8));
 	TestFalse(TEXT("no hits, no heal"), FPressureRules::MostlyMelee(0, 0));
+	TestEqual(TEXT("whip string: right then left"), R::NextWhipStep(0, 0.3f), 1);
+	TestEqual(TEXT("then the backhand"), R::NextWhipStep(1, 0.3f), 2);
+	TestEqual(TEXT("then it starts over"), R::NextWhipStep(2, 0.3f), 0);
+	TestEqual(TEXT("a pause resets it"), R::NextWhipStep(1, 2.f), 0);
+	TestTrue(TEXT("left swings the other way"), R::FireSwingPose(EPressureWeapon::ChainWhip, 0.22f, 1).Offset.Y * R::FireSwingPose(EPressureWeapon::ChainWhip, 0.22f, 0).Offset.Y < 0.f);
+	TestTrue(TEXT("the backhand differs from both"), !R::FireSwingPose(EPressureWeapon::ChainWhip, 0.65f, 2).Offset.Equals(R::FireSwingPose(EPressureWeapon::ChainWhip, 0.65f, 0).Offset, 1.f));
 	for (int32 i = 0; i < static_cast<int32>(EPressureWeapon::Count); ++i)
 	{
 		const EPressureWeapon Each = static_cast<EPressureWeapon>(i);

@@ -140,8 +140,8 @@ void UPressureComboComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 
 bool UPressureComboComponent::CanUse(EPressureWeapon W) const
 {
-	// Lit-only lock again (2026-12-12, Declan) until the tree has enough branches for every weapon. Before the opening hit all are lit.
-	return Net.Lit == 0 || WasLit(W);
+	// No lock any more (2026-12-12, Declan): lit weapons are only a suggestion; every weapon just has its own cooldown after it is used.
+	return true;
 }
 
 bool UPressureComboComponent::WasLit(EPressureWeapon W) const

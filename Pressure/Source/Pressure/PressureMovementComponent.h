@@ -230,6 +230,11 @@ public:
 
 	// ---------------------------------------------------------------- dash
 
+	/** Mid combo, a dash heads for the enemy within this many degrees of where you look (the target must be in sight). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Degrees"))
+	float DashAssistDegrees = 7.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Centimeters"))
+	float DashAssistRange = 4000.f;
 	/** Dash burst speed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="CentimetersPerSecond"))
 	float DashSpeed = 750.f;

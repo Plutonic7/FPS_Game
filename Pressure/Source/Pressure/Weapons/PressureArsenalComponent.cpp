@@ -213,13 +213,18 @@ float UPressureArsenalComponent::GetSwingSpeedScale() const
 {
 	const UWorld* World = GetWorld();
 	if (!World) { return 1.f; }
-	const float Alpha = (World->GetTimeSeconds() - FireSwingStart) / FPressureArsenalRules::FireSwingTime(Switch.Weapon);
+	const float Alpha = (World->GetTimeSeconds() - FireSwingStart) / FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant);
 	return FPressureArsenalRules::SwingSpeedScale(Switch.Weapon, Alpha);
 }
 
 void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 {
 	FireSwingStart = GetWorld() ? GetWorld()->GetTimeSeconds() : -10.f;
+	if (W == EPressureWeapon::ChainWhip)
+	{
+		FireVariant = FPressureArsenalRules::NextWhipStep(FireVariant, FireSwingStart - LastWhipFire);
+		LastWhipFire = FireSwingStart;
+	}
 	{
 		struct FFireSound { const TCHAR* Name; float Pitch; };
 		static const FFireSound Sounds[] = { {TEXT("S_Shot"), 0.9f}, {TEXT("S_Shot"), 0.75f}, {TEXT("S_Blast"), 1.f}, {TEXT("S_Blast"), 0.75f}, {TEXT("S_Shot"), 1.5f}, {TEXT("S_Blast"), 0.6f},
@@ -647,7 +652,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		// This weapon's own pullout (or, with Reduce motion, the old quick grow); other players see the grow.
 		const FPressureArsenalRules::FPulloutPose Pose = FPressureArsenalRules::PulloutPose(Switch.Weapon, FMath::Clamp((Now - Switch.StartTime) / FPressureArsenalRules::PulloutTime, 0.f, 1.f));
 		// ...and the motion of the last shot (a flail for the whip, a thrust for the greatsword, a small kick for guns).
-		const FPressureArsenalRules::FPulloutPose Swing = FPressureArsenalRules::FireSwingPose(Switch.Weapon, (Now - FireSwingStart) / FPressureArsenalRules::FireSwingTime(Switch.Weapon));
+		const FPressureArsenalRules::FPulloutPose Swing = FPressureArsenalRules::FireSwingPose(Switch.Weapon, (Now - FireSwingStart) / FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant), FireVariant);
 		// A left-handed weapon sits on the left and its motion is mirrored.
 		const int32 Hand = FPressureArsenalRules::Hand(Switch.Weapon);
 		const float Side = Hand < 0 ? -1.f : 1.f;
@@ -663,7 +668,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->IsLocallyControlled());
 		const float SwingAge = Now - FireSwingStart;
 		const bool bBladeWeapon = Switch.Weapon == EPressureWeapon::ChainWhip || Switch.Weapon == EPressureWeapon::Greatsword || Switch.Weapon == EPressureWeapon::Axe;
-		if (bBladeWeapon && Owner->IsLocallyControlled() && SwingAge >= 0.f && SwingAge < FPressureArsenalRules::FireSwingTime(Switch.Weapon))
+		if (bBladeWeapon && Owner->IsLocallyControlled() && SwingAge >= 0.f && SwingAge < FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant))
 		{
 			SampleBlade(ViewBlock, Switch.Weapon, Now);
 		}
@@ -714,6 +719,12 @@ void UPressureArsenalComponent::Shoot(EPressureWeapon W)
 	APressureCharacter* Owner = Character();
 	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
 	NextShot[static_cast<int32>(W)] = GetWorld()->GetTimeSeconds() + Spec.Interval;
+	if (W == EPressureWeapon::ChainWhip)
+	{
+		WhipStep = FPressureArsenalRules::NextWhipStep(WhipStep, GetWorld()->GetTimeSeconds() - WhipStepTime);
+		WhipStepTime = GetWorld()->GetTimeSeconds();
+		if (WhipStep == 2) { NextShot[static_cast<int32>(W)] = WhipStepTime + FPressureArsenalRules::WhipFinisherCooldown; } // the backhand ends the string
+	}
 	if (Spec.Mode == EPressureFireMode::Harpoon)
 	{
 		Owner->GetHarpoon()->Throw();
@@ -754,6 +765,13 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 		return;
 	}
 	SendCharges();
+	if (W == EPressureWeapon::ChainWhip)
+	{
+		const float Now = GetWorld()->GetTimeSeconds();
+		ServerWhipStep = FPressureArsenalRules::NextWhipStep(ServerWhipStep, Now - ServerWhipTime);
+		ServerWhipTime = Now;
+		if (ServerWhipStep == 2) { ServerNextShot[static_cast<int32>(W)] = Now + FPressureArsenalRules::WhipFinisherCooldown; }
+	}
 	MulticastFired(W);
 	const FVector Origin = Owner->GetPawnViewLocation();
 	const FVector Aim = FVector(Dir).GetSafeNormal();

@@ -165,6 +165,12 @@ private:
 	void SampleBlade(const UStaticMeshComponent* Mesh, EPressureWeapon W, float Now);
 	float ShotoFreeze = -1.f; // debug: hold the sequence at this second
 	FVector BlockScale = FVector::OneVector;                           // 1 for a rough model, the block size for the cube
+	int32 FireVariant = 0;        // which swing of the whip string is playing (0 right, 1 left, 2 backhand)
+	float LastWhipFire = -10.f;   // every machine counts the swings the same way
+	int32 WhipStep = 0;           // owner: the swing about to be thrown
+	float WhipStepTime = -10.f;
+	int32 ServerWhipStep = 0;
+	float ServerWhipTime = -10.f;
 	float FireSwingStart = -10.f; // when the last shot was fired, for the firing motion
 	float HitStopUntil = 0.f;
 	float SuperJumpUntil = 0.f;       // owner: window to press jump

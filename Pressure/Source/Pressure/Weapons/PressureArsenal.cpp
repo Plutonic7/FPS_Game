@@ -16,7 +16,7 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 		{ TEXT("ROCKET ARM"),      TEXT("RCKT"), M::Projectile,  1,  0.f,   2.f, 10000.f, false, false, 0, 0.f,  60.f, 350.f,  3000.f },
 		{ TEXT("RAILCANNON"),      TEXT("RAIL"), M::Hitscan,     1,  0.f,   6.f, 20000.f, true,  false, 1, 0.6f,  0.f,   0.f,     0.f },
 		{ TEXT("THROWING KNIVES"), TEXT("KNIF"), M::Projectile,  1,  0.f,  0.35f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  5000.f },
-		{ TEXT("CHAIN WHIP"),      TEXT("WHIP"), M::Melee,       1,  0.f,  0.6f,   600.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
+		{ TEXT("CHAIN WHIP"),      TEXT("WHIP"), M::Melee,       1,  0.f,  0.28f,  600.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("FLAME ARM"),       TEXT("FLAM"), M::Hitscan,     8, 14.f,  0.2f,   500.f, false,  true, 0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("AXE"),             TEXT("AXE"),  M::Axe,         1,  0.f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  2600.f },
 		{ TEXT("COIN"),            TEXT("COIN"), M::Coin,        1,  0.f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  3000.f },

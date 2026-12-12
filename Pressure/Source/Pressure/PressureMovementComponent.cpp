@@ -1231,7 +1231,20 @@ void UPressureMovementComponent::PerformDash()
 	// Dash where you're steering (WASD); with no input, dash where you're facing. A look-direction
 	// dash was tried on 2026-12-10 and reverted the same day: the movement keys pick the direction.
 	const FVector Input = Acceleration.GetSafeNormal2D();
-	const FVector DashDir = Input.IsNearlyZero() ? UpdatedComponent->GetForwardVector().GetSafeNormal2D() : Input;
+	FVector DashDir = Input.IsNearlyZero() ? UpdatedComponent->GetForwardVector().GetSafeNormal2D() : Input;
+
+	// Mid combo, a dash goes at the enemy you are looking at. A few degrees of slack (DashAssistDegrees) so you need not be dead on.
+	if (const APressureCharacter* Me = Cast<APressureCharacter>(CharacterOwner); Me && Me->GetCombo() && Me->GetCombo()->Get().bTree)
+	{
+		const AController* Controller = Me->GetController();
+		const FVector Eye = UpdatedComponent->GetComponentLocation() + FVector(0.f, 0.f, Me->BaseEyeHeight);
+		const FVector Look = (Controller ? Controller->GetControlRotation() : Me->GetActorRotation()).Vector();
+		if (const AActor* Target = PressureCombat::AimedEnemy(Me, Eye, Look, DashAssistDegrees, DashAssistRange))
+		{
+			const FVector To = (Target->GetActorLocation() - UpdatedComponent->GetComponentLocation()).GetSafeNormal2D();
+			if (!To.IsNearlyZero()) { DashDir = To; }
+		}
+	}
 
 	// Horizontal only: vertical speed is left exactly as it was (no hop on the ground, no
 	// change to your arc in the air).

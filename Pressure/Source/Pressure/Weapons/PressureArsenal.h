@@ -102,8 +102,15 @@ struct PRESSURE_API FPressureArsenalRules
 	}
 	/** One point on a firing swing: at T (0..1) the weapon is Off cm and Rot degrees from its rest pose. */
 	struct FFireKey { float T; FVector Off; FRotator Rot; };
-	static TArrayView<const FFireKey> FireKeys(EPressureWeapon W)
+	static TArrayView<const FFireKey> FireKeys(EPressureWeapon W, int32 Variant = 0)
 	{
+		// The whip's three-hit string: 0 a right swing, 1 a left swing, 2 a backhand that rises across the body.
+		static const FFireKey WhipLeft[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.22f, {-15, -45, 30}, {25, 60, -35}}, {0.45f, {50, 10, 5}, {-10, -25, 35}},
+			{0.65f, {65, 50, -10}, {0, -70, 50}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		static const FFireKey WhipBackhand[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.22f, {-15, -40, -25}, {-20, 55, -50}}, {0.45f, {50, 5, 10}, {10, -20, 40}},
+			{0.65f, {70, 55, 45}, {30, -60, 70}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		if (W == EPressureWeapon::ChainWhip && Variant == 1) { return WhipLeft; }
+		if (W == EPressureWeapon::ChainWhip && Variant == 2) { return WhipBackhand; }
 		static const FFireKey Whip[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.22f, {-15, 45, 30}, {25, -60, 35}}, {0.45f, {50, -10, 5}, {-10, 25, -35}},
 			{0.65f, {65, -50, -10}, {0, 70, -50}}, {1.f, {0, 0, 0}, {0, 0, 0}} };                    // a flail: wound up high, cracked out, swept across
 		static const FFireKey Slash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {-10, 35, 15}, {10, -45, 25}}, {0.5f, {40, -30, -5}, {-5, 60, -40}},
@@ -138,11 +145,11 @@ struct PRESSURE_API FPressureArsenalRules
 		}
 	}
 	/** Seconds the firing motion takes. */
-	static float FireSwingTime(EPressureWeapon W)
+	static float FireSwingTime(EPressureWeapon W, int32 Variant = 0)
 	{
 		switch (W)
 		{
-		case EPressureWeapon::ChainWhip:   return 0.6f;
+		case EPressureWeapon::ChainWhip:   return Variant == 2 ? 0.5f : 0.34f; // quick swings, a longer finisher
 		case EPressureWeapon::Axe:         return 0.5f;
 		case EPressureWeapon::Shoto:       return 0.32f;
 		case EPressureWeapon::Greatsword:  return 0.75f;
@@ -151,9 +158,9 @@ struct PRESSURE_API FPressureArsenalRules
 		}
 	}
 	/** Where the weapon is Alpha (0..1) of the way through its firing motion, relative to rest. Zero at 0 and at 1. */
-	static FPulloutPose FireSwingPose(EPressureWeapon W, float Alpha)
+	static FPulloutPose FireSwingPose(EPressureWeapon W, float Alpha, int32 Variant = 0)
 	{
-		const TArrayView<const FFireKey> Keys = FireKeys(W);
+		const TArrayView<const FFireKey> Keys = FireKeys(W, Variant);
 		const float A = FMath::Clamp(Alpha, 0.f, 1.f);
 		for (int32 i = 0; i + 1 < Keys.Num(); ++i)
 		{
@@ -176,6 +183,11 @@ struct PRESSURE_API FPressureArsenalRules
 		}
 		return Alpha < 0.22f ? 0.75f : Alpha < 0.65f ? 1.f : 0.85f; // the same beats as its firing motion (FireKeys)
 	}
+	/** The whip's string of three: a click within this long of the last swing carries on, otherwise it starts over. */
+	static constexpr float WhipComboWindow = 0.9f;
+	/** Cooldown after the third swing (the backhand) before the string can start again. */
+	static constexpr float WhipFinisherCooldown = 0.8f;
+	static int32 NextWhipStep(int32 Previous, float SecondsSince) { return SecondsSince < WhipComboWindow ? (Previous + 1) % 3 : 0; }
 	/** How long a landed hit freezes your weapon, in seconds. */
 	static float HitStopSeconds(EPressureWeapon W) { return W == EPressureWeapon::ChainWhip ? 0.08f : 0.f; }
 	/** The V cut: the blade in your view and the HUD's green slash both last this long, and start together. */
