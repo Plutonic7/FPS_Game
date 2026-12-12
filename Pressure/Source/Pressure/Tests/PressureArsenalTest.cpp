@@ -193,6 +193,9 @@ bool FArsenalSlayer::RunTest(const FString&)
 	TestEqual(TEXT("other weapons unaffected"), R::SwingSpeedScale(EPressureWeapon::Saw, 0.1f), 1.f);
 	TestTrue(TEXT("whip freezes on a hit"), R::HitStopSeconds(W) > 0.f);
 	TestEqual(TEXT("guns do not"), R::HitStopSeconds(EPressureWeapon::Saw), 0.f);
+	TestEqual(TEXT("greatsword is two-handed"), R::Hand(EPressureWeapon::Greatsword), 0);
+	TestEqual(TEXT("knives are left-handed"), R::Hand(EPressureWeapon::Knives), -1);
+	TestEqual(TEXT("the rest are right-handed"), R::Hand(EPressureWeapon::Shotgun), 1);
 	TestTrue(TEXT("mostly melee heals"), FPressureRules::MostlyMelee(5, 8));
 	TestFalse(TEXT("half is not mostly"), FPressureRules::MostlyMelee(4, 8));
 	TestFalse(TEXT("no hits, no heal"), FPressureRules::MostlyMelee(0, 0));
