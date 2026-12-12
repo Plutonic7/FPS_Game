@@ -61,6 +61,17 @@ def kusarigama_materials():
         mel.set_material_instance_scalar_parameter_value(mi, "GlowStrength", 0.0)
         eal.save_loaded_asset(mi)
         out[slot] = mi
+    # The thrown sickle glows gold so it can be followed across 5 m.
+    path = mat_dir + "/MI_Weapon_GoldGlow"
+    glow = unreal.load_asset(path) if eal.does_asset_exist(path) else asset_tools.create_asset(
+        "MI_Weapon_GoldGlow", mat_dir, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    mel = unreal.MaterialEditingLibrary
+    mel.set_material_instance_parent(glow, base)
+    mel.set_material_instance_vector_parameter_value(glow, "Colour", unreal.LinearColor(1.0, 0.6, 0.08, 1.0))
+    mel.set_material_instance_scalar_parameter_value(glow, "Metallic", 0.3)
+    mel.set_material_instance_scalar_parameter_value(glow, "Roughness", 0.4)
+    mel.set_material_instance_scalar_parameter_value(glow, "GlowStrength", 6.0)
+    eal.save_loaded_asset(glow)
     return out
 
 

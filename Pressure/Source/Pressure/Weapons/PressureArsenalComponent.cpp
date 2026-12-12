@@ -171,7 +171,15 @@ void UPressureArsenalComponent::BeginPlay()
 		SickleView->SetOnlyOwnerSee(true);
 		SickleView->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
 		SickleView->SetHiddenInGame(true);
-		if (UStaticMesh* Sickle = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/KusaSickle/SM_KusaSickle_Rough"))) { SickleView->SetStaticMesh(Sickle); }
+		if (UStaticMesh* Sickle = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/KusaSickle/SM_KusaSickle_Rough")))
+		{
+			SickleView->SetStaticMesh(Sickle);
+			// In the air it glows gold, so it stays easy to see at the end of its 5 m.
+			if (UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Weapons/Materials/MI_Weapon_GoldGlow")))
+			{
+				for (int32 i = 0; i < SickleView->GetNumMaterials(); ++i) { SickleView->SetMaterial(i, Glow); }
+			}
+		}
 		ChainView = NewObject<UInstancedStaticMeshComponent>(Owner);
 		ChainView->SetCollisionProfileName(TEXT("NoCollision"));
 		ChainView->SetCastShadow(false);
