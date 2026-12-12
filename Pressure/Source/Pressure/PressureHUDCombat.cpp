@@ -787,36 +787,46 @@ void APressureHUD::DrawVitals()
 	const bool bCalm = Calm();
 	DrawDamageFlash(Health / MaxHealth);
 
+	// The look: dark glass panels in glowing gold frames; a row of seven weapon slots over a health panel (big number, red blocks) and a dash strip.
+	const FLinearColor Gold(1.f, 0.62f, 0.12f, 1.f);
+	const FLinearColor Purple(0.62f, 0.2f, 1.f, 1.f);
+	const FLinearColor Glass = HudWithAlpha(FLinearColor(0.03f, 0.015f, 0.01f), 0.82f);
 	auto CapTop = [](float CapCentre, float Size) { return CapCentre - 0.76f * Size; };
-	const float Margin = S(32.f);
-	const float W = S(480.f);
-	const float H = S(124.f);
-	const float X = MinimapTarget ? Margin + MinimapScreenSize * UIScale + S(20.f) : Margin;
-	const float Y = Canvas->ClipY - Margin - H;
-	const float Pad = S(14.f);
-	const float Inner = W - 2.f * Pad;
-	// Slanted boxes, like the combo meter but sharper: each weapon slot, the health bar and the dash/grapple bars stand alone.
-	const float Slant = S(8.f);
-	auto Box = [&](float BX, float BY, float BW, float BH, const FLinearColor& Fill, const FLinearColor& Edge, float Thick)
+	auto Frame2 = [&](const TArray<FVector2D>& Points, const FLinearColor& Edge, float Thick)
 	{
-		Slanted(BX, BY, BW, BH, Slant, Fill);
-		Outline({ FVector2D(BX + Slant, BY), FVector2D(BX + BW + Slant, BY), FVector2D(BX + BW, BY + BH), FVector2D(BX, BY + BH) }, Edge, Thick);
+		Outline(Points, HudWithAlpha(Edge, 0.16f), Thick * 4.f); // the glow
+		Outline(Points, HudWithAlpha(Edge, 0.35f), Thick * 2.f);
+		Outline(Points, Edge, Thick);
 	};
+	const float Margin = S(32.f);
+	const float W = S(600.f);
+	const float SlotH = S(46.f);
+	const float H1 = S(72.f);   // the health row
+	const float H2 = S(34.f);   // the dash row
+	const float RowGap = S(12.f);
+	const float Total = SlotH + RowGap + H1 + H2 - S(4.f);
+	const float X = MinimapTarget ? Margin + MinimapScreenSize * UIScale + S(20.f) : Margin;
+	const float Y = Canvas->ClipY - Margin - Total;
+	const float Slant = S(10.f);
+	const float Thin = FMath::Max(1.f, S(1.6f));
 
-	// ---- seven slots, each in its own box. Lit ones get a bright frame, a chevron and an aura that fades with the combo timer.
-	const float SlotW = (Inner - Slant) / FPressureArsenalRules::NumSlots;
+	// ---- seven slots, each its own slanted frame with its number at the top left. Lit ones glow in their tier colour and fade with the combo timer.
+	const float Pad = S(20.f);
+	const float SlotW = (W - 2.f * Pad) / FPressureArsenalRules::NumSlots;
 	const float Aura = Combo.bTree ? FMath::Clamp(Combo.TimeLeft / FPressureRules::ComboTime, 0.15f, 1.f) : 0.f;
 	for (int32 i = 0; i < FPressureArsenalRules::NumSlots; ++i)
 	{
 		const EPressureWeapon Weapon = Arsenal->GetSlot(i);
 		const float SX = X + Pad + i * SlotW + S(3.f);
-		const float SW = SlotW - S(6.f);
+		const float SW = SlotW - S(6.f) - Slant;
 		const float SY = Y;
-		const float SH = S(40.f);
+		const float CX = SX + Slant * 0.5f + SW * 0.5f;
+		const TArray<FVector2D> Shape = { FVector2D(SX + Slant, SY), FVector2D(SX + SW + Slant, SY), FVector2D(SX + SW, SY + SlotH), FVector2D(SX, SY + SlotH) };
 		if (Weapon >= EPressureWeapon::Count)
 		{
-			Box(SX, SY, SW, SH, HudWithAlpha(FLinearColor::Black, 0.5f), HudDim, 1.f);
-			Text(FString::FromInt(i + 1), SX + Slant * 0.5f + SW * 0.5f, CapTop(SY + SH * 0.5f, S(12.f)), S(12.f), HudDim, 1);
+			Poly(Shape, Glass);
+			Frame2(Shape, HudWithAlpha(Gold, 0.55f), Thin);
+			Text(FString::FromInt(i + 1), SX + Slant + S(8.f), SY + S(4.f), S(14.f), HudWhite, 0);
 			continue;
 		}
 		const int32 Tier = FPressureRules::Tier(Weapon);
@@ -824,13 +834,12 @@ void APressureHUD::DrawVitals()
 		const int32 Left = Arsenal->GetCharges().Get(Weapon);
 		const bool bCurrent = Arsenal->GetCurrent() == Weapon;
 		const bool bLit = Combo.bTree && (Combo.Lit & FPressureRules::Bit(Weapon)) != 0;
-		const float CX = SX + Slant * 0.5f + SW * 0.5f;
 		if (bLit)
 		{
-			Glow(SX, SY, SW, SH, HudWithAlpha(TierColor(Tier), 0.6f * Aura), S(7.f));
+			Glow(SX, SY, SW, SlotH, HudWithAlpha(TierColor(Tier), 0.6f * Aura), S(7.f));
 		}
-		Box(SX, SY, SW, SH, bCurrent ? HudWithAlpha(HudRed, 0.8f) : HudWithAlpha(FLinearColor::Black, 0.7f),
-			bLit ? TierColor(Tier) : bCurrent ? HudWhite : HudWithAlpha(HudWhite, 0.3f), bLit ? FMath::Max(2.f, S(2.f)) : FMath::Max(1.f, S(1.5f)));
+		Poly(Shape, bCurrent ? HudWithAlpha(FLinearColor(0.5f, 0.07f, 0.04f), 0.85f) : Glass);
+		Frame2(Shape, bLit ? TierColor(Tier) : bCurrent ? FLinearColor(1.f, 0.85f, 0.5f) : HudWithAlpha(Gold, 0.75f), bLit ? FMath::Max(2.f, S(2.f)) : Thin);
 		if (bLit)
 		{
 			Tri(FVector2D(CX - S(6.f), SY - S(3.f)), FVector2D(CX + S(6.f), SY - S(3.f)), FVector2D(CX, SY - S(10.f)), HudWhite);
@@ -838,86 +847,117 @@ void APressureHUD::DrawVitals()
 			{
 				const float Run = FMath::Frac(Time * 0.9f + i * 0.17f);
 				DrawRect(HudWithAlpha(HudWhite, Aura), SX + Slant + Run * SW, SY - S(2.f), S(7.f), S(2.f));
-				DrawRect(HudWithAlpha(HudWhite, Aura), SX + (1.f - Run) * SW - S(7.f), SY + SH, S(7.f), S(2.f));
+				DrawRect(HudWithAlpha(HudWhite, Aura), SX + (1.f - Run) * SW - S(7.f), SY + SlotH, S(7.f), S(2.f));
 			}
 		}
 		const FLinearColor Ink = Max > 0 && Left <= 0 ? HudWithAlpha(HudLabel, 0.35f) : HudWhite; // dim only when out of charges
-		Text(FString::FromInt(i + 1), CX, CapTop(SY + S(10.f), S(11.f)), S(11.f), Ink, 1);
-		Text(FPressureArsenalRules::Spec(Weapon).Short, CX, CapTop(SY + S(25.f), S(13.f)), S(13.f), Ink, 1);
-		// Tier as marks too, not just colour: one, two or three.
-		for (int32 t = 0; t < (Tier >= 6 ? 3 : Tier); ++t)
+		Text(FString::FromInt(i + 1), SX + Slant + S(8.f), SY + S(4.f), S(14.f), Ink, 0);
+		Text(FPressureArsenalRules::Spec(Weapon).Short, CX + S(4.f), CapTop(SY + S(25.f), S(13.f)), S(13.f), Ink, 1);
+		for (int32 t = 0; t < (Tier >= 6 ? 3 : Tier); ++t) // tier as marks too, not just colour
 		{
-			DrawRect(TierColor(Tier), SX + Slant + S(3.f) + t * S(6.f), SY + S(3.f), S(4.f), S(4.f));
+			DrawRect(TierColor(Tier), SX + SW - S(8.f) - t * S(6.f), SY + S(6.f), S(4.f), S(4.f));
 		}
 		const float Pip = S(6.f);
 		const float PipsX = CX - Max * (Pip + S(2.f)) * 0.5f;
 		for (int32 p = 0; p < Max; ++p)
 		{
-			DrawRect(p < Left ? HudHeatOrange : HudDim, PipsX + p * (Pip + S(2.f)), SY + S(34.f), Pip, S(4.f));
+			DrawRect(p < Left ? HudHeatOrange : HudDim, PipsX + p * (Pip + S(2.f)), SY + SlotH - S(9.f), Pip, S(4.f));
 		}
 		if ((FPressureRules::IsIntermediate(Weapon) || Weapon == EPressureWeapon::Greatsword) && Arsenal->GetCooldownLeft(Weapon) > 0.f)
 		{
-			DrawRect(HudRed, SX, SY + SH + S(2.f), SW * (1.f - Arsenal->GetCooldownLeft(Weapon)), S(3.f));
+			DrawRect(HudRed, SX, SY + SlotH + S(2.f), SW * (1.f - Arsenal->GetCooldownLeft(Weapon)), S(3.f));
 		}
 	}
 
-	// ---- health: seven slanted blocks of 50, a pale damage trail, a green heal fill, a red pulse under a quarter
-	const float BarX = X + Pad + S(86.f);
-	const float BarW = X + W - Pad - BarX - Slant;
-	const float BarY = Y + S(54.f);
-	const float BarH = S(28.f);
+	// ---- the health panel: a notched cell with the big number, then the red blocks (50 each), a pale damage trail, a green heal fill
+	const float PY = Y + SlotH + RowGap;
+	const float Tip = S(20.f);
+	const float LW = S(200.f);
+	const TArray<FVector2D> Panel = { FVector2D(X + Tip, PY), FVector2D(X + W, PY), FVector2D(X + W - Slant, PY + H1), FVector2D(X + Tip, PY + H1), FVector2D(X, PY + H1 * 0.5f) };
+	Poly(Panel, Glass);
+	Frame2(Panel, Gold, FMath::Max(1.5f, S(2.f)));
+	const float BarX = X + LW + S(14.f);
+	const float BarY = PY + S(14.f);
+	const float BarH = H1 - S(28.f);
+	const float BarW = X + W - S(20.f) - BarX;
 	const float Pulse = bLow ? (bCalm ? 1.f : 0.5f + 0.5f * FMath::Sin(Time * 2.f * PI * 1.5f)) : 0.f;
-	Text(FString::FromInt(FMath::CeilToInt(Health)), BarX - S(10.f), CapTop(BarY + BarH * 0.5f, S(38.f)), S(38.f),
+	// The number cell: a darker inset, the number big and white, the maximum small beside it after a slash.
+	const TArray<FVector2D> Cell = { FVector2D(X + Tip + S(8.f), PY + S(8.f)), FVector2D(X + LW, PY + S(8.f)), FVector2D(X + LW - S(10.f), PY + H1 - S(8.f)), FVector2D(X + Tip + S(2.f), PY + H1 - S(8.f)), FVector2D(X + S(10.f), PY + H1 * 0.5f) };
+	Poly(Cell, HudWithAlpha(FLinearColor::Black, 0.55f));
+	Frame2(Cell, HudWithAlpha(Gold, 0.8f), Thin);
+	Text(FString::FromInt(FMath::CeilToInt(Health)), X + LW - S(62.f), CapTop(PY + H1 * 0.5f, S(46.f)), S(46.f),
 		bLow ? FMath::Lerp(HudRed, HudWhite, Pulse) : HudWhite, 2, true);
+	Text(FString::Printf(TEXT("/ %d"), FMath::CeilToInt(MaxHealth)), X + LW - S(14.f), CapTop(PY + H1 * 0.5f + S(12.f), S(15.f)), S(15.f), HudWhite, 2);
 	constexpr int32 Blocks = 7;
-	const float Gap = S(4.f);
-	const float BlockW = (BarW - Gap * (Blocks - 1)) / Blocks;
+	const float Gap = S(5.f);
+	const float BlockW = (BarW - Gap * (Blocks - 1) - Slant) / Blocks;
 	const float BlockHealth = MaxHealth / Blocks;
 	const bool bHealing = Time - HealTime < 0.7f;
+	const FLinearColor Ember(1.f, 0.25f, 0.12f, 1.f);
 	for (int32 i = 0; i < Blocks; ++i)
 	{
 		const float BX = BarX + i * (BlockW + Gap);
 		auto Part = [&](float Amount) { return BlockW * FMath::Clamp((Amount - i * BlockHealth) / BlockHealth, 0.f, 1.f); };
-		Slanted(BX, BarY, BlockW, BarH, Slant, HudWithAlpha(FLinearColor::Black, 0.85f));
+		Slanted(BX, BarY, BlockW, BarH, Slant, HudWithAlpha(FLinearColor(0.12f, 0.f, 0.f), 0.9f));
 		Slanted(BX, BarY, Part(HealthTrail), BarH, Slant, TrailColor);
-		Slanted(BX, BarY, Part(Health), BarH, Slant, bHealing ? FLinearColor(0.2f, 0.9f, 0.3f) : HudRed);
+		Slanted(BX, BarY, Part(Health), BarH, Slant, bHealing ? FLinearColor(0.2f, 0.9f, 0.3f) : FLinearColor(0.85f, 0.06f, 0.02f));
 		if (bHealing)
 		{
 			Slanted(BX, BarY, Part(HealFrom), BarH, Slant, HudRed);
 		}
-		Outline({ FVector2D(BX + Slant, BarY), FVector2D(BX + BlockW + Slant, BarY), FVector2D(BX + BlockW, BarY + BarH), FVector2D(BX, BarY + BarH) },
-			HudWithAlpha(bLow ? HudRed : HudWhite, bLow ? 0.4f + 0.6f * Pulse : 0.25f), FMath::Max(1.f, S(1.5f)));
+		if (Part(Health) > 0.f) // a lighter band across the top of a filled block
+		{
+			Slanted(BX, BarY, Part(Health), BarH * 0.35f, Slant, HudWithAlpha(FLinearColor(1.f, 0.4f, 0.25f), 0.45f));
+		}
+		Frame2({ FVector2D(BX + Slant, BarY), FVector2D(BX + BlockW + Slant, BarY), FVector2D(BX + BlockW, BarY + BarH), FVector2D(BX, BarY + BarH) },
+			bLow ? FMath::Lerp(Ember, HudWhite, Pulse) : Ember, Thin);
 	}
 
-	// ---- dash charges (cyan), then the grapple recharge (white, a diamond at its end), each labelled
+	// ---- the dash strip, tucked under the bar: a chevron label, the purple charges, then the grapple recharge
 	if (!Move)
 	{
 		return;
 	}
-	const float SY = Y + S(98.f);
-	const float SH = S(12.f);
-	const float GrappleW = S(90.f);
-	const float GX = X + W - Pad - GrappleW - Slant;
-	const float DashW = GX - S(24.f) - BarX;
+	const float SY = PY + H1 - S(4.f);
+	const float SH = H2 - S(6.f);
+	const float SX0 = BarX - S(6.f);
+	const TArray<FVector2D> Strip = { FVector2D(SX0 + Slant, SY), FVector2D(X + W - S(10.f) + Slant, SY), FVector2D(X + W - S(10.f), SY + H2), FVector2D(SX0 - S(8.f), SY + H2) };
+	Poly(Strip, Glass);
+	Frame2(Strip, HudWithAlpha(Gold, 0.9f), Thin);
+	const float LabelW = S(92.f);
+	const TArray<FVector2D> Label = { FVector2D(SX0 + Slant + S(4.f), SY + S(4.f)), FVector2D(SX0 + LabelW + Slant, SY + S(4.f)), FVector2D(SX0 + LabelW, SY + H2 - S(4.f)), FVector2D(SX0 - S(2.f), SY + H2 - S(4.f)) };
+	Poly(Label, HudWithAlpha(FLinearColor::Black, 0.5f));
+	for (int32 c = 0; c < 2; ++c) // the double chevron
+	{
+		const float CX0 = SX0 + S(12.f) + c * S(11.f), CY0 = SY + H2 * 0.5f, R = S(8.f);
+		Quad(FVector2D(CX0, CY0 - R), FVector2D(CX0 + S(5.f), CY0 - R), FVector2D(CX0 + S(5.f) + R * 0.7f, CY0), FVector2D(CX0 + R * 0.7f, CY0), HudWhite);
+		Quad(FVector2D(CX0 + R * 0.7f, CY0), FVector2D(CX0 + S(5.f) + R * 0.7f, CY0), FVector2D(CX0 + S(5.f), CY0 + R), FVector2D(CX0, CY0 + R), HudWhite);
+	}
+	Text(TEXT("DASH"), SX0 + S(40.f), CapTop(SY + H2 * 0.5f, S(15.f)), S(15.f), HudWhite, 0);
+	const float GrappleW = S(70.f);
+	const float GX = X + W - S(20.f) - GrappleW - Slant;
+	const float DashX = SX0 + LabelW + S(14.f);
+	const float DashW = GX - S(70.f) - DashX;
 	const int32 MaxCharges = FMath::Max(1, Move->DashMaxCharges);
 	const float Charges = Move->GetDashCharges();
-	const float SegGap = S(5.f);
+	const float SegGap = S(8.f);
 	const float SegW = (DashW - SegGap * (MaxCharges - 1)) / MaxCharges;
-	Text(TEXT("DASH"), BarX - S(10.f), CapTop(SY + SH * 0.5f, S(12.f)), S(12.f), HudCyan, 2);
+	const float SegY = SY + S(6.f), SegH = H2 - S(12.f);
 	for (int32 i = 0; i < MaxCharges; ++i)
 	{
-		const float SX = BarX + i * (SegW + SegGap);
-		Slanted(SX, SY, SegW, SH, Slant, HudWithAlpha(FLinearColor::Black, 0.8f));
+		const float SX = DashX + i * (SegW + SegGap);
+		Slanted(SX, SegY, SegW, SegH, Slant, HudWithAlpha(FLinearColor(0.06f, 0.f, 0.12f), 0.9f));
 		const float Fill = FMath::Clamp(Charges - i, 0.f, 1.f);
 		if (Fill > 0.f)
 		{
-			Slanted(SX, SY, SegW * Fill, SH, Slant, Fill >= 1.f ? HudCyan : HudWithAlpha(HudCyan, 0.35f));
+			Slanted(SX, SegY, SegW * Fill, SegH, Slant, Fill >= 1.f ? Purple : HudWithAlpha(Purple, 0.45f));
 		}
+		Frame2({ FVector2D(SX + Slant, SegY), FVector2D(SX + SegW + Slant, SegY), FVector2D(SX + SegW, SegY + SegH), FVector2D(SX, SegY + SegH) }, Purple, Thin);
 	}
 	const float Remaining = Move->GetGrappleCooldownRemaining();
 	const float Ready = Move->GrappleCooldown > 0.f ? 1.f - FMath::Clamp(Remaining / Move->GrappleCooldown, 0.f, 1.f) : 1.f;
-	Text(TEXT("GRAPPLE"), GX + GrappleW * 0.5f, CapTop(SY - S(8.f), S(11.f)), S(11.f), HudLabel, 1);
-	Slanted(GX, SY, GrappleW, SH, Slant, HudWithAlpha(FLinearColor::Black, 0.8f));
-	Slanted(GX, SY, GrappleW * Ready, SH, Slant, Ready >= 1.f ? HudWhite : HudWithAlpha(HudWhite, 0.3f));
-	Diamond(FVector2D(GX + GrappleW + Slant + S(8.f), SY + SH * 0.5f), S(6.f), Ready >= 1.f ? HudWhite : HudWithAlpha(HudWhite, 0.3f), HudWithAlpha(HudWhite, 0.8f));
+	Text(TEXT("GRAPPLE"), GX - S(8.f), CapTop(SY + H2 * 0.5f, S(11.f)), S(11.f), HudLabel, 2);
+	Slanted(GX, SegY, GrappleW, SegH, Slant, HudWithAlpha(FLinearColor::Black, 0.8f));
+	Slanted(GX, SegY, GrappleW * Ready, SegH, Slant, Ready >= 1.f ? HudWhite : HudWithAlpha(HudWhite, 0.3f));
+	Frame2({ FVector2D(GX + Slant, SegY), FVector2D(GX + GrappleW + Slant, SegY), FVector2D(GX + GrappleW, SegY + SegH), FVector2D(GX, SegY + SegH) }, HudWithAlpha(HudWhite, 0.8f), Thin);
 }
