@@ -39,10 +39,10 @@ namespace
 	constexpr float ParryReach = 250.f;   // server: extra distance allowed for lag
 	constexpr float PerfectAllowance = 0.25f;
 	constexpr float DashTime = 0.4f;      // the greatsword dash
-	constexpr float SuperJumpWindow = 1.4f;   // the whole carry: 1 s of full momentum, then a fast decay
+	constexpr float SuperJumpWindow = 1.4f;   // open from the end of the freeze
 	constexpr float SuperJumpSpeed = 1500.f;
-	constexpr float CarryFull = 1.0f;         // seconds at full dash speed after the cut
-	constexpr float CarryDecay = 0.3f;        // then a rapid drop to nothing
+	constexpr float DashDrainTime = 0.6f;     // how fast the speed drains after the freeze
+	constexpr float DashPastTarget = 800.f;   // never end further than 8 m past the target
 	constexpr float DashRadius = 90.f;
 	constexpr float DashStuckTime = 0.15f;  // the blade sticks in the first enemy
 
@@ -856,49 +856,47 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 	{
 		return; // nowhere to go
 	}
-	// Fly there fast; the blade sticks in the first enemy for a moment, then rips through; then you are nearly stopped, so there is time for the super jump.
+	// Fly there fast; the blade sticks in the first enemy for a moment; then you tear on and the speed drains away at once,
+	// so you end no more than DashPastTarget from them, with the super jump open the whole time.
 	const float Speed = Distance / DashTime;
 	const bool bStuck = FirstHitAt >= 0.f && FirstHitAt < Distance - 50.f;
 	const float TimeToHit = bStuck ? FMath::Max(FirstHitAt, 40.f) / Speed : DashTime;
-	// After the freeze you rip through at full speed and keep your momentum out the other side.
-	const float AfterSpeed = Speed;
-	const float AfterTime = bStuck ? (Distance - FirstHitAt) / AfterSpeed : 0.f;
-	const float Total = bStuck ? TimeToHit + DashStuckTime + AfterTime : DashTime;
-	Owner->ServerLaunch(Dir * Speed, Total + 0.15f); // through them, not into them
+	const float PhaseEnd = bStuck ? TimeToHit + DashStuckTime : DashTime; // when the draining starts
+	const float Drain = FMath::Min(DashDrainTime, 3.f * DashPastTarget / Speed); // v = Speed * (1 - t/Drain)^2 travels Speed * Drain / 3
+	Owner->ServerLaunch(Dir * Speed, PhaseEnd + Drain + 0.15f); // through them, not into them
 	UWorld* World = GetWorld();
 	if (bStuck)
 	{
 		World->GetTimerManager().SetTimer(DashStuckTimer, FTimerDelegate::CreateWeakLambda(this, [this]
 			{ if (APressureCharacter* Me = Character()) { Me->ServerLaunch(FVector(0.f, 0.f, 1.f)); /* a zero launch is ignored by the engine */ } }), TimeToHit, false);
-		World->GetTimerManager().SetTimer(DashResumeTimer, FTimerDelegate::CreateWeakLambda(this, [this, Dir, AfterSpeed]
-			{ if (APressureCharacter* Me = Character()) { Me->ServerLaunch(Dir * AfterSpeed); } }), TimeToHit + DashStuckTime, false);
 	}
 	World->GetTimerManager().SetTimer(DashTimer, FTimerDelegate::CreateWeakLambda(this,
-		[this, Dir, Speed]
+		[this, Dir, Speed, Drain]
 		{
-			if (APressureCharacter* Me = Character())
+			if (!Character())
 			{
-				ServerSuperJumpUntil = GetWorld()->GetTimeSeconds() + SuperJumpWindow + 0.3f;
-				CarryDir = Dir;
-				CarrySpeed = Speed;
-				CarryStart = GetWorld()->GetTimeSeconds();
-				GetWorld()->GetTimerManager().SetTimer(DashCarryTimer, FTimerDelegate::CreateWeakLambda(this, [this]
-					{
-						APressureCharacter* Who = Character();
-						const float T = GetWorld()->GetTimeSeconds() - CarryStart;
-						if (!Who || Who->IsDead() || T > CarryFull + CarryDecay)
-						{
-							GetWorld()->GetTimerManager().ClearTimer(DashCarryTimer);
-							return;
-						}
-						const float Left = T <= CarryFull ? 1.f : FMath::Square(1.f - (T - CarryFull) / CarryDecay);
-						FVector Hold = CarryDir * CarrySpeed * Left;
-						Hold.Z = Who->GetVelocity().Z; // gravity and jumps stay yours
-						Who->ServerLaunch(Hold);
-					}), 0.08f, true);
-				ClientSuperJumpWindow(SuperJumpWindow); // press jump now for the super jump
+				return;
 			}
-		}), Total, false);
+			ServerSuperJumpUntil = GetWorld()->GetTimeSeconds() + SuperJumpWindow + 0.3f;
+			CarryDir = Dir;
+			CarrySpeed = Speed;
+			CarryDrain = Drain;
+			CarryStart = GetWorld()->GetTimeSeconds();
+			ClientSuperJumpWindow(SuperJumpWindow); // press jump now for the super jump
+			GetWorld()->GetTimerManager().SetTimer(DashCarryTimer, FTimerDelegate::CreateWeakLambda(this, [this]
+				{
+					APressureCharacter* Who = Character();
+					const float T = GetWorld()->GetTimeSeconds() - CarryStart;
+					if (!Who || Who->IsDead() || T >= CarryDrain)
+					{
+						GetWorld()->GetTimerManager().ClearTimer(DashCarryTimer);
+						return;
+					}
+					FVector Hold = CarryDir * CarrySpeed * FMath::Square(1.f - T / CarryDrain);
+					Hold.Z = Who->GetVelocity().Z; // gravity and jumps stay yours
+					Who->ServerLaunch(Hold);
+				}), 0.05f, true);
+		}), PhaseEnd, false);
 	MulticastTracers(W, { FVector_NetQuantize(End) });
 }
 

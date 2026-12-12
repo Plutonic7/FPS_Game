@@ -139,10 +139,10 @@ private:
 	FTimerHandle NailTimer;
 	FTimerHandle DashTimer;
 	FTimerHandle DashStuckTimer;
-	FTimerHandle DashResumeTimer;
 	FTimerHandle DashCarryTimer;
 	FVector CarryDir = FVector::ForwardVector;
 	float CarrySpeed = 0.f;
+	float CarryDrain = 0.6f;
 	float CarryStart = 0.f;
 
 	TWeakObjectPtr<APressureProjectile> OutAxe; // server only
