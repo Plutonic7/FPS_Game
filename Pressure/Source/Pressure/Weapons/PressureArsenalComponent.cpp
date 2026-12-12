@@ -38,7 +38,7 @@ namespace
 	constexpr float SmackRange = 450.f;
 	constexpr float ParryReach = 250.f;   // server: extra distance allowed for lag
 	constexpr float PerfectAllowance = 0.25f;
-	constexpr float DashTime = 0.2f;      // the greatsword dash
+	constexpr float DashTime = 0.4f;      // the greatsword dash
 	constexpr float SuperJumpWindow = 0.9f; // seconds to press jump after the dash
 	constexpr float SuperJumpSpeed = 2100.f;
 	constexpr float DashRadius = 90.f;
@@ -859,15 +859,18 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 	const float Speed = Distance / DashTime;
 	const bool bStuck = FirstHitAt >= 0.f && FirstHitAt < Distance - 50.f;
 	const float TimeToHit = bStuck ? FMath::Max(FirstHitAt, 40.f) / Speed : DashTime;
-	const float Total = bStuck ? DashTime + DashStuckTime : DashTime;
+	// After the hit you drag through slowly (a third of the speed, never longer than 0.25 s), not out the other side at full tilt.
+	const float AfterSpeed = Speed * 0.33f;
+	const float AfterTime = bStuck ? FMath::Min(0.25f, (Distance - FirstHitAt) / AfterSpeed) : 0.f;
+	const float Total = bStuck ? TimeToHit + DashStuckTime + AfterTime : DashTime;
 	Owner->ServerLaunch(Dir * Speed, Total + 0.15f); // through them, not into them
 	UWorld* World = GetWorld();
 	if (bStuck)
 	{
 		World->GetTimerManager().SetTimer(DashStuckTimer, FTimerDelegate::CreateWeakLambda(this, [this]
 			{ if (APressureCharacter* Me = Character()) { Me->ServerLaunch(FVector::ZeroVector); } }), TimeToHit, false);
-		World->GetTimerManager().SetTimer(DashResumeTimer, FTimerDelegate::CreateWeakLambda(this, [this, Dir, Speed]
-			{ if (APressureCharacter* Me = Character()) { Me->ServerLaunch(Dir * Speed); } }), TimeToHit + DashStuckTime, false);
+		World->GetTimerManager().SetTimer(DashResumeTimer, FTimerDelegate::CreateWeakLambda(this, [this, Dir, AfterSpeed]
+			{ if (APressureCharacter* Me = Character()) { Me->ServerLaunch(Dir * AfterSpeed); } }), TimeToHit + DashStuckTime, false);
 	}
 	World->GetTimerManager().SetTimer(DashTimer, FTimerDelegate::CreateWeakLambda(this,
 		[this, Dir]
