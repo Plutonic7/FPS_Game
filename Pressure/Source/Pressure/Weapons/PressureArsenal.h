@@ -167,6 +167,8 @@ struct PRESSURE_API FPressureArsenalRules
 	}
 	/** How long a landed hit freezes your weapon, in seconds. */
 	static float HitStopSeconds(EPressureWeapon W) { return W == EPressureWeapon::ChainWhip ? 0.08f : 0.f; }
+	/** The V cut: the blade in your view and the HUD's green slash both last this long, and start together. */
+	static constexpr float ShotoSwipeTime = 0.26f;
 	static constexpr float FireAllowedAfter = 0.12f;
 	static constexpr float DamagePerCharge = 100.f;
 	/** A charge comes back this often, so empty weapons recover even without landing damage. */

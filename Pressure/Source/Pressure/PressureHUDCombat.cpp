@@ -77,7 +77,7 @@ void APressureHUD::ShowParrySwipe()
 void APressureHUD::DrawParrySwipe(const FVector2D& Center)
 {
 	// One bright green stroke that sweeps from the lower right up to the upper left across the crosshair, then fades.
-	constexpr float Duration = 0.26f;
+	const float Duration = FPressureArsenalRules::ShotoSwipeTime;
 	const float Age = Time - ParrySwipeTime;
 	if (Age < 0.f || Age > Duration)
 	{
@@ -95,6 +95,17 @@ void APressureHUD::DrawParrySwipe(const FVector2D& Center)
 		return Straight + FVector2D(S(40.f), -S(55.f)) * FMath::Sin(Along * PI); // bowed like a blade's swing
 	};
 	constexpr int32 Segments = 14;
+	// A wider red afterimage under the green stroke: the blade's slash trail, lingering after the head has passed.
+	for (int32 i = 0; i < Segments; ++i)
+	{
+		const float Back = Tail * 0.4f;
+		const float A = FMath::Lerp(Back, Head, i / static_cast<float>(Segments));
+		const float B = FMath::Lerp(Back, Head, (i + 1) / static_cast<float>(Segments));
+		const float Taper = (i + 1) / static_cast<float>(Segments);
+		const FVector2D P0 = Arc(A) + FVector2D(S(8.f), S(10.f));
+		const FVector2D P1 = Arc(B) + FVector2D(S(8.f), S(10.f));
+		DrawLine(P0.X, P0.Y, P1.X, P1.Y, HudWithAlpha(HudRed, Fade * 0.7f * Taper), S(22.f) * Taper + 2.f);
+	}
 	for (int32 i = 0; i < Segments; ++i)
 	{
 		const float A = FMath::Lerp(Tail, Head, i / static_cast<float>(Segments));

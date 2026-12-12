@@ -149,6 +149,9 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ViewBlock;   // first person placeholder
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BodyBlock;   // what opponents see
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotoView;   // the katana swung by V
+	FVector ShotoScale = FVector::OneVector;
+	mutable float ShotoSwipeStart = -10.f;
 	FVector BlockScale = FVector::OneVector;                           // 1 for a rough model, the block size for the cube
 	float FireSwingStart = -10.f; // when the last shot was fired, for the firing motion
 	float HitStopUntil = 0.f;

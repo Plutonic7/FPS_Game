@@ -147,6 +147,16 @@ void UPressureArsenalComponent::BeginPlay()
 	ViewBlock = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
 	ViewBlock->SetOnlyOwnerSee(true);
 	ViewBlock->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+	// The Shoto's own blade, drawn only while V cuts: swung across the view in step with the green slash on the HUD.
+	ShotoView = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
+	ShotoView->SetOnlyOwnerSee(true);
+	ShotoView->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+	ShotoView->SetHiddenInGame(true);
+	{
+		UStaticMesh* Katana = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/Shoto/SM_Shoto_Rough"));
+		ShotoView->SetStaticMesh(Katana ? Katana : Cube);
+		ShotoScale = Katana ? FVector::OneVector : FVector(0.7f, 0.03f, 0.04f) * 1.f;
+	}
 	BodyBlock = MakeBlock(Body, Arm);
 	BodyBlock->SetOwnerNoSee(true);
 	BodyModule = NewObject<USkeletalMeshComponent>(Owner);
@@ -478,6 +488,7 @@ APressureProjectile* UPressureArsenalComponent::FindSmackable() const
 
 void UPressureArsenalComponent::ParrySwipe() const
 {
+	ShotoSwipeStart = GetWorld() ? GetWorld()->GetTimeSeconds() : -10.f;
 	const APressureCharacter* Owner = Character();
 	const APlayerController* PC = Owner ? Cast<APlayerController>(Owner->GetController()) : nullptr;
 	if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
@@ -552,6 +563,20 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		RegenAt = Now + FPressureArsenalRules::ChargeRegenTime;
 	}
 	if (Now < HitStopUntil) { FireSwingStart += DeltaTime; } // a landed hit freezes the swing for a moment
+	if (ShotoView)
+	{
+		// The same 0.26 s and the same easing as the HUD's slash (DrawParrySwipe), so the blade and the green stroke move as one.
+		const float T = (Now - ShotoSwipeStart) / FPressureArsenalRules::ShotoSwipeTime;
+		const bool bShow = Owner->IsLocallyControlled() && !Owner->IsDead() && T >= 0.f && T <= 1.f;
+		ShotoView->SetHiddenInGame(!bShow);
+		if (bShow)
+		{
+			const float E = 1.f - FMath::Square(1.f - FMath::Min(T * 2.2f, 1.f));
+			ShotoView->SetRelativeLocation(FVector(48.f, FMath::Lerp(38.f, -38.f, E), FMath::Lerp(-34.f, 14.f, E) + 10.f * FMath::Sin(E * PI)));
+			ShotoView->SetRelativeRotation(FRotator(FMath::Lerp(-22.f, 28.f, E), FMath::Lerp(55.f, -55.f, E), 40.f));
+			ShotoView->SetRelativeScale3D(ShotoScale * (T > 0.8f ? (1.f - T) / 0.2f : 1.f));
+		}
+	}
 	if (ViewBlock && Switch.Weapon < EPressureWeapon::Count)
 	{
 		const FVector Full = BlockScale;
