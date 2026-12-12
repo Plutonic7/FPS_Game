@@ -73,7 +73,7 @@ public:
 	/** Server: was W lit just now (with the short grace after the lights change). Snapshotted by projectiles at fire time. */
 	bool IsLitNow(EPressureWeapon W) const { return WasLit(W); }
 	/** Server: something other than your legs or the grapple launched you. */
-	void NoteLaunched() { bWeaponLaunched = true; }
+	void NoteLaunched() { bWeaponLaunched = true; LaunchedAt = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f; }
 
 	// ---- server
 	int32 GetRank() const { return State.Rank; }
@@ -137,6 +137,7 @@ private:
 	bool bWasFast = false;
 	float MomentumShown = 0.f; // the "past 1000" figure last put in the feed
 	bool bWeaponLaunched = false; // a launch (not legs or grapple) gave the speed: no momentum from it
+	float LaunchedAt = 0.f; // the launch lands on the velocity a moment later, so the mute cannot clear in its own tick
 	float MomentumPeak = 0.f;
 
 	struct FVolleyRecord { int32 Fired = 1; int32 Landed = 0; float Extra = 0.f; };
