@@ -59,3 +59,8 @@ Numbers only, nobody has heard it; the attack times could not be measured reliab
 - Chain (0:14, 0:38, 0:53): metallic clank, centroid 2.6 to 3.4 kHz, a lot of energy at 150 to 500 Hz (44 to 65%), partly noisy (flatness about 0.3 to 0.5), dies in 40 to 90 ms; 0:38 shows a repeating rattle at about 3 Hz.
 - Spinning axe (1:04): a low whoosh pulsing about 4 times a second, 70% of energy under 500 Hz, centroid 2.4 kHz.
 Common thread: short (under 100 ms tails), dry, crunchy, a bright crack over low-mid weight.
+
+## Swing timing per weapon (user, 2026-12-11)
+- **Shoto: no wind-up.** The cut starts the instant you press V and is quick; the commitment is a short recovery (about 0.2 s of reduced speed after the cut, dash can cancel it), not a telegraph. It stays readable through its red slash trail, its slash sound and the enemy outline.
+- **Heavy swords (the Greatsword in slot 7, and similar): a wind-up.** A visible pose and a cue sound before the cut, so the opponent can dodge it; the longer the wind-up, the harder the hit.
+- This replaces the creative director's "minimum wind-up for every melee weapon": the floor applies to heavy weapons only, and the Shoto is the fast, low-damage-per-cut weapon that earns its heals by landing many cuts.
