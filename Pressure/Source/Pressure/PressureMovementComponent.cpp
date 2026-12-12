@@ -4,6 +4,7 @@
 #include "PressureMovementComponent.h"
 #include "Weapons/PressureHarpoon.h"
 #include "PressureCharacter.h"
+#include "Weapons/PressureArsenalComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/OverlapResult.h"
@@ -295,6 +296,10 @@ float UPressureMovementComponent::GetMaxSpeed() const
 	if (IsWallRunning()) { return MaxWallRunSpeed; }
 	// Position only, so the client and the server always agree.
 	if (MovementMode == MOVE_Walking && !IsCrouching() && IsInShip()) { return FMath::Min(Super::GetMaxSpeed(), ShipWalkSpeed); }
+	if (MovementMode == MOVE_Walking)
+	{
+		if (const APressureCharacter* Me = Cast<APressureCharacter>(GetOwner()); Me && Me->GetArsenal()) { return Super::GetMaxSpeed() * Me->GetArsenal()->GetSwingSpeedScale(); }
+	}
 	return Super::GetMaxSpeed();
 }
 

@@ -20,6 +20,11 @@ struct FPressureRules
 	/** Lit for a landed hit: the snapshot from when the shot was made (1/0), or -1 = judge it now. */
 	static bool LitForStrike(int32 LitAtFire, bool bLitNow) { return LitAtFire >= 0 ? LitAtFire == 1 : bLitNow; }
 	static constexpr float HitPenalty = 1.f;
+
+	// Melee healing (Slayer direction): landing a melee hit heals, capped per target so a corner cannot be farmed.
+	static constexpr float MeleeHealPerHit = 10.f;
+	static constexpr float MeleeHealPerTargetCap = 40.f;  // per target, per window
+	static constexpr float MeleeHealWindow = 6.f;         // seconds before the same target can heal you again
 	static constexpr float HeadStartTime = 10.f;
 	static constexpr float MovePointsPerSecond = 15.f;
 	static constexpr float LongRange = 2000.f;
@@ -550,5 +555,24 @@ private:
 			Add(0.5f * FPressureRules::BarSize(Rank) * FPressureRules::TrickRepeat(TrickUses[I]), With);
 		}
 		++TrickUses[I];
+	}
+};
+
+/** How much one target has healed you with melee lately. Pure; the arsenal keeps one per victim. */
+struct FMeleeHealBudget
+{
+	float Healed = 0.f;
+	float WindowStart = -1000.f;
+	/** The heal actually granted for a hit at time Now. */
+	float Grant(float Now)
+	{
+		if (Now - WindowStart > FPressureRules::MeleeHealWindow)
+		{
+			Healed = 0.f;
+			WindowStart = Now;
+		}
+		const float Give = FMath::Clamp(FPressureRules::MeleeHealPerTargetCap - Healed, 0.f, FPressureRules::MeleeHealPerHit);
+		Healed += Give;
+		return Give;
 	}
 };

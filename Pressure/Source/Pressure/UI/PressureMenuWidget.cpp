@@ -293,7 +293,8 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 	{
 		UScrollBox* P = AddTabPage();
 		AddSectionHeader(P, LOCTEXT("View", "VIEW"));
-		AddRow(P)->InitSlider(LOCTEXT("FOV", "Field of view (horizontal)"), TEXT("FieldOfView"), 70.f, 120.f, 1.f, 0);
+		AddRow(P)->InitSlider(LOCTEXT("FOV", "Field of view (horizontal)"), TEXT("FieldOfView"), 60.f, 150.f, 1.f, 0);
+		AddRow(P)->InitSlider(LOCTEXT("Violence", "Violence (0 off, 1 normal, 2 max)"), TEXT("Violence"), 0.f, 2.f, 1.f, 0);
 		AddRow(P)->InitCheck(LOCTEXT("Tilt", "Camera tilt while wall running"), TEXT("bCameraTilt"));
 		AddSectionHeader(P, LOCTEXT("Movement", "MOVEMENT"));
 		AddRow(P)->InitCheck(LOCTEXT("HoldHop", "Hold jump to bunny hop"), TEXT("bHoldToBunnyHop"));

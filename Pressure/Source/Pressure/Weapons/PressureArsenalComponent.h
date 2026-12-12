@@ -6,6 +6,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "PressureArsenal.h"
+#include "Combat/PressureRules.h"
 #include "PressureArsenalComponent.generated.h"
 
 class APressureCharacter;
@@ -29,6 +30,8 @@ public:
 	void GetSlots(EPressureWeapon (&Out)[FPressureArsenalRules::NumSlots]) const;
 	/** 0..1 through the arm transformation. */
 	float GetSwitchAlpha() const;
+	/** Owner and server: 1, or less while the whip winds up or recovers. */
+	float GetSwingSpeedScale() const;
 	const FPressureCharges& GetCharges() const { return Charges; }
 	/** Owner: seconds the coin still hovers (0 = no coin out). */
 	float GetCoinHover() const;
@@ -135,5 +138,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BodyBlock;   // what opponents see
 	FVector BlockScale = FVector::OneVector;                           // 1 for a rough model, the block size for the cube
 	float FireSwingStart = -10.f; // when the last shot was fired, for the firing motion
+	float HitStopUntil = 0.f;
+	TMap<TWeakObjectPtr<AActor>, FMeleeHealBudget> MeleeHeal; // server
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> BodyModule; // the art plan's module, once it exists
 };

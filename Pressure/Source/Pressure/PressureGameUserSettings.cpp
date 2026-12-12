@@ -45,7 +45,8 @@ void UPressureGameUserSettings::SetToDefaults()
 
 void UPressureGameUserSettings::ResetPressureSettings()
 {
-	FieldOfView = 100.f;
+	FieldOfView = 120.f;
+	Violence = 1;
 	bHoldToBunnyHop = true;
 	bToggleSlide = false;
 	bCameraTilt = true;

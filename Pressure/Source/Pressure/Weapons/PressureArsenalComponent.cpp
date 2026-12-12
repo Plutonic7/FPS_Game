@@ -180,6 +180,14 @@ void UPressureArsenalComponent::ShowWeapon()
 	}
 }
 
+float UPressureArsenalComponent::GetSwingSpeedScale() const
+{
+	const UWorld* World = GetWorld();
+	if (!World) { return 1.f; }
+	const float Alpha = (World->GetTimeSeconds() - FireSwingStart) / FPressureArsenalRules::FireSwingTime(Switch.Weapon);
+	return FPressureArsenalRules::SwingSpeedScale(Switch.Weapon, Alpha);
+}
+
 void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 {
 	FireSwingStart = GetWorld() ? GetWorld()->GetTimeSeconds() : -10.f;
@@ -531,6 +539,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		}
 		RegenAt = Now + FPressureArsenalRules::ChargeRegenTime;
 	}
+	if (Now < HitStopUntil) { FireSwingStart += DeltaTime; } // a landed hit freezes the swing for a moment
 	if (ViewBlock && Switch.Weapon < EPressureWeapon::Count)
 	{
 		const FVector Full = BlockScale;
@@ -899,6 +908,13 @@ void UPressureArsenalComponent::ServerDealt(AActor* Victim, float Damage, const 
 	{
 		Charges.OnKill(Character()->GetCombo()->GetRank() >= 4, Switch.Weapon == EPressureWeapon::Saw);
 	}
+	if (Damage > 0.f && FPressureArsenalRules::Spec(Switch.Weapon).Mode == EPressureFireMode::Melee)
+	{
+		if (const float Give = MeleeHeal.FindOrAdd(Victim).Grant(GetWorld()->GetTimeSeconds()); Give > 0.f)
+		{
+			Character()->ServerHeal(Give);
+		}
+	}
 	SendCharges();
 	MulticastBlood(Point, -Dir, Damage, bKill);
 	ClientHit(bKill);
@@ -913,6 +929,10 @@ void UPressureArsenalComponent::ClientHit_Implementation(bool bKill)
 {
 	const APressureCharacter* Owner = Character();
 	const APlayerController* PC = Owner ? Cast<APlayerController>(Owner->GetController()) : nullptr;
+	if (const UPressureGameUserSettings* S = UPressureGameUserSettings::Get())
+	{
+		HitStopUntil = GetWorld()->GetTimeSeconds() + FPressureArsenalRules::HitStopSeconds(Switch.Weapon, S->Violence);
+	}
 	if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
 	{
 		HUD->ShowHitMarker(bKill);
