@@ -41,7 +41,8 @@ namespace
 	constexpr float SuperJumpWindow = 0.9f; // seconds to press jump after the dash
 	constexpr float SuperJumpSpeed = 2100.f;
 	constexpr float DashRadius = 90.f;
-	constexpr float DashExitSpeed = 500.f;
+	constexpr float DashExitSpeed = 60.f;   // nearly stopped after the cut, so the super jump has time to be pressed
+	constexpr float DashStuckTime = 0.3f;  // the blade sticks in the first enemy
 
 	// Placeholder block per weapon (cm: length, width, height), so you can tell them apart until the art exists.
 	const FVector BlockSizes[] = { {26, 3, 18}, {34, 7, 7}, {30, 14, 9}, {38, 18, 10}, {30, 12, 16}, {48, 14, 14}, {60, 8, 6},
@@ -827,12 +828,14 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 		FCollisionShape::MakeSphere(DashRadius), Params);
 	const int32 Rank = Owner->GetCombo()->GetRank();
 	TArray<AActor*, TInlineAllocator<4>> Seen;
+	float FirstHitAt = -1.f; // how far along the dash the first enemy is: the blade sticks there
 	for (const FHitResult& Hit : Hits)
 	{
 		AActor* Victim = Hit.GetActor();
 		if (Victim && !Seen.Contains(Victim) && PressureCombat::IsEnemy(Owner, Victim) && PressureCombat::IsAlive(Victim))
 		{
 			Seen.Add(Victim);
+			if (FirstHitAt < 0.f) { FirstHitAt = Hit.Distance; }
 			FPressureStrike Strike;
 			Strike.Victim = Victim;
 			Strike.Attack = W;
@@ -847,9 +850,21 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 	{
 		return; // nowhere to go
 	}
-	// Fly there fast, then ease out of it so you do not keep flying.
-	Owner->ServerLaunch(Dir * (Distance / DashTime), DashTime + 0.15f); // through them, not into them
-	GetWorld()->GetTimerManager().SetTimer(DashTimer, FTimerDelegate::CreateWeakLambda(this,
+	// Fly there fast; the blade sticks in the first enemy for a moment, then rips through; then you are nearly stopped, so there is time for the super jump.
+	const float Speed = Distance / DashTime;
+	const bool bStuck = FirstHitAt >= 0.f && FirstHitAt < Distance - 50.f;
+	const float TimeToHit = bStuck ? FMath::Max(FirstHitAt, 40.f) / Speed : DashTime;
+	const float Total = bStuck ? DashTime + DashStuckTime : DashTime;
+	Owner->ServerLaunch(Dir * Speed, Total + 0.15f); // through them, not into them
+	UWorld* World = GetWorld();
+	if (bStuck)
+	{
+		World->GetTimerManager().SetTimer(DashStuckTimer, FTimerDelegate::CreateWeakLambda(this, [this]
+			{ if (APressureCharacter* Me = Character()) { Me->ServerLaunch(FVector::ZeroVector); } }), TimeToHit, false);
+		World->GetTimerManager().SetTimer(DashResumeTimer, FTimerDelegate::CreateWeakLambda(this, [this, Dir, Speed]
+			{ if (APressureCharacter* Me = Character()) { Me->ServerLaunch(Dir * Speed); } }), TimeToHit + DashStuckTime, false);
+	}
+	World->GetTimerManager().SetTimer(DashTimer, FTimerDelegate::CreateWeakLambda(this,
 		[this, Dir]
 		{
 			if (APressureCharacter* Me = Character())
@@ -858,7 +873,7 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 				ServerSuperJumpUntil = GetWorld()->GetTimeSeconds() + SuperJumpWindow + 0.3f;
 				ClientSuperJumpWindow(SuperJumpWindow); // press jump now for the super jump
 			}
-		}), DashTime, false);
+		}), Total, false);
 	MulticastTracers(W, { FVector_NetQuantize(End) });
 }
 

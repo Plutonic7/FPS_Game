@@ -138,6 +138,8 @@ private:
 	FRandomStream NailRandom;
 	FTimerHandle NailTimer;
 	FTimerHandle DashTimer;
+	FTimerHandle DashStuckTimer;
+	FTimerHandle DashResumeTimer;
 
 	TWeakObjectPtr<APressureProjectile> OutAxe; // server only
 
