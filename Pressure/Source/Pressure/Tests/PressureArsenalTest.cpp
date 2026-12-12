@@ -199,6 +199,11 @@ bool FArsenalSlayer::RunTest(const FString&)
 	TestTrue(TEXT("mostly melee heals"), FPressureRules::MostlyMelee(5, 8));
 	TestFalse(TEXT("half is not mostly"), FPressureRules::MostlyMelee(4, 8));
 	TestFalse(TEXT("no hits, no heal"), FPressureRules::MostlyMelee(0, 0));
+	for (int32 i = 0; i < static_cast<int32>(EPressureWeapon::Count); ++i)
+	{
+		const EPressureWeapon Each = static_cast<EPressureWeapon>(i);
+		TestTrue(TEXT("every weapon shouts a different word when hot"), FString(R::HitWord(Each, 0)) != FString(R::HitWord(Each, 3)));
+	}
 	return true;
 }
 

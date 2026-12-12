@@ -408,7 +408,7 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 			const FString Label = Strike.bSmacked ? TEXT("AXE SMACK")
 				: Strike.Trick == EPressureTrick::Rocket ? TEXT("ROCKET SHOT")
 				: Strike.Trick == EPressureTrick::Greatsword ? TEXT("SWORD SHOT")
-				: FString::Printf(TEXT("%s HITS"), Strike.Attack == EPressureWeapon::Nailgun ? TEXT("NAIL") : FPressureArsenalRules::Spec(Strike.Attack).Name);
+				: FString(FPressureArsenalRules::HitWord(Strike.Attack, State.Rank));
 			ClientFeed(Strike.Attack, Strike.Landed, Strike.Bonus != EPressureTrick::Count || Strike.Trick != EPressureTrick::Count, Label);
 		}
 	}
@@ -457,7 +457,7 @@ void UPressureComboComponent::ServerVolleyHit(int32 VolleyId, FPressureStrike St
 	{
 		const int32 Before = State.Rank;
 		State.Extra(Volley->Extra, Strike.Attack);
-		ClientFeed(Strike.Attack, 1, false, TEXT("NAIL HITS"));
+		ClientFeed(Strike.Attack, 1, false, FPressureArsenalRules::HitWord(Strike.Attack, State.Rank));
 		if (State.Rank >= 4 && Before < 4)
 		{
 			Finisher(Strike);

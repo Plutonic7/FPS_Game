@@ -515,9 +515,12 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		const float Size = S(21.f) * (1.f - 0.25f * Down);
 		const float Pop = bCalm || OutAlpha < 1.f ? 1.f : 1.f + 0.2f * FMath::Clamp(1.f - (Time - Line.Time) / 0.18f, 0.f, 1.f);
 		const float RowY = BarY + S(58.f) + Position * S(28.f) + Extra;
+		// A fresh line shudders as it lands.
+		const float Fresh = bCalm || OutAlpha < 1.f ? 0.f : FMath::Clamp(1.f - (Time - Line.Time) / 0.25f, 0.f, 1.f);
+		const float JX = Fresh * S(5.f) * FMath::Sin(Time * 90.f);
 		const FLinearColor Ink = HudWithAlpha(Line.bTrick ? HudHeatOrange : HudWhite, Alpha);
 		const FString Row = Line.Count > 1 ? FString::Printf(TEXT("%s (X%d)"), *Line.Name, Line.Count) : Line.Name;
-		BigText(Row, X + W, RowY, Size, Ink, 2, Pop, S(2.f));
+		BigText(Row, X + W + JX, RowY, Size, Ink, 2, Pop, S(2.f));
 		if (Line.bTrick) // a symbol as well as the colour
 		{
 			Diamond(FVector2D(X + W - Measure(Row, Size, true).X * Pop - S(14.f), RowY), S(7.f), Ink, HudWithAlpha(HudWhite, Alpha));
