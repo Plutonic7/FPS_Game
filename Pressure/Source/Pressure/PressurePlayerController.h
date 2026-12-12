@@ -38,6 +38,7 @@ public:
 
 	/** F6: reload the test arena (the ship hub it used to return to was removed). Does nothing aboard a ship hub. */
 	void ReturnToShip();
+	void ToggleThirdPerson() { ConsoleCommand(TEXT("PressureThirdPerson")); } // F3, debug
 	bool IsOnShipHub() const;
 
 	/** Rebuilds the runtime input mapping from the saved key bindings. */

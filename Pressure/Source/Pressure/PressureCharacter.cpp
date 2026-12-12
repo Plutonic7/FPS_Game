@@ -341,6 +341,42 @@ float APressureCharacter::TakeDamage(float DamageAmount, FDamageEvent const& Dam
 	return Actual;
 }
 
+void APressureCharacter::PressureThirdPerson()
+{
+	if (!IsLocallyControlled())
+	{
+		return;
+	}
+	bThirdPerson = !bThirdPerson;
+	GetMesh()->SetOwnerNoSee(!bThirdPerson);
+	if (LegsMesh) { LegsMesh->SetHiddenInGame(bThirdPerson); } // your own legs would double up
+	TInlineComponentArray<UStaticMeshComponent*> Parts(this);
+	for (UStaticMeshComponent* Part : Parts)
+	{
+		if (!Part->bOnlyOwnerSee && Part->GetStaticMesh() && Part->GetStaticMesh()->GetName() == TEXT("SM_Shoto_Rough")) { Part->SetOwnerNoSee(!bThirdPerson); }
+	}
+}
+
+void APressureCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	Super::CalcCamera(DeltaTime, OutResult);
+	if (!bThirdPerson)
+	{
+		return;
+	}
+	const FRotator Look = GetControlRotation();
+	const FVector Pivot = GetActorLocation() + FVector(0.f, 0.f, 60.f);
+	FVector Eye = Pivot - Look.Vector() * 260.f + FRotationMatrix(Look).GetScaledAxis(EAxis::Y) * 40.f;
+	FHitResult Wall;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureThirdPerson), false, this);
+	if (GetWorld()->LineTraceSingleByChannel(Wall, Pivot, Eye, ECC_Camera, Params))
+	{
+		Eye = Wall.ImpactPoint + Wall.ImpactNormal * 12.f;
+	}
+	OutResult.Location = Eye;
+	OutResult.Rotation = Look;
+}
+
 void APressureCharacter::PressureDamage(float Amount)
 {
 	ServerPressureDamage(Amount);

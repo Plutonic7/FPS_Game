@@ -108,6 +108,7 @@ void APressurePlayerController::SetupInputComponent()
 	RebuildKeyBindings();
 
 	InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &APressurePlayerController::ReturnToShip);
+	InputComponent->BindKey(EKeys::F3, IE_Pressed, this, &APressurePlayerController::ToggleThirdPerson); // debug camera
 
 	// Ship hub keys. Non-consuming, so Space still jumps.
 	for (const FKey& Key : { EKeys::E, EKeys::Gamepad_FaceButton_Top })

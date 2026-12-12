@@ -68,6 +68,11 @@ protected:
 
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
+	/** Debug only: F3 or the console command "PressureThirdPerson" flips between your eyes and a camera behind you. */
+	UFUNCTION(Exec)
+	void PressureThirdPerson();
+	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
+
 	/** Console test command: "PressureDamage 25" hurts you, "PressureDamage -25" heals you. */
 	UFUNCTION(Exec)
 	void PressureDamage(float Amount = 25.f);
@@ -237,6 +242,7 @@ private:
 	float BodyMantleAnimEndTime = 0.f;
 	float LegsMantleAnimEndTime = 0.f;
 	bool bLegsSetUp = false;
+	bool bThirdPerson = false; // debug camera
 
 	/** Picks the animation a body mesh should play right now. */
 	EBodyAnim ChooseBodyAnim(EBodyAnim Current, float MantleAnimEndTime) const;
