@@ -982,9 +982,16 @@ void APressureHUD::DrawVitals()
 		if (bCurrent)
 		{
 			// The held weapon: a green line under its name. Just picked: a flash across the slot and its frame pops outward once.
-			const FVector2D L0 = P(272.f + dx, 262.f), L1 = P(388.f + dx, 262.f);
-			DrawLine(L0.X, L0.Y, L1.X, L1.Y, HudWithAlpha(HudParryGreen, 0.25f), FMath::Max(5.f, S(6.f)));
-			DrawLine(L0.X, L0.Y, L1.X, L1.Y, HudParryGreen, FMath::Max(2.f, S(2.5f)));
+			// An angular bar in the HUD's own language: slanted ends like the slot edges, a soft glow, a hot core and a small tick to each side.
+			auto Bar = [&](float X0, float X1, float Y0, float Y1, const FLinearColor& C, bool bAdd)
+			{
+				Quad(P(X0 + 5.f, Y0), P(X1, Y0), P(X1 - 5.f, Y1), P(X0, Y1), C, bAdd);
+			};
+			Bar(268.f + dx, 392.f + dx, 255.f, 270.f, HudWithAlpha(HudParryGreen, 0.12f), true);
+			Bar(272.f + dx, 388.f + dx, 260.f, 266.f, HudParryGreen * 0.8f, false);
+			Bar(278.f + dx, 382.f + dx, 262.f, 264.f, HudWithAlpha(FLinearColor(0.8f, 1.f, 0.85f), 0.9f), true);
+			Bar(252.f + dx, 264.f + dx, 260.f, 266.f, HudWithAlpha(HudParryGreen, 0.55f), true);
+			Bar(396.f + dx, 408.f + dx, 260.f, 266.f, HudWithAlpha(HudParryGreen, 0.55f), true);
 			const float Age = Arsenal->GetSwitchAge() / FPressureArsenalRules::PulloutTime;
 			if (Age >= 0.f && Age < 1.f)
 			{
