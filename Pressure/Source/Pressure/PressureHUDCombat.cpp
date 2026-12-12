@@ -987,11 +987,11 @@ void APressureHUD::DrawVitals()
 			{
 				Quad(P(X0 + 5.f, Y0), P(X1, Y0), P(X1 - 5.f, Y1), P(X0, Y1), C, bAdd);
 			};
-			Bar(252.f + dx, 376.f + dx, 255.f, 270.f, HudWithAlpha(HudParryGreen, 0.12f), true);
-			Bar(256.f + dx, 372.f + dx, 260.f, 266.f, HudParryGreen * 0.8f, false);
-			Bar(262.f + dx, 366.f + dx, 262.f, 264.f, HudWithAlpha(FLinearColor(0.8f, 1.f, 0.85f), 0.9f), true);
-			Bar(236.f + dx, 248.f + dx, 260.f, 266.f, HudWithAlpha(HudParryGreen, 0.55f), true);
-			Bar(380.f + dx, 392.f + dx, 260.f, 266.f, HudWithAlpha(HudParryGreen, 0.55f), true);
+			Bar(232.f + dx, 398.f + dx, 255.f, 270.f, HudWithAlpha(HudParryGreen, 0.12f), true);
+			Bar(236.f + dx, 394.f + dx, 260.f, 266.f, HudParryGreen * 0.8f, false);
+			Bar(244.f + dx, 386.f + dx, 262.f, 264.f, HudWithAlpha(FLinearColor(0.8f, 1.f, 0.85f), 0.9f), true);
+			Bar(222.f + dx, 229.f + dx, 260.f, 266.f, HudWithAlpha(HudParryGreen, 0.55f), true);
+			Bar(401.f + dx, 408.f + dx, 260.f, 266.f, HudWithAlpha(HudParryGreen, 0.55f), true);
 			const float Age = Arsenal->GetSwitchAge() / FPressureArsenalRules::PulloutTime;
 			if (Age >= 0.f && Age < 1.f)
 			{
@@ -1024,7 +1024,7 @@ void APressureHUD::DrawVitals()
 		Text(FPressureArsenalRules::Spec(Weapon).Short, Mid.X, CapTop(Mid.Y, S(14.f)), S(14.f), Ink, 1);
 		for (int32 t = 0; t < (Tier >= 6 ? 3 : Tier); ++t) // tier as marks too, not just colour
 		{
-			DrawRect(TierColor(Tier), P(326.f + dx + t * 12.f, 160.f).X, P(0.f, 160.f).Y, S(4.f), S(4.f));
+			DrawRect(TierColor(Tier), P(306.f + dx + t * 12.f, 148.f).X, P(0.f, 148.f).Y, S(4.f), S(4.f));
 		}
 		// Charges: a small stack in the gap left of the name, bottom one first.
 		const float PipW = 20.f, PipH = 7.f, PipGap = 4.f;
