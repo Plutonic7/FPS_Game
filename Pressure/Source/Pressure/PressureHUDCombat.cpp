@@ -797,16 +797,33 @@ void APressureHUD::DrawVitals()
 	const float K = S(720.f) / ImgW;
 	const float Margin = S(24.f);
 	const FVector2D Origin((MinimapTarget ? Margin + MinimapScreenSize * UIScale + S(20.f) : Margin) - 45.f * K, Canvas->ClipY - Margin - 600.f * K);
-	auto P = [&](float x, float y) { return Origin + FVector2D(x, y) * K; };
-	auto Art = [&](UTexture2D* Tex, bool bAdditive)
+	// The whole block is turned a couple of degrees about its bottom left corner so it sits in the scene instead of looking pasted on.
+	constexpr float TiltDegrees = -2.f;
+	const FVector2D Pivot = Origin + FVector2D(45.f, 600.f) * K;
+	const float Cs = FMath::Cos(FMath::DegreesToRadians(TiltDegrees)), Sn = FMath::Sin(FMath::DegreesToRadians(TiltDegrees));
+	auto P = [&](float x, float y)
 	{
-		if (Tex && Tex->GetResource())
+		const FVector2D d = Origin + FVector2D(x, y) * K - Pivot;
+		return Pivot + FVector2D(d.X * Cs - d.Y * Sn, d.X * Sn + d.Y * Cs);
+	};
+	// A vertical slice of a texture (u0..u1 of the picture), tilted like everything else.
+	auto Strip = [&](UTexture2D* Tex, float u0, float u1, const FLinearColor& Tint, bool bAdditive)
+	{
+		if (!Tex || !Tex->GetResource())
 		{
-			FCanvasTileItem Tile(Origin, Tex->GetResource(), FVector2D(ImgW, ImgH) * K, FLinearColor::White);
-			Tile.BlendMode = bAdditive ? SE_BLEND_Additive : SE_BLEND_Translucent;
-			Canvas->DrawItem(Tile);
+			return;
+		}
+		const FVector2D A = P(u0 * ImgW, 0.f), B = P(u1 * ImgW, 0.f), C = P(u1 * ImgW, ImgH), D = P(u0 * ImgW, ImgH);
+		FCanvasTriangleItem One(A, B, C, FVector2D(u0, 0.f), FVector2D(u1, 0.f), FVector2D(u1, 1.f), Tex->GetResource());
+		FCanvasTriangleItem Two(A, C, D, FVector2D(u0, 0.f), FVector2D(u1, 1.f), FVector2D(u0, 1.f), Tex->GetResource());
+		for (FCanvasTriangleItem* Half : { &One, &Two })
+		{
+			Half->SetColor(Tint);
+			Half->BlendMode = bAdditive ? SE_BLEND_Additive : SE_BLEND_Translucent;
+			Canvas->DrawItem(*Half);
 		}
 	};
+	auto Art = [&](UTexture2D* Tex, bool bAdditive) { Strip(Tex, 0.f, 1.f, FLinearColor::White, bAdditive); };
 	// The part of a slanted bar between two fractions of its width (the bar's top edge starts at x0 and is w wide; the bottom edge leans back by lean).
 	auto Part = [&](float y0, float y1, float x0, float w, float lean, float f0, float f1, const FLinearColor& Color)
 	{
@@ -831,12 +848,7 @@ void APressureHUD::DrawVitals()
 			const float u0 = static_cast<float>(i) / Strips, u1 = static_cast<float>(i + 1) / Strips;
 			const float d = 0.5f * (u0 + u1) - Band;
 			const float Shine = FMath::Exp(-d * d / (2.f * 0.045f * 0.045f));
-			FCanvasTileItem Tile(Origin + FVector2D(u0 * ImgW * K, 0.f), HudChrome->GetResource(), FVector2D(ImgW * K / Strips + 0.75f, ImgH * K),
-				FLinearColor(Breathe + Shine * 1.4f, Breathe + Shine * 1.1f, Breathe + Shine * 0.7f, 1.f));
-			Tile.UV0 = FVector2D(u0, 0.f);
-			Tile.UV1 = FVector2D(u1, 1.f);
-			Tile.BlendMode = SE_BLEND_Additive;
-			Canvas->DrawItem(Tile);
+			Strip(HudChrome, u0, FMath::Min(1.f, u1 + 0.002f), FLinearColor(Breathe + Shine * 1.4f, Breathe + Shine * 1.1f, Breathe + Shine * 0.7f, 1.f), true);
 		}
 	}
 
