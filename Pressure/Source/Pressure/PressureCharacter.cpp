@@ -349,7 +349,6 @@ void APressureCharacter::PressureThirdPerson()
 	}
 	bThirdPerson = !bThirdPerson;
 	GetMesh()->SetOwnerNoSee(!bThirdPerson);
-	if (LegsMesh) { LegsMesh->SetHiddenInGame(bThirdPerson); } // your own legs would double up
 	TInlineComponentArray<UStaticMeshComponent*> Parts(this);
 	for (UStaticMeshComponent* Part : Parts)
 	{
@@ -769,7 +768,7 @@ void APressureCharacter::ApplyBodyAnim(USkeletalMeshComponent* Target, EBodyAnim
 
 void APressureCharacter::UpdateLegs()
 {
-	const bool bShow = IsLocallyControlled() && IsPlayerControlled();
+	const bool bShow = IsLocallyControlled() && IsPlayerControlled() && !bThirdPerson; // the full body shows in the debug third person
 	USkeletalMeshComponent* Body = GetMesh();
 	if (!LegsMesh || !Body)
 	{
