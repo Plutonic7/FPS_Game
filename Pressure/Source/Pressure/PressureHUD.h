@@ -13,6 +13,7 @@ class APressureObjectiveMarker;
 class APressureProjectile;
 class UPressureGameUserSettings;
 class USceneCaptureComponent2D;
+class UTexture2D;
 class UTextureRenderTarget2D;
 
 /**
@@ -153,6 +154,8 @@ private:
 	/** A hollow rectangle with square corners. */
 	void Frame(float X, float Y, float W, float H, const FLinearColor& Color, float Thickness);
 
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudChrome; // the vitals' frames and glow (ArtSource/UI/HudReference.png)
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGlass;  // a dark backing under them
 	UPROPERTY(Transient) TObjectPtr<USceneCaptureComponent2D> MinimapCapture;
 	UPROPERTY(Transient) TObjectPtr<UTextureRenderTarget2D> MinimapTarget;
 
