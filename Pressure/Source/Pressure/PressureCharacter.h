@@ -314,7 +314,9 @@ public:
 	void ServerStartReel(APressureCharacter* Towards, float Speed);
 	void ServerStopReel();
 	/** Server: launch this character (kick, rocket jump). Their own machine goes first, as with the reel. */
-	void ServerLaunch(const FVector& Velocity);
+	void ServerLaunch(const FVector& Velocity, float PassThroughSeconds = 0.f);
+	/** Both machines: other pawns stop blocking you for a moment (the greatsword dash cuts through). */
+	void BeginPassThrough(float Seconds);
 	/** Server: no movement or harpoon for a moment (LOOM's pull). */
 	void ApplyStagger(float Seconds);
 	bool IsStaggered() const;
@@ -458,10 +460,12 @@ private:
 	void ClientStagger(float Seconds);
 	void SetStaggeredFor(float Seconds);
 	UFUNCTION(Client, Reliable)
-	void ClientLaunch(FVector_NetQuantize Velocity);
+	void ClientLaunch(FVector_NetQuantize Velocity, float PassThroughSeconds);
 	UFUNCTION(Server, Reliable)
 	void ServerLaunched();
 	TOptional<FVector> PendingLaunch;
+	float PendingPass = 0.f;
+	FTimerHandle PassTimer;
 	bool bOwnLaunch = false;
 	UPROPERTY(Transient) TObjectPtr<APressureCharacter> PendingReel;
 	float PendingReelSpeed = 0.f;

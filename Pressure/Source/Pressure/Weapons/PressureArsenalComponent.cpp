@@ -846,7 +846,7 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 		return; // nowhere to go
 	}
 	// Fly there fast, then ease out of it so you do not keep flying.
-	Owner->ServerLaunch(Dir * (Distance / DashTime));
+	Owner->ServerLaunch(Dir * (Distance / DashTime), DashTime + 0.15f); // through them, not into them
 	GetWorld()->GetTimerManager().SetTimer(DashTimer, FTimerDelegate::CreateWeakLambda(this,
 		[this, Dir] { if (APressureCharacter* Me = Character()) { Me->ServerLaunch(Dir * DashExitSpeed); } }), DashTime, false);
 	MulticastTracers(W, { FVector_NetQuantize(End) });
