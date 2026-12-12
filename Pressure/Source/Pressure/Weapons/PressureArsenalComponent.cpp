@@ -226,6 +226,13 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 			{TEXT("S_Rail"), 1.f}, {TEXT("S_Throw"), 1.2f}, {TEXT("S_Whip"), 1.f}, {TEXT("S_Flame"), 1.f}, {TEXT("S_Throw"), 0.7f}, {TEXT("S_Throw"), 1.6f}, {TEXT("S_Heavy"), 1.f} };
 		const int32 I = static_cast<int32>(W);
 		const APressureCharacter* Shooter = Character();
+		if (Shooter && Shooter->IsLocallyControlled() && (W == EPressureWeapon::ChainWhip || W == EPressureWeapon::Greatsword))
+		{
+			if (const APlayerController* PC = Cast<APlayerController>(Shooter->GetController()))
+			{
+				if (APressureHUD* HUD = PC->GetHUD<APressureHUD>()) { HUD->ShowParrySwipe(0.f, W); } // the melee trail on screen
+			}
+		}
 		if (I < UE_ARRAY_COUNT(Sounds) && Shooter && GetWorld() && GetNetMode() != NM_DedicatedServer) // the Shoto has its own (ParrySwipe)
 		{
 			if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, *(FString(TEXT("/Game/Pressure/Audio/Weapons/")) + Sounds[I].Name)))

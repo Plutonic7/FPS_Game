@@ -434,6 +434,6 @@ void APressureCharacter::PressureShotoShots()
 	{
 		FTimerHandle Hold, Shoot;
 		GetWorldTimerManager().SetTimer(Hold, FTimerDelegate::CreateWeakLambda(this, [this, i, Moments] { Arsenal->DebugShotoAt(Moments[i]); }), 1.5f * (i + 1), false);
-		GetWorldTimerManager().SetTimer(Shoot, FTimerDelegate::CreateWeakLambda(this, [PC, i] { if (APressureHUD* HUD = PC->GetHUD<APressureHUD>()) { HUD->ShowParrySwipe(-0.03f - 0.025f * i); } PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1280x720 filename=shoto_%d"), i)); }), 1.5f * (i + 1) + 0.6f, false);
+		GetWorldTimerManager().SetTimer(Shoot, FTimerDelegate::CreateWeakLambda(this, [PC, i] { if (APressureHUD* HUD = PC->GetHUD<APressureHUD>()) { HUD->ShowParrySwipe(-0.06f - 0.04f * (i % 4), i < 4 ? EPressureWeapon::ChainWhip : EPressureWeapon::Greatsword); } PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1280x720 filename=shoto_%d"), i)); }), 1.5f * (i + 1) + 0.6f, false);
 	}
 }

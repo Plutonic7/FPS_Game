@@ -70,15 +70,21 @@ void APressureHUD::ShowHitMarker(bool bKill)
 	if (bKill) { PlayCombatSound(TEXT("Weapons/S_Gore"), 0.9f); } // gore is always on
 }
 
-void APressureHUD::ShowParrySwipe(float Delay)
+void APressureHUD::ShowParrySwipe(float Delay, EPressureWeapon Weapon)
 {
 	ParrySwipeTime = Time + Delay;
+	SwipeWeapon = Weapon;
 }
 
 void APressureHUD::DrawParrySwipe(const FVector2D& Center)
 {
 	// One bright green stroke that sweeps from the lower right up to the upper left across the crosshair, then fades.
-	const float Duration = FPressureArsenalRules::ShotoSwipeTime;
+	// Each melee weapon cuts its own trail: the Shoto a quick green backhand, the whip a long orange lash across the view, the greatsword a huge red overhead.
+	struct FSlash { FVector2D From, To, Bow; FLinearColor Color; float Width, Duration; };
+	const FSlash Slash = SwipeWeapon == EPressureWeapon::ChainWhip ? FSlash{ FVector2D(-380.f, 70.f), FVector2D(400.f, -20.f), FVector2D(0.f, -130.f), HudHeatOrange, 44.f, 0.34f }
+		: SwipeWeapon == EPressureWeapon::Greatsword ? FSlash{ FVector2D(320.f, -300.f), FVector2D(-300.f, 230.f), FVector2D(-80.f, -50.f), HudRed, 120.f, 0.5f }
+		: FSlash{ FVector2D(340.f, 150.f), FVector2D(-340.f, -190.f), FVector2D(40.f, -55.f), HudParryGreen, 56.f, FPressureArsenalRules::ShotoSwipeTime };
+	const float Duration = Slash.Duration;
 	const float Age = Time - ParrySwipeTime;
 	if (Age < 0.f || Age > Duration)
 	{
@@ -88,12 +94,12 @@ void APressureHUD::DrawParrySwipe(const FVector2D& Center)
 	const float Head = 1.f - FMath::Square(1.f - FMath::Min(T * 2.2f, 1.f)); // the stroke races out...
 	const float Tail = FMath::Clamp((T - 0.25f) / 0.75f, 0.f, 1.f);          // ...and its tail catches up
 	const float Fade = 1.f - T * T;
-	const FVector2D From = Center + FVector2D(S(340.f), S(150.f));
-	const FVector2D To = Center + FVector2D(-S(340.f), -S(190.f));
+	const FVector2D From = Center + FVector2D(S(Slash.From.X), S(Slash.From.Y));
+	const FVector2D To = Center + FVector2D(S(Slash.To.X), S(Slash.To.Y));
 	auto Arc = [&](float Along)
 	{
 		const FVector2D Straight = FMath::Lerp(From, To, Along);
-		return Straight + FVector2D(S(40.f), -S(55.f)) * FMath::Sin(Along * PI); // bowed like a blade's swing
+		return Straight + FVector2D(S(Slash.Bow.X), S(Slash.Bow.Y)) * FMath::Sin(Along * PI); // bowed like a blade's swing
 	};
 	// A wide crescent: thin at both ends, fat in the middle, a hot white core inside the green, a red afterimage behind.
 	constexpr int32 Segments = 20;
@@ -119,9 +125,14 @@ void APressureHUD::DrawParrySwipe(const FVector2D& Center)
 			PrevR = R;
 		}
 	};
-	Strip(Tail * 0.4f, S(74.f), HudWithAlpha(HudRed, Fade * 0.55f), FVector2D(S(8.f), S(10.f)));
-	Strip(Tail, S(56.f), HudWithAlpha(HudParryGreen, Fade), FVector2D::ZeroVector);
-	Strip(Tail, S(18.f), HudWithAlpha(HudWhite, Fade), FVector2D::ZeroVector);
+	// Deep and rich: ghost copies lagging behind (each wider, fainter, drifting), then the red afterimage, the body, and a white-hot core.
+	for (int32 g = 3; g >= 1; --g)
+	{
+		Strip(Tail * (1.f - 0.3f * g) * 0.5f, S(Slash.Width * (1.f + 0.3f * g)), HudWithAlpha(Slash.Color, Fade * 0.16f), FVector2D(S(6.f), S(9.f)) * g);
+	}
+	Strip(Tail * 0.4f, S(Slash.Width * 1.3f), HudWithAlpha(HudRed, Fade * 0.55f), FVector2D(S(8.f), S(10.f)));
+	Strip(Tail, S(Slash.Width), HudWithAlpha(Slash.Color, Fade), FVector2D::ZeroVector);
+	Strip(Tail, S(Slash.Width * 0.32f), HudWithAlpha(HudWhite, Fade), FVector2D::ZeroVector);
 	// Where the cut ends: a flash, and streak sparks thrown out of it.
 	const float Hit = FMath::Clamp((T - 0.4f) / 0.6f, 0.f, 1.f);
 	if (Head >= 0.99f && Hit < 1.f)
