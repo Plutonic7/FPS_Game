@@ -6,7 +6,6 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "PressureArsenal.h"
-#include "Combat/PressureRules.h"
 #include "PressureArsenalComponent.generated.h"
 
 class APressureCharacter;
@@ -139,6 +138,5 @@ private:
 	FVector BlockScale = FVector::OneVector;                           // 1 for a rough model, the block size for the cube
 	float FireSwingStart = -10.f; // when the last shot was fired, for the firing motion
 	float HitStopUntil = 0.f;
-	TMap<TWeakObjectPtr<AActor>, FMeleeHealBudget> MeleeHeal; // server
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> BodyModule; // the art plan's module, once it exists
 };

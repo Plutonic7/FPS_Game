@@ -191,14 +191,11 @@ bool FArsenalSlayer::RunTest(const FString&)
 	TestEqual(TEXT("recovery slows"), R::SwingSpeedScale(W, 0.8f), 0.85f);
 	TestEqual(TEXT("idle full speed"), R::SwingSpeedScale(W, 5.f), 1.f);
 	TestEqual(TEXT("other weapons unaffected"), R::SwingSpeedScale(EPressureWeapon::Saw, 0.1f), 1.f);
-	TestEqual(TEXT("violence off, no hit-stop"), R::HitStopSeconds(W, 0), 0.f);
-	TestTrue(TEXT("max stops longer"), R::HitStopSeconds(W, 2) > R::HitStopSeconds(W, 1));
-	FMeleeHealBudget B;
-	float Total = 0.f;
-	for (int32 i = 0; i < 10; ++i) { Total += B.Grant(1.f); }
-	TestEqual(TEXT("one target cannot be farmed"), Total, FPressureRules::MeleeHealPerTargetCap);
-	const float Later = B.Grant(FPressureRules::MeleeHealWindow + 2.f);
-	TestTrue(TEXT("heals again after the window"), Later > 0.f);
+	TestTrue(TEXT("whip freezes on a hit"), R::HitStopSeconds(W) > 0.f);
+	TestEqual(TEXT("guns do not"), R::HitStopSeconds(EPressureWeapon::Saw), 0.f);
+	TestTrue(TEXT("mostly melee heals"), FPressureRules::MostlyMelee(5, 8));
+	TestFalse(TEXT("half is not mostly"), FPressureRules::MostlyMelee(4, 8));
+	TestFalse(TEXT("no hits, no heal"), FPressureRules::MostlyMelee(0, 0));
 	return true;
 }
 

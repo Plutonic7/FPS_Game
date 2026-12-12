@@ -148,12 +148,8 @@ struct PRESSURE_API FPressureArsenalRules
 		}
 		return Alpha < 0.22f ? 0.75f : Alpha < 0.65f ? 1.f : 0.85f; // the same beats as its firing motion (FireKeys)
 	}
-	/** How long a landed hit freezes your weapon, in seconds, at a Violence preset (0 Off, 1 Normal, 2 Max). */
-	static float HitStopSeconds(EPressureWeapon W, int32 Violence)
-	{
-		const float Base = W == EPressureWeapon::ChainWhip ? 0.06f : 0.f;
-		return Violence <= 0 ? 0.f : Violence == 1 ? Base : Base * 1.6f;
-	}
+	/** How long a landed hit freezes your weapon, in seconds. */
+	static float HitStopSeconds(EPressureWeapon W) { return W == EPressureWeapon::ChainWhip ? 0.08f : 0.f; }
 	static constexpr float FireAllowedAfter = 0.12f;
 	static constexpr float DamagePerCharge = 100.f;
 	/** A charge comes back this often, so empty weapons recover even without landing damage. */

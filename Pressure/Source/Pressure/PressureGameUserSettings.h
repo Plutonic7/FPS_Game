@@ -88,8 +88,6 @@ public:
 
 	// ---- Gameplay
 	UPROPERTY(Config) float FieldOfView;
-	/** Gore and red flashes: 0 off, 1 normal, 2 max. */
-	UPROPERTY(Config) int32 Violence = 1;
 	UPROPERTY(Config) bool bHoldToBunnyHop;
 	UPROPERTY(Config) bool bToggleSlide;
 	UPROPERTY(Config) bool bCameraTilt;

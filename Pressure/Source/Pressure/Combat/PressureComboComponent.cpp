@@ -381,6 +381,7 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 	{
 		FPressureHitInfo Info;
 		Info.Attack = Strike.Attack;
+		Info.bMelee = FPressureArsenalRules::Spec(Strike.Attack).Mode == EPressureFireMode::Melee;
 		const UPressureMovementComponent* Move = Me->GetPressureMovement();
 		Info.bMoving = Move->IsWallRunning() || Move->IsSliding() || Move->IsGrappling();
 		const ACharacter* Body = Cast<ACharacter>(Victim);
@@ -476,6 +477,7 @@ void UPressureComboComponent::Finisher(const FPressureStrike& Strike)
 	const FString Word = FPressureRules::FinisherWord(State.Element, State.Shape, Payoff, Strike.bSmacked);
 	const FPressureRules::FFinisherSound Sound = FPressureRules::FinisherSoundFor(State.Element, State.Shape, Payoff, Strike.bSmacked);
 	const bool bHadBoost = bBoost;
+	const bool bMeleeS = FPressureRules::MostlyMelee(State.MeleeHits, State.AllHits);
 	bBoost = false;
 
 	if (Payoff == EPressureWeapon::Shoto && !Strike.bSmacked)
@@ -497,6 +499,11 @@ void UPressureComboComponent::Finisher(const FPressureStrike& Strike)
 		{
 			MulticastCyclone(Strike.Victim);
 		}
+	}
+	if (bMeleeS)
+	{
+		Heal(FPressureRules::MeleeSHeal);
+		ClientNote(TEXT("MELEE S  ·  +100 HEALTH"));
 	}
 	if (bHadBoost)
 	{
