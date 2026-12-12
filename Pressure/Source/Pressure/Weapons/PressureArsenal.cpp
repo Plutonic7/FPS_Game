@@ -8,16 +8,16 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 	// Starting numbers; all tuning. Damage comes from the attacker's combo rank (Combat/PressureRules.h).
 	static const FPressureWeaponSpec Specs[] = {
 		// name                   short          mode          pel spread every  range    pierce press  ch  up    self  radius  speed
-		{ TEXT("SAW"),             TEXT("SAW"),  M::Projectile,  1,  0.f,   0.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  4500.f },
+		{ TEXT("SAW"),             TEXT("SAW"),  M::Projectile,  1,  0.f,  0.3f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  4500.f },
 		{ TEXT("HAND CANNON"),     TEXT("HAND"), M::Hitscan,     1,  0.f,   2.f, 10000.f, true,  false, 0, 0.f,   0.f,   0.f,     0.f },
-		{ TEXT("SHOTGUN"),         TEXT("SHOT"), M::Hitscan,    10,  6.f,   0.f,  3000.f, false,  true, 0, 0.f,   0.f,   0.f,     0.f },
+		{ TEXT("SHOTGUN"),         TEXT("SHOT"), M::Hitscan,    10,  6.f,  0.9f,  3000.f, false,  true, 0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("SUPER SHOTGUN"),   TEXT("SUPR"), M::Hitscan,    20, 10.f,   2.f,  3000.f, false, false, 0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("NAILGUN"),         TEXT("NAIL"), M::Burst,       5, 1.5f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  6000.f },
 		{ TEXT("ROCKET ARM"),      TEXT("RCKT"), M::Projectile,  1,  0.f,   2.f, 10000.f, false, false, 0, 0.f,  60.f, 350.f,  3000.f },
 		{ TEXT("RAILCANNON"),      TEXT("RAIL"), M::Hitscan,     1,  0.f,   6.f, 20000.f, true,  false, 1, 0.6f,  0.f,   0.f,     0.f },
-		{ TEXT("THROWING KNIVES"), TEXT("KNIF"), M::Projectile,  1,  0.f,   0.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  5000.f },
-		{ TEXT("CHAIN WHIP"),      TEXT("WHIP"), M::Melee,       1,  0.f,   0.f,   600.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
-		{ TEXT("FLAME ARM"),       TEXT("FLAM"), M::Hitscan,     8, 14.f,   0.f,   500.f, false,  true, 0, 0.f,   0.f,   0.f,     0.f },
+		{ TEXT("THROWING KNIVES"), TEXT("KNIF"), M::Projectile,  1,  0.f,  0.35f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  5000.f },
+		{ TEXT("KUSARIGAMA"),     TEXT("KUSA"), M::Melee,       1,  0.f,  0.28f,  500.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
+		{ TEXT("FLAME ARM"),       TEXT("FLAM"), M::Hitscan,     8, 14.f,  0.2f,   500.f, false,  true, 0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("AXE"),             TEXT("AXE"),  M::Axe,         1,  0.f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  2600.f },
 		{ TEXT("COIN"),            TEXT("COIN"), M::Coin,        1,  0.f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  3000.f },
 		{ TEXT("GREATSWORD"),      TEXT("SWRD"), M::Dash,        1,  0.f,   6.f,  1100.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },

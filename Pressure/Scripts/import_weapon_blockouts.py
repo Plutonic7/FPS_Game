@@ -13,7 +13,7 @@ import unreal
 ART = os.path.join(unreal.Paths.project_dir(), "ArtSource", "Weapons")
 DEST_ROOT = "/Game/Pressure/Arsenal"
 NAMES = ("Saw", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "RocketArm", "Railcannon", "Knives", "ChainWhip",
-         "FlameArm", "Axe", "Coin", "Greatsword", "Shoto")
+         "FlameArm", "Axe", "Coin", "Greatsword", "Shoto", "ShotoSheath", "LeftHand", "KusaHandle", "KusaSickle", "KusaLink", "KusaLinkGold")
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 eal = unreal.EditorAssetLibrary
@@ -44,16 +44,55 @@ def import_mesh(fbx, dest, name):
     return mesh
 
 
+def kusarigama_materials():
+    """The kusarigama (item ChainWhip) is metal black and gold: two instances of the weapon master material."""
+    base = unreal.load_asset("/Game/Pressure/Weapons/Materials/M_Weapon_Base")
+    mat_dir = "/Game/Pressure/Weapons/Materials"
+    # The chain is drawn as instanced meshes, which need the master material flagged for it (else the game shows a pale default material).
+    base.set_editor_property("used_with_instanced_static_meshes", True)
+    unreal.MaterialEditingLibrary.recompile_material(base)
+    eal.save_loaded_asset(base)
+    out = {}
+    for name, slot, colour, metallic, rough in (("MI_Weapon_MetalBlack", "body", (0.012, 0.012, 0.016, 1.0), 0.95, 0.3), ("MI_Weapon_Gold", "trim", (1.0, 0.62, 0.08, 1.0), 1.0, 0.25)):
+        path = mat_dir + "/" + name
+        mi = unreal.load_asset(path) if eal.does_asset_exist(path) else asset_tools.create_asset(
+            name, mat_dir, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        mel = unreal.MaterialEditingLibrary
+        mel.set_material_instance_parent(mi, base)
+        mel.set_material_instance_vector_parameter_value(mi, "Colour", unreal.LinearColor(*colour))
+        mel.set_material_instance_scalar_parameter_value(mi, "Metallic", metallic)
+        mel.set_material_instance_scalar_parameter_value(mi, "Roughness", rough)
+        mel.set_material_instance_scalar_parameter_value(mi, "GlowStrength", 0.0)
+        eal.save_loaded_asset(mi)
+        out[slot] = mi
+    # The thrown sickle glows gold so it can be followed across 5 m.
+    path = mat_dir + "/MI_Weapon_GoldGlow"
+    glow = unreal.load_asset(path) if eal.does_asset_exist(path) else asset_tools.create_asset(
+        "MI_Weapon_GoldGlow", mat_dir, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    mel = unreal.MaterialEditingLibrary
+    mel.set_material_instance_parent(glow, base)
+    mel.set_material_instance_vector_parameter_value(glow, "Colour", unreal.LinearColor(1.0, 0.6, 0.08, 1.0))
+    mel.set_material_instance_scalar_parameter_value(glow, "Metallic", 0.3)
+    mel.set_material_instance_scalar_parameter_value(glow, "Roughness", 0.4)
+    mel.set_material_instance_scalar_parameter_value(glow, "GlowStrength", 6.0)
+    eal.save_loaded_asset(glow)
+    return out
+
+
 def main():
     body = unreal.load_asset("/Game/Pressure/Weapons/Materials/MI_Weapon_Body")
     trim = unreal.load_asset("/Game/Pressure/Weapons/Materials/MI_Weapon_Trim")
     by_slot = {"body": body, "trim": trim}
+    only = {s for s in os.environ.get("PRESSURE_BLOCKOUT_ONLY", "").split(",") if s}
     for item in NAMES:
+        if only and item not in only:
+            continue
         name = "SM_{}_Rough".format(item)
         mesh = import_mesh(os.path.join(ART, item, name + ".fbx"), "{}/{}".format(DEST_ROOT, item), name)
+        slots = kusarigama_materials() if item in ("ChainWhip", "KusaHandle", "KusaSickle", "KusaLink", "KusaLinkGold") else by_slot
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             key = str(slot.get_editor_property("material_slot_name")).lower()
-            mesh.set_material(i, by_slot[next(k for k in by_slot if key.startswith(k))])
+            mesh.set_material(i, slots[next(k for k in slots if key.startswith(k))])
         eal.save_loaded_asset(mesh)
         unreal.log_warning("BLOCKOUT imported {}/{}/{}".format(DEST_ROOT, item, name))
 

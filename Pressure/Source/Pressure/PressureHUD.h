@@ -13,6 +13,7 @@ class APressureObjectiveMarker;
 class APressureProjectile;
 class UPressureGameUserSettings;
 class USceneCaptureComponent2D;
+class UTexture2D;
 class UTextureRenderTarget2D;
 
 /**
@@ -41,11 +42,12 @@ public:
 	/** Flashes the hit marker. Call when one of your attacks damages something; bKill for the killing blow. */
 	void ShowHitMarker(bool bKill = false);
 	/** One green swipe across the view: you pressed the parry. */
-	void ShowParrySwipe();
 	/** Play a sound under /Game/Pressure/Audio, e.g. "Combat/S_Kill". */
 	void PlayCombatSound(const TCHAR* Name, float Volume = 1.f);
 	/** A line in the combo feed; the same label again ticks its counter. */
 	void AddFeed(const FString& Label, int32 Count, bool bTrick);
+	/** The one MOMENTUM feed line: updates its number in place; bEnded locks it as the final score. */
+	void SetMomentum(int32 Past, bool bEnded);
 	/** The finisher word crashes into the title spot. bShatter: the weak one, breaking up the unfinished letters. */
 	void ShowFinisher(const FString& Word, bool bShatter, const FPressureRules::FFinisherSound& Sound);
 	/** Someone's ultimate is winding up on you. */
@@ -120,9 +122,10 @@ private:
 
 	// ---- combat, hits, damage
 	void DrawHitMarker(const FVector2D& Center);
-	void DrawParrySwipe(const FVector2D& Center);
+	void DrawBladeTrail(const FVector2D& Center);
 	void DrawDamageFlash(float HealthFraction);
 	void DrawHomingBrackets(const APressureCharacter& Me);
+	void DrawDashHoming(const APressureCharacter& Me);
 	void DrawEnemyBar(const APressureCharacter& Me);
 	void DrawPickChoice(const FVector2D& Center);
 	/** The first Count letters of Word centred on a point; Scatter > 0 throws them apart. */
@@ -152,6 +155,14 @@ private:
 	/** A hollow rectangle with square corners. */
 	void Frame(float X, float Y, float W, float H, const FLinearColor& Color, float Thickness);
 
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudChrome; // the vitals' frames and glow (ArtSource/UI/HudReference.png)
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGoldArt;   // just the gold parts of it, the only part that shines
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGlass;  // a dark backing under them
+	float HomingFade = 0.f;                  // the dash-homing brackets fade in and out
+	TWeakObjectPtr<AActor> HomingLast;       // who they were on, so they can fade away
+	float VitalsLastHealth = -1.f;   // the vitals shake when this drops
+	float VitalsShakeStart = -10.f;
+	float VitalsShakeAmp = 0.f;
 	UPROPERTY(Transient) TObjectPtr<USceneCaptureComponent2D> MinimapCapture;
 	UPROPERTY(Transient) TObjectPtr<UTextureRenderTarget2D> MinimapTarget;
 
@@ -199,7 +210,6 @@ private:
 
 	// Hits and health
 	float HitMarkerTime = -10.f;
-	float ParrySwipeTime = -10.f;
 	float ShownLeft = 1.f; // the combo time bar as drawn: smoothed so it drains evenly
 	bool bHitMarkerKill = false;
 	float LastHealth = -1.f;

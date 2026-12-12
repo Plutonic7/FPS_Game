@@ -133,3 +133,15 @@ build("A_YoyoThrow", 40, (
     (29, (-0.08, 0.05, 0.43), 100.0),  # catch, palm up
     (34, (-0.06, -0.12, 0.30), 80.0),
 ))
+
+# The Shoto draw, seen on the body in third person (0.5 s at 30 fps = the 0.12 s draw, 0.22 s cut, 0.16 s sheathe):
+# the LEFT hand reaches across the belly to the handle on the right hip, pulls the blade out, cuts right-to-left, and sheathes it again.
+SHOTO_DRAW = (
+    (3, (-0.30, -0.45, -0.10), 0.0),   # the hand closes on the handle at the right hip
+    (5, (-0.22, -0.15, 0.30), 0.0),    # the blade comes out across the belly
+    (6, (-0.30, 0.15, 0.42), 0.0),     # raised, the cut starts on the right
+    (10, (0.25, 0.05, 0.48), 0.0),     # the cut ends out on the left
+    (12, (-0.25, -0.40, 0.0), 0.0),    # back across to the hip
+    (14, (-0.30, -0.45, -0.10), 0.0),  # the blade is home
+)
+build("A_ShotoDraw", 15, SHOTO_DRAW, fist_frames=(3, 5, 6, 10, 12, 14), side="l")

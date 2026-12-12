@@ -17,7 +17,7 @@ class APressureStation;
  *  - Builds the keyboard/mouse/gamepad input mapping at runtime from the player's saved key
  *    bindings (so keys can be rebound in the settings menu).
  *  - Owns the Slide, Dash and Menu input actions (created in code, no assets needed).
- *  - Opens and closes the pause/settings menu (Esc, F10 in the editor, or gamepad Start).
+ *  - Opens and closes the pause/settings menu (Esc or gamepad Start).
  */
 UCLASS(abstract, config="Game")
 class PRESSURE_API APressurePlayerController : public APlayerController
@@ -36,8 +36,10 @@ public:
 	UInputAction* GetWeaponNextAction() const { return WeaponNextAction; }
 	UInputAction* GetWeaponPrevAction() const { return WeaponPrevAction; }
 
-	/** F6: reload the test arena (the ship hub it used to return to was removed). Does nothing aboard a ship hub. */
+	/** Reload the test arena (no key now) (the ship hub it used to return to was removed). Does nothing aboard a ship hub. */
 	void ReturnToShip();
+	void DebugHurt() { ConsoleCommand(TEXT("PressureDamage 20")); } // F7, debug
+	void ToggleThirdPerson() { ConsoleCommand(TEXT("PressureThirdPerson")); } // F3, debug
 	bool IsOnShipHub() const;
 
 	/** Rebuilds the runtime input mapping from the saved key bindings. */

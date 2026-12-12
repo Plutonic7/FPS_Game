@@ -4,6 +4,8 @@
 #include "PressureMovementComponent.h"
 #include "Weapons/PressureHarpoon.h"
 #include "PressureCharacter.h"
+#include "Combat/PressureComboComponent.h"
+#include "Weapons/PressureArsenalComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/OverlapResult.h"
@@ -295,6 +297,10 @@ float UPressureMovementComponent::GetMaxSpeed() const
 	if (IsWallRunning()) { return MaxWallRunSpeed; }
 	// Position only, so the client and the server always agree.
 	if (MovementMode == MOVE_Walking && !IsCrouching() && IsInShip()) { return FMath::Min(Super::GetMaxSpeed(), ShipWalkSpeed); }
+	if (MovementMode == MOVE_Walking)
+	{
+		if (const APressureCharacter* Me = Cast<APressureCharacter>(GetOwner()); Me && Me->GetArsenal()) { return Super::GetMaxSpeed() * Me->GetArsenal()->GetSwingSpeedScale(); }
+	}
 	return Super::GetMaxSpeed();
 }
 
@@ -464,6 +470,7 @@ void UPressureMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaS
 	}
 	UpdateGrapple(DeltaSeconds);
 	UpdateReel();
+	UpdateDashChase(DeltaSeconds);
 
 	// In the air: a bar at your head comes first, then a ledge in front (mantle), then a wall beside
 	// you (wall run).
@@ -1214,8 +1221,41 @@ FVector UPressureMovementComponent::ComputeDashHorizontalVelocity(const FVector&
 	return DashDir * Speed;
 }
 
+void UPressureMovementComponent::UpdateDashChase(float DeltaSeconds)
+{
+	const AActor* Target = DashChase.Get();
+	if (!Target)
+	{
+		return;
+	}
+	// Fly straight at the target's feet (where my feet would land), re-aiming every tick; on arrival bounce off, away and up, at a fraction of the grapple's.
+	const FVector Loc = UpdatedComponent->GetComponentLocation();
+	FVector Origin, Extent;
+	Target->GetActorBounds(true, Origin, Extent);
+	const FVector Aim(Origin.X, Origin.Y, Origin.Z - Extent.Z + CapsuleHalfHeight());
+	const FVector To = Aim - Loc;
+	DashChaseTime -= DeltaSeconds;
+	if (To.Size() < GrappleReleaseDistance || DashChaseTime <= 0.f || !PressureCombat::IsAlive(Target))
+	{
+		if (To.Size() < GrappleReleaseDistance)
+		{
+			FVector Away = -To.GetSafeNormal2D();
+			if (Away.IsNearlyZero()) { Away = -UpdatedComponent->GetForwardVector().GetSafeNormal2D(); }
+			Velocity = Away * GrappleBounceAway * HomingBounceScale + FVector::UpVector * GrappleBounceUp * HomingBounceScale;
+			SetMovementMode(MOVE_Falling);
+			DashTimeRemaining = 0.f;
+		}
+		DashChase = nullptr;
+		return;
+	}
+	Velocity = To.GetSafeNormal() * HomingDashSpeed;
+	DashTimeRemaining = FMath::Max(DashTimeRemaining, 0.05f);
+	if (IsMovingOnGround() && Velocity.Z > 0.f) { SetMovementMode(MOVE_Falling); }
+}
+
 void UPressureMovementComponent::PerformDash()
 {
+	DashChase = nullptr;
 	// Replays after a server correction re-run the dash but mustn't spend another charge.
 	if (!CharacterOwner->bClientUpdating)
 	{
@@ -1225,13 +1265,33 @@ void UPressureMovementComponent::PerformDash()
 	// Dash where you're steering (WASD); with no input, dash where you're facing. A look-direction
 	// dash was tried on 2026-12-10 and reverted the same day: the movement keys pick the direction.
 	const FVector Input = Acceleration.GetSafeNormal2D();
-	const FVector DashDir = Input.IsNearlyZero() ? UpdatedComponent->GetForwardVector().GetSafeNormal2D() : Input;
+	FVector DashDir = Input.IsNearlyZero() ? UpdatedComponent->GetForwardVector().GetSafeNormal2D() : Input;
+
+	// Mid combo, a dash goes at the enemy you are looking at. A few degrees of slack (DashAssistDegrees) so you need not be dead on.
+	const bool bHoming = HomingActive();
+	if (const APressureCharacter* Me = Cast<APressureCharacter>(CharacterOwner); Me && Me->GetCombo() && (bHoming || Me->GetCombo()->Get().bTree))
+	{
+		const AController* Controller = Me->GetController();
+		const FVector Eye = UpdatedComponent->GetComponentLocation() + FVector(0.f, 0.f, Me->BaseEyeHeight);
+		const FVector Look = (Controller ? Controller->GetControlRotation() : Me->GetActorRotation()).Vector();
+		if (const AActor* Target = PressureCombat::AimedEnemy(Me, Eye, Look, bHoming ? HomingDegrees : DashAssistDegrees, DashAssistRange))
+		{
+			if (bHoming) { DashChase = Target; DashChaseTime = 0.8f; }
+			const FVector To = (Target->GetActorLocation() - UpdatedComponent->GetComponentLocation()).GetSafeNormal2D();
+			if (!To.IsNearlyZero()) { DashDir = To; }
+		}
+	}
+
+	ClearHoming(); // the dash spends it
 
 	// Horizontal only: vertical speed is left exactly as it was (no hop on the ground, no
 	// change to your arc in the air).
-	const FVector Horizontal = ComputeDashHorizontalVelocity(DashDir);
-	Velocity.X = Horizontal.X;
-	Velocity.Y = Horizontal.Y;
+	if (!DashChase.IsValid())
+	{
+		const FVector Horizontal = ComputeDashHorizontalVelocity(DashDir);
+		Velocity.X = Horizontal.X;
+		Velocity.Y = Horizontal.Y;
+	}
 	DashTimeRemaining = DashDuration;
 
 	// Dashing off a wall leaves the wall run (the wall run would otherwise flatten the dash
@@ -1409,8 +1469,9 @@ void UPressureMovementComponent::RequestGrapple()
 	}
 }
 
-bool UPressureMovementComponent::FindGrappleTarget(FHitResult& OutHit) const
+bool UPressureMovementComponent::FindGrappleTarget(FHitResult& OutHit, bool* bOutEnemy) const
 {
+	if (bOutEnemy) { *bOutEnemy = false; }
 	if (!CharacterOwner || !UpdatedComponent || !GetWorld())
 	{
 		return false;
@@ -1420,7 +1481,19 @@ bool UPressureMovementComponent::FindGrappleTarget(FHitResult& OutHit) const
 	const FVector Start = UpdatedComponent->GetComponentLocation() + FVector(0.f, 0.f, CharacterOwner->BaseEyeHeight);
 	const AController* Controller = CharacterOwner->GetController();
 	const FVector Dir = (Controller ? Controller->GetControlRotation() : CharacterOwner->GetActorRotation()).Vector();
-	return GetWorld()->LineTraceSingleByObjectType(OutHit, Start, Start + Dir * GrappleRange, WorldGeometry, IgnoreOwnerParams());
+	const bool bWorld = GetWorld()->LineTraceSingleByObjectType(OutHit, Start, Start + Dir * GrappleRange, WorldGeometry, IgnoreOwnerParams());
+	// An enemy or a training dummy in front of the wall takes the hook too.
+	FHitResult Body;
+	const FVector End = bWorld ? FVector(OutHit.ImpactPoint) : Start + Dir * GrappleRange;
+	if (GetWorld()->SweepSingleByObjectType(Body, Start, End, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(40.f), IgnoreOwnerParams())
+		&& PressureCombat::IsEnemy(CharacterOwner, Body.GetActor()) && PressureCombat::IsAlive(Body.GetActor()))
+	{
+		OutHit = Body;
+		OutHit.ImpactPoint = Body.GetActor()->GetActorLocation();
+		if (bOutEnemy) { *bOutEnemy = true; }
+		return true;
+	}
+	return bWorld;
 }
 
 void UPressureMovementComponent::ReleaseGrapple()
@@ -1428,6 +1501,7 @@ void UPressureMovementComponent::ReleaseGrapple()
 	if (Grapple.bAttached)
 	{
 		Grapple.bAttached = false;
+		Grapple.bEnemy = false;
 		Grapple.TimeRemaining = 0.f;
 		Grapple.CooldownRemaining = GrappleCooldown;
 	}
@@ -1448,9 +1522,11 @@ void UPressureMovementComponent::UpdateGrapple(float DeltaSeconds)
 		else if (Grapple.CooldownRemaining <= 0.f && !IsMantling() && HasGrappleItem())
 		{
 			FHitResult Hit;
-			if (FindGrappleTarget(Hit))
+			bool bEnemy = false;
+			if (FindGrappleTarget(Hit, &bEnemy))
 			{
 				Grapple.bAttached = true;
+				Grapple.bEnemy = bEnemy;
 				Grapple.Anchor = Hit.ImpactPoint;
 				Grapple.TimeRemaining = GrappleMaxDuration;
 				ReleaseMonkeyBar(); // the hook pulls you off a bar
@@ -1470,6 +1546,13 @@ void UPressureMovementComponent::UpdateGrapple(float DeltaSeconds)
 	const float Distance = ToAnchor.Size();
 	if (CharacterOwner->bPressedJump || Grapple.TimeRemaining <= 0.f || Distance < GrappleReleaseDistance)
 	{
+		if (Grapple.bEnemy && Distance < GrappleReleaseDistance)
+		{
+			// You reached them: bounce off, away and mostly up, and the next dash homes (see HomingDegrees).
+			ArmHoming();
+			Velocity = -ToAnchor.GetSafeNormal2D() * GrappleBounceAway + FVector::UpVector * GrappleBounceUp;
+			SetMovementMode(MOVE_Falling);
+		}
 		ReleaseGrapple();
 		return;
 	}

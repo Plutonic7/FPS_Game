@@ -138,10 +138,9 @@ void UPressureComboComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(UPressureComboComponent, bBoost); // enemies can see you carry it
 }
 
-bool UPressureComboComponent::CanUse(EPressureWeapon /*W*/) const
+bool UPressureComboComponent::CanUse(EPressureWeapon W) const
 {
-	// No weapon lock since 2026-12-11 (Quinn): lit weapons are advice worth FPressureRules::LitBonus.
-	// Kept as the one hook a future rule (a mode, a single weapon) could veto through.
+	// No lock any more (2026-12-12, Declan): lit weapons are only a suggestion; every weapon just has its own cooldown after it is used.
 	return true;
 }
 
@@ -209,14 +208,27 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 	}
 	bWasMantling = bMantling;
 	// Speed pays too: nothing under 1000, the full wall-run rate at 1600.
-	const float Fast = FPressureRules::MomentumFraction(Move->Velocity.Size2D());
+	// Only your own legs and the grapple earn it: a weapon launch (jump pad, dash, rocket, harpoon) mutes it until you slow below 1000.
+	if (bWeaponLaunched && GetWorld()->GetTimeSeconds() - LaunchedAt > 0.4f && Move->Velocity.Size2D() <= FPressureRules::MomentumStart) { bWeaponLaunched = false; }
+	const float Fast = bWeaponLaunched ? 0.f : FPressureRules::MomentumFraction(Move->Velocity.Size2D());
 	if (Fast > 0.f)
 	{
 		State.Move(EPressureMoveKind::Momentum, DeltaTime * Fast, false);
 	}
-	if (Fast > 0.f && !bWasFast && FPressureRules::ShowsMoveWords(State.Rank))
+	const float Past = FMath::Max(0.f, Move->Velocity.Size2D() - FPressureRules::MomentumStart);
+	if (Fast > 0.f && FPressureRules::ShowsMoveWords(State.Rank))
 	{
-		ClientFeed(EPressureWeapon::Shoto, 1, false, FPressureRules::MoveWord(EPressureMoveKind::Momentum));
+		MomentumPeak = FMath::Max(MomentumPeak, Past);
+		if (MomentumShown <= 0.f || FMath::Abs(Past - MomentumShown) >= 20.f)
+		{
+			MomentumShown = FMath::Max(Past, 1.f);
+			ClientMomentum(FMath::RoundToInt(Past), false);
+		}
+	}
+	else if (MomentumShown > 0.f)
+	{
+		ClientMomentum(FMath::RoundToInt(MomentumPeak), true); // speed lost: the line locks in its final number
+		MomentumShown = MomentumPeak = 0.f;
 	}
 	bWasFast = Fast > 0.f;
 
@@ -381,6 +393,7 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 	{
 		FPressureHitInfo Info;
 		Info.Attack = Strike.Attack;
+		{ const EPressureFireMode M = FPressureArsenalRules::Spec(Strike.Attack).Mode; Info.bMelee = M == EPressureFireMode::Melee || M == EPressureFireMode::Dash; } // whip, shoto, greatsword
 		const UPressureMovementComponent* Move = Me->GetPressureMovement();
 		Info.bMoving = Move->IsWallRunning() || Move->IsSliding() || Move->IsGrappling();
 		const ACharacter* Body = Cast<ACharacter>(Victim);
@@ -395,7 +408,7 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 			const FString Label = Strike.bSmacked ? TEXT("AXE SMACK")
 				: Strike.Trick == EPressureTrick::Rocket ? TEXT("ROCKET SHOT")
 				: Strike.Trick == EPressureTrick::Greatsword ? TEXT("SWORD SHOT")
-				: FString::Printf(TEXT("%s HITS"), Strike.Attack == EPressureWeapon::Nailgun ? TEXT("NAIL") : FPressureArsenalRules::Spec(Strike.Attack).Name);
+				: FString(FPressureArsenalRules::HitWord(Strike.Attack, State.Rank));
 			ClientFeed(Strike.Attack, Strike.Landed, Strike.Bonus != EPressureTrick::Count || Strike.Trick != EPressureTrick::Count, Label);
 		}
 	}
@@ -444,7 +457,7 @@ void UPressureComboComponent::ServerVolleyHit(int32 VolleyId, FPressureStrike St
 	{
 		const int32 Before = State.Rank;
 		State.Extra(Volley->Extra, Strike.Attack);
-		ClientFeed(Strike.Attack, 1, false, TEXT("NAIL HITS"));
+		ClientFeed(Strike.Attack, 1, false, FPressureArsenalRules::HitWord(Strike.Attack, State.Rank));
 		if (State.Rank >= 4 && Before < 4)
 		{
 			Finisher(Strike);
@@ -476,6 +489,7 @@ void UPressureComboComponent::Finisher(const FPressureStrike& Strike)
 	const FString Word = FPressureRules::FinisherWord(State.Element, State.Shape, Payoff, Strike.bSmacked);
 	const FPressureRules::FFinisherSound Sound = FPressureRules::FinisherSoundFor(State.Element, State.Shape, Payoff, Strike.bSmacked);
 	const bool bHadBoost = bBoost;
+	const bool bMeleeS = FPressureRules::MostlyMelee(State.MeleeHits, State.AllHits);
 	bBoost = false;
 
 	if (Payoff == EPressureWeapon::Shoto && !Strike.bSmacked)
@@ -497,6 +511,11 @@ void UPressureComboComponent::Finisher(const FPressureStrike& Strike)
 		{
 			MulticastCyclone(Strike.Victim);
 		}
+	}
+	if (bMeleeS)
+	{
+		Heal(FPressureRules::MeleeSHeal);
+		ClientNote(TEXT("MELEE S  ·  +100 HEALTH"));
 	}
 	if (bHadBoost)
 	{
@@ -573,6 +592,14 @@ void UPressureComboComponent::ClientNote_Implementation(const FString& Text)
 	if (APressureHUD* HUD = HudOf(Character()))
 	{
 		HUD->ShowNotice(Text);
+	}
+}
+
+void UPressureComboComponent::ClientMomentum_Implementation(int32 Past, bool bEnded)
+{
+	if (APressureHUD* HUD = HudOf(Character()))
+	{
+		HUD->SetMomentum(Past, bEnded);
 	}
 }
 

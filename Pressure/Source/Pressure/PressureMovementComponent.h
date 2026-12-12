@@ -230,6 +230,31 @@ public:
 
 	// ---------------------------------------------------------------- dash
 
+	/** Mid combo, a dash heads for the enemy within this many degrees of where you look (the target must be in sight). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Degrees"))
+	float DashAssistDegrees = 7.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Centimeters"))
+	float DashAssistRange = 4000.f;
+	/** After a grapple bounce off an enemy, or a greatsword super jump, the next dash homes on whoever is within this many degrees of your aim,
+	 *  for this long, until you dash or use a weapon. The HUD brackets the candidates while it is on. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Degrees"))
+	float HomingDegrees = 30.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Seconds"))
+	float HomingWindow = 4.f;
+	void ArmHoming() { HomingUntil = GetWorld() ? GetWorld()->GetTimeSeconds() + HomingWindow : 0.f; }
+	void ClearHoming() { HomingUntil = 0.f; }
+	bool HomingActive() const { return GetWorld() && GetWorld()->GetTimeSeconds() < HomingUntil; }
+	float HomingUntil = 0.f;
+	float HomingRemaining() const { return GetWorld() ? FMath::Max(0.f, HomingUntil - GetWorld()->GetTimeSeconds()) : 0.f; }
+
+	/** A homing dash flies at the target's feet at this speed, then bounces off with this fraction of the grapple's bounce. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="CentimetersPerSecond"))
+	float HomingDashSpeed = 2600.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash")
+	float HomingBounceScale = 0.5f;
+	TWeakObjectPtr<const AActor> DashChase;
+	float DashChaseTime = 0.f;
+	void UpdateDashChase(float DeltaSeconds);
 	/** Dash burst speed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="CentimetersPerSecond"))
 	float DashSpeed = 750.f;
@@ -268,6 +293,12 @@ public:
 	/** Lets go when you get this close to the hook (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
 	float GrappleReleaseDistance = 150.f;
+
+	/** Hooking an enemy or a dummy bounces you off them: this much away, and this much straight up. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
+	float GrappleBounceAway = 450.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
+	float GrappleBounceUp = 1350.f;
 
 	/** Recharge time after the hook is used. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple", meta=(Units="Seconds"))
@@ -352,6 +383,7 @@ public:
 		FVector Anchor = FVector::ZeroVector;
 		float TimeRemaining = 0.f;
 		float CooldownRemaining = 0.f;
+		bool bEnemy = false; // the hook is in an enemy or a dummy: letting go bounces you
 	};
 	const FGrappleState& GetGrappleState() const { return Grapple; }
 	void SetGrappleState(const FGrappleState& In) { Grapple = In; }
@@ -419,7 +451,7 @@ public:
 	UFUNCTION(BlueprintPure, Category="Pressure") FVector GetGrappleAnchor() const { return Grapple.Anchor; }
 	UFUNCTION(BlueprintPure, Category="Pressure") float GetGrappleCooldownRemaining() const { return Grapple.CooldownRemaining; }
 	/** Traces where the hook would land from the current view. Used by the movement and the HUD. */
-	bool FindGrappleTarget(FHitResult& OutHit) const;
+	bool FindGrappleTarget(FHitResult& OutHit, bool* bOutEnemy = nullptr) const;
 
 	// ---------------------------------------------------------------- CMC overrides
 

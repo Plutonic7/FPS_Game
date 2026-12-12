@@ -8,16 +8,19 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Weapons/PressureTarget.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/PackageName.h"
 #include "Sound/SoundBase.h"
 #include "Net/UnrealNetwork.h"
 #include "PressureCharacter.h"
+#include "PressureMovementComponent.h"
 #include "PressureGameUserSettings.h"
 #include "PressureHUD.h"
 #include "PressureTracer.h"
@@ -30,6 +33,7 @@
 namespace
 {
 	constexpr float SwingRadius = 45.f;
+	constexpr float ShotoTandemWindow = 3.f; // seconds after a parry that the Shoto still counts
 	constexpr float CoinHover = 1.f;
 	constexpr float CoinLagAllowance = 0.2f;
 	constexpr float NailGap = 0.06f;
@@ -37,9 +41,13 @@ namespace
 	constexpr float SmackRange = 450.f;
 	constexpr float ParryReach = 250.f;   // server: extra distance allowed for lag
 	constexpr float PerfectAllowance = 0.25f;
-	constexpr float DashTime = 0.2f;      // the greatsword dash
+	constexpr float DashTime = 0.4f;      // the greatsword dash
+	constexpr float SuperJumpWindow = 1.4f;   // open from the end of the freeze
+	constexpr float SuperJumpSpeed = 1500.f;
+	constexpr float DashDrainTime = 0.6f;     // how fast the speed drains after the freeze
+	constexpr float DashPastTarget = 800.f;   // never end further than 8 m past the target
 	constexpr float DashRadius = 90.f;
-	constexpr float DashExitSpeed = 500.f;
+	constexpr float DashStuckTime = 0.15f;  // the blade sticks in the first enemy
 
 	// Placeholder block per weapon (cm: length, width, height), so you can tell them apart until the art exists.
 	const FVector BlockSizes[] = { {26, 3, 18}, {34, 7, 7}, {30, 14, 9}, {38, 18, 10}, {30, 12, 16}, {48, 14, 14}, {60, 8, 6},
@@ -142,6 +150,78 @@ void UPressureArsenalComponent::BeginPlay()
 	ViewBlock = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
 	ViewBlock->SetOnlyOwnerSee(true);
 	ViewBlock->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+	// The Shoto's own blade, drawn only while V cuts: swung across the view in step with the green slash on the HUD.
+	ShotoView = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
+	ShotoView->SetOnlyOwnerSee(true);
+	ShotoView->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+	ShotoView->SetHiddenInGame(true);
+	{
+		UStaticMesh* Katana = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/Shoto/SM_Shoto_Rough"));
+		ShotoView->SetStaticMesh(Katana ? Katana : Cube);
+		ShotoScale = Katana ? FVector(0.28f) : FVector(0.7f, 0.03f, 0.04f) * 1.f;
+	}
+	// The drawing hand rides the blade: a fist at the grip, the forearm trailing back.
+	ShotoHand = MakeBlock(ShotoView, NAME_None);
+	ShotoHand->SetOnlyOwnerSee(true);
+	ShotoHand->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+	ShotoHand->SetHiddenInGame(true);
+	if (UStaticMesh* Glove = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/LeftHand/SM_LeftHand_Rough"))) { ShotoHand->SetStaticMesh(Glove); }
+	else { ShotoHand->SetVisibility(false); }
+	// Every character carries the Shoto on the back, handle over the right shoulder, point to the left hip. Others see it; you don't.
+	if (UStaticMesh* Katana = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/Shoto/SM_Shoto_Rough")))
+	{
+		UStaticMeshComponent* Sheathed = NewObject<UStaticMeshComponent>(Owner);
+		Sheathed->SetStaticMesh(Katana);
+		Sheathed->SetCollisionProfileName(TEXT("NoCollision"));
+		Sheathed->SetCastShadow(false);
+		Sheathed->SetOwnerNoSee(true);
+		Sheathed->SetupAttachment(Owner->GetRootComponent());
+		Sheathed->RegisterComponent();
+		if (UStaticMesh* Case = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/ShotoSheath/SM_ShotoSheath_Rough")))
+		{
+			BackSheath = NewObject<UStaticMeshComponent>(Owner);
+			BackSheath->SetStaticMesh(Case);
+			BackSheath->SetCollisionProfileName(TEXT("NoCollision"));
+			BackSheath->SetCastShadow(false);
+			BackSheath->SetOwnerNoSee(true);
+			BackSheath->SetupAttachment(Owner->GetRootComponent());
+			BackSheath->RegisterComponent();
+		}
+		BackSword = Sheathed; // pinned to the spine once the skeleton has a pose (see TickComponent)
+	}
+	// The kusarigama's throw: the sickle (its own mesh) and a chain to it, both hidden until the weapon is used.
+	{
+		SickleView = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
+		SickleView->SetOnlyOwnerSee(true);
+		SickleView->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+		SickleView->SetHiddenInGame(true);
+		if (UStaticMesh* Sickle = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/KusaSickle/SM_KusaSickle_Rough")))
+		{
+			SickleView->SetStaticMesh(Sickle);
+			// In the air it glows gold, so it stays easy to see at the end of its 5 m.
+			if (UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Weapons/Materials/MI_Weapon_GoldGlow")))
+			{
+				for (int32 i = 0; i < SickleView->GetNumMaterials(); ++i) { SickleView->SetMaterial(i, Glow); }
+			}
+		}
+		auto MakeChain = [&](const TCHAR* Mesh)
+		{
+			UInstancedStaticMeshComponent* Links = NewObject<UInstancedStaticMeshComponent>(Owner);
+			Links->SetCollisionProfileName(TEXT("NoCollision"));
+			Links->SetCastShadow(false);
+			Links->SetupAttachment(Owner->GetFirstPersonCameraComponent());
+			Links->RegisterComponent();
+			Links->SetOnlyOwnerSee(true);
+			Links->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+			Links->SetHiddenInGame(true);
+			Links->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, Mesh));
+			return Links;
+		};
+		ChainView = MakeChain(TEXT("/Game/Pressure/Arsenal/KusaLink/SM_KusaLink_Rough"));
+		ChainGold = MakeChain(TEXT("/Game/Pressure/Arsenal/KusaLinkGold/SM_KusaLinkGold_Rough"));
+		HandleMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/KusaHandle/SM_KusaHandle_Rough"));
+		FullKusaMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/ChainWhip/SM_ChainWhip_Rough"));
+	}
 	BodyBlock = MakeBlock(Body, Arm);
 	BodyBlock->SetOwnerNoSee(true);
 	BodyModule = NewObject<USkeletalMeshComponent>(Owner);
@@ -163,13 +243,20 @@ void UPressureArsenalComponent::ShowWeapon()
 	USkeletalMesh* Module = FPackageName::DoesPackageExist(MeshPath) ? LoadObject<USkeletalMesh>(nullptr, *MeshPath) : nullptr;
 	BodyModule->SetSkeletalMesh(Module);
 	BodyBlock->SetVisibility(!Module);
+	// Other players see it in the matching hand.
+	{
+		USkeletalMeshComponent* Mesh = Character()->GetMesh();
+		const FName HandBone = FPressureArsenalRules::Hand(Switch.Weapon) < 0 ? PressureSockets::OrBone(Mesh, TEXT("arm_module_l"), TEXT("lowerarm_l")) : PressureSockets::OrBone(Mesh, PressureSockets::ArmModule, TEXT("lowerarm_r"));
+		BodyBlock->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, HandBone);
+		BodyModule->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, HandBone);
+	}
 	// The held placeholder: the rough Blender model if it is imported, otherwise a scaled cube.
 	const FString Name = StaticEnum<EPressureWeapon>()->GetNameStringByValue(static_cast<int64>(Switch.Weapon));
 	const FString RoughPath = Switch.Weapon == EPressureWeapon::Grapple ? FString(TEXT("/Game/Pressure/Weapons/Grapple/SM_Grapple_L1"))
 		: FString::Printf(TEXT("/Game/Pressure/Arsenal/%s/SM_%s_Rough"), *Name, *Name);
 	UStaticMesh* Rough = FPackageName::DoesPackageExist(RoughPath) ? LoadObject<UStaticMesh>(nullptr, *RoughPath) : nullptr;
 	UStaticMesh* Shape = Rough ? Rough : LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	BlockScale = Rough ? FVector::OneVector : BlockSizes[static_cast<int32>(Switch.Weapon)] / 100.f;
+	BlockScale = Rough ? (Switch.Weapon == EPressureWeapon::ChainWhip ? FVector(0.55f) : FVector::OneVector) : BlockSizes[static_cast<int32>(Switch.Weapon)] / 100.f;
 	ViewBlock->SetStaticMesh(Shape);
 	BodyBlock->SetStaticMesh(Shape);
 	const FString Deploy = AssetPath(Switch.Weapon, TEXT("A_"), TEXT("_Deploy"));
@@ -180,9 +267,53 @@ void UPressureArsenalComponent::ShowWeapon()
 	}
 }
 
+float UPressureArsenalComponent::GetSwingSpeedScale() const
+{
+	const UWorld* World = GetWorld();
+	if (!World) { return 1.f; }
+	const float Alpha = (World->GetTimeSeconds() - FireSwingStart) / FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant);
+	return FPressureArsenalRules::SwingSpeedScale(Switch.Weapon, Alpha);
+}
+
 void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 {
+	if (W == EPressureWeapon::Shoto)
+	{
+		// V draws its own blade; it must not set off the held weapon's swing. Others see the body draw it from the back.
+		if (APressureCharacter* Drawer = Character()) { Drawer->PlayShotoDraw(); }
+		BodyDrawStart = GetWorld() ? GetWorld()->GetTimeSeconds() : -10.f;
+		return;
+	}
 	FireSwingStart = GetWorld() ? GetWorld()->GetTimeSeconds() : -10.f;
+	if (W == EPressureWeapon::ChainWhip)
+	{
+		const APressureCharacter* Thrower = Character();
+		if (Thrower && Thrower->IsLocallyControlled() && Thrower->GetFirstPersonCameraComponent() && GetWorld())
+		{
+			const FVector Eye = Thrower->GetFirstPersonCameraComponent()->GetComponentLocation();
+			const float Range = FPressureArsenalRules::Spec(W).Range;
+			FHitResult Wall;
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureKusaThrow), false, Thrower);
+			ThrowDist = GetWorld()->LineTraceSingleByChannel(Wall, Eye, Eye + Thrower->GetFirstPersonCameraComponent()->GetForwardVector() * Range, ECC_Visibility, Params) ? Wall.Distance : Range;
+		}
+		FireVariant = FPressureArsenalRules::NextWhipStep(FireVariant, FireSwingStart - LastWhipFire);
+		LastWhipFire = FireSwingStart;
+	}
+	{
+		struct FFireSound { const TCHAR* Name; float Pitch; };
+		static const FFireSound Sounds[] = { {TEXT("S_Shot"), 0.9f}, {TEXT("S_Shot"), 0.75f}, {TEXT("S_Blast"), 1.f}, {TEXT("S_Blast"), 0.75f}, {TEXT("S_Shot"), 1.5f}, {TEXT("S_Blast"), 0.6f},
+			{TEXT("S_Rail"), 1.f}, {TEXT("S_Throw"), 1.2f}, {TEXT("S_Whip"), 1.f}, {TEXT("S_Flame"), 1.f}, {TEXT("S_Throw"), 0.7f}, {TEXT("S_Throw"), 1.6f}, {TEXT("S_Heavy"), 1.f} };
+		const int32 I = static_cast<int32>(W);
+		const APressureCharacter* Shooter = Character();
+		if (I < UE_ARRAY_COUNT(Sounds) && Shooter && GetWorld() && GetNetMode() != NM_DedicatedServer) // the Shoto has its own (ParrySwipe)
+		{
+			if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, *(FString(TEXT("/Game/Pressure/Audio/Weapons/")) + Sounds[I].Name)))
+			{
+				if (Shooter->IsLocallyControlled()) { UGameplayStatics::PlaySound2D(this, Sound, 0.9f, Sounds[I].Pitch); }
+				else { UGameplayStatics::PlaySoundAtLocation(this, Sound, Shooter->GetActorLocation(), 0.8f, Sounds[I].Pitch); }
+			}
+		}
+	}
 	const FString Path = AssetPath(W, TEXT("A_"), TEXT("_Fire"));
 	if (BodyModule && BodyModule->GetSkeletalMeshAsset() && FPackageName::DoesPackageExist(Path))
 	{
@@ -415,7 +546,7 @@ void UPressureArsenalComponent::FirePressed()
 	}
 	else if (!Owner->GetCombo()->CanUse(Switch.Weapon))
 	{
-		HUD->ShowNotice(TEXT("LOCKED  ·  USE A LIT WEAPON"));
+		HUD->ShowNotice(TEXT("LOCKED  Ãƒâ€šÃ‚Â·  USE A LIT WEAPON"));
 	}
 	else if (FPressureArsenalRules::Spec(Switch.Weapon).MaxCharges > 0 && Charges.Get(Switch.Weapon) <= 0)
 	{
@@ -458,11 +589,11 @@ APressureProjectile* UPressureArsenalComponent::FindSmackable() const
 
 void UPressureArsenalComponent::ParrySwipe() const
 {
+	ShotoSwipeStart = GetWorld() ? GetWorld()->GetTimeSeconds() : -10.f;
 	const APressureCharacter* Owner = Character();
-	const APlayerController* PC = Owner ? Cast<APlayerController>(Owner->GetController()) : nullptr;
-	if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
+	if (Owner && Owner->IsLocallyControlled())
 	{
-		HUD->ShowParrySwipe();
+		if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/Weapons/S_Shing"))) { UGameplayStatics::PlaySound2D(this, Sound, 0.9f); }
 	}
 }
 
@@ -521,6 +652,58 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	{
 		return;
 	}
+	if (BackSword && !bBackPinned)
+	{
+		USkeletalMeshComponent* Body = Owner->GetMesh();
+		const FName Bone = Body->GetBoneIndex(TEXT("spine_02")) != INDEX_NONE ? FName(TEXT("spine_02")) : FName(TEXT("spine_05"));
+		if (Body->GetNumComponentSpaceTransforms() > 4 && Body->GetBoneIndex(Bone) != INDEX_NONE)
+		{
+			// Genji's short blade: flat across the lower back, handle out past the right hip, point toward the left hip (the user wants this side, whatever the reference render shows).
+			const FTransform Frame = Owner->GetActorTransform();
+			BackSword->AttachToComponent(Body, FAttachmentTransformRules::KeepWorldTransform, Bone);
+			BackSword->SetWorldLocationAndRotation(Frame.TransformPosition(FVector(-35.f, 28.f, 8.f)),
+				Frame.TransformRotation(FRotationMatrix::MakeFromX(FVector(0.f, -1.f, -0.15f)).ToQuat()));
+			BackSword->SetWorldScale3D(FVector(1.f));
+			BackRelative = BackSword->GetRelativeTransform();
+			if (BackSheath)
+			{
+				BackSheath->AttachToComponent(Body, FAttachmentTransformRules::KeepWorldTransform, Bone);
+				BackSheath->SetWorldTransform(BackSword->GetComponentTransform());
+			}
+			bBackPinned = true;
+		}
+	}
+	// The body draws it: the left hand takes the handle at the right hip, pulls the blade out, cuts right to left, and sheathes it again.
+	if (BackSword && bBackPinned && BodyDrawStart > 0.f)
+	{
+		using R = FPressureArsenalRules;
+		const float t = GetWorld()->GetTimeSeconds() - BodyDrawStart;
+		const float Total = R::ShotoDrawTime + R::ShotoSwipeTime + R::ShotoSheatheTime;
+		if (t >= Total)
+		{
+			BackSword->SetRelativeTransform(BackRelative);
+			BodyDrawStart = -10.f;
+		}
+		else if (t >= 0.1f)
+		{
+			// Times match the A_ShotoDraw keys: hand on the handle 0.10, raised 0.20, cut ends 0.33, sheathing 0.40, home 0.47 (of 0.50).
+			const float k = Total / 0.5f;
+			const float T = t / k;
+			const FVector Home = FVector(0.f, -1.f, -0.15f).GetSafeNormal(), Raised = FVector(0.9f, 0.4f, 0.25f).GetSafeNormal(), CutEnd = FVector(0.9f, -0.5f, 0.f).GetSafeNormal();
+			FVector Dir = Home;
+			if (T < 0.2f)        { Dir = FMath::Lerp(Home, Raised, FMath::SmoothStep(0.1f, 0.2f, T)); }
+			else if (T < 0.333f) { Dir = FMath::Lerp(Raised, CutEnd, FMath::SmoothStep(0.2f, 0.333f, T)); }
+			else if (T < 0.4f)   { Dir = CutEnd; }
+			else                 { Dir = FMath::Lerp(CutEnd, Home, FMath::SmoothStep(0.4f, 0.467f, T)); }
+			const float InHand = FMath::SmoothStep(0.1f, 0.15f, T) * (1.f - FMath::SmoothStep(0.42f, 0.467f, T));
+			USkeletalMeshComponent* Body = Owner->GetMesh();
+			const FTransform Frame = Owner->GetActorTransform();
+			const FTransform Rest = BackRelative * BackSword->GetAttachParent()->GetSocketTransform(BackSword->GetAttachSocketName());
+			const FVector Grip = Body->GetBoneLocation(TEXT("hand_l")) + Frame.TransformVectorNoScale(Dir) * 9.f;
+			BackSword->SetWorldLocationAndRotation(FMath::Lerp(Rest.GetLocation(), Grip, InHand),
+				FQuat::Slerp(Rest.GetRotation(), Frame.GetRotation() * FRotationMatrix::MakeFromX(Dir).ToQuat(), InHand));
+		}
+	}
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (Owner->HasAuthority() && Now >= RegenAt)
 	{
@@ -531,6 +714,61 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		}
 		RegenAt = Now + FPressureArsenalRules::ChargeRegenTime;
 	}
+	if (Now < HitStopUntil) { FireSwingStart += DeltaTime; } // a landed hit freezes the swing for a moment
+	// The Shoto is its own weapon: your held weapon drops away, the blade is drawn from the hip, cuts, and goes back in the hip,
+	// then the weapon returns. The HUD's green slash starts at the cut (DrawTime after the press).
+	float Stow = 0.f; // 1 = the held weapon is put away
+	if (ShotoView)
+	{
+		using R = FPressureArsenalRules;
+		const float t = ShotoFreeze >= 0.f ? ShotoFreeze : Now - ShotoSwipeStart;
+		const float Total = R::ShotoDrawTime + R::ShotoSwipeTime + R::ShotoSheatheTime;
+		const bool bShow = Owner->IsLocallyControlled() && !Owner->IsDead() && t >= 0.f && t <= Total;
+		ShotoView->SetHiddenInGame(!bShow);
+		if (ShotoHand) { ShotoHand->SetHiddenInGame(!bShow); }
+		if (bShow)
+		{
+			const FVector PocketLoc(38.f, 34.f, -60.f);   // the right hip
+			const FRotator PocketRot(-65.f, 40.f, 40.f);
+			const FVector OffLoc(30.f, -55.f, -78.f);      // the left hand starts below and left, out of view
+			const FRotator OffRot(-50.f, -25.f, 20.f);
+			const FVector StartLoc(48.f, 24.f, -26.f);
+			const FRotator StartRot(-35.f, 150.f, 20.f);   // reverse grip: the blade points back along the forearm
+			const FVector EndLoc(48.f, -18.f, -4.f);
+			const FRotator EndRot(40.f, 215.f, 20.f);
+			FVector Loc;
+			FRotator Rot;
+			if (t < R::ShotoDrawTime)
+			{
+				// Reach across to the right hip, then pull the blade out to the start of the cut.
+				const float P = t / R::ShotoDrawTime;
+				const float U = FMath::SmoothStep(0.f, 1.f, P < 0.5f ? P * 2.f : (P - 0.5f) * 2.f);
+				Loc = P < 0.5f ? FMath::Lerp(OffLoc, PocketLoc, U) : FMath::Lerp(PocketLoc, StartLoc, U);
+				Rot = P < 0.5f ? FMath::Lerp(OffRot, PocketRot, U) : FMath::Lerp(PocketRot, StartRot, U);
+				Stow = FMath::SmoothStep(0.f, 1.f, P * 1.6f);
+			}
+			else if (t < R::ShotoDrawTime + R::ShotoSwipeTime)
+			{
+				const float T = (t - R::ShotoDrawTime) / R::ShotoSwipeTime;
+				const float E = 1.f - FMath::Square(1.f - FMath::Min(T * 2.2f, 1.f)); // the same easing as the HUD's slash
+				Loc = FVector(StartLoc.X, FMath::Lerp(StartLoc.Y, EndLoc.Y, E), FMath::Lerp(StartLoc.Z, EndLoc.Z, E) + 10.f * FMath::Sin(E * PI));
+				Rot = FRotator(FMath::Lerp(StartRot.Pitch, EndRot.Pitch, E), FMath::Lerp(StartRot.Yaw, EndRot.Yaw, E), StartRot.Roll);
+				Stow = 1.f;
+			}
+			else
+			{
+				// Back to the right hip, blade in, hand away to the left; the held weapon comes back up.
+				const float P = (t - R::ShotoDrawTime - R::ShotoSwipeTime) / R::ShotoSheatheTime;
+				const float U = FMath::SmoothStep(0.f, 1.f, P < 0.5f ? P * 2.f : (P - 0.5f) * 2.f);
+				Loc = P < 0.5f ? FMath::Lerp(EndLoc, PocketLoc, U) : FMath::Lerp(PocketLoc, OffLoc, U);
+				Rot = P < 0.5f ? FMath::Lerp(EndRot, PocketRot, U) : FMath::Lerp(PocketRot, OffRot, U);
+				Stow = 1.f - FMath::SmoothStep(0.f, 1.f, (P - 0.3f) / 0.7f);
+			}
+			ShotoView->SetRelativeLocationAndRotation(Loc, Rot);
+			ShotoView->SetRelativeScale3D(ShotoScale);
+			if (t >= R::ShotoDrawTime && t < R::ShotoDrawTime + R::ShotoSwipeTime) { SampleBlade(ShotoView, EPressureWeapon::Shoto, Now); }
+				}
+	}
 	if (ViewBlock && Switch.Weapon < EPressureWeapon::Count)
 	{
 		const FVector Full = BlockScale;
@@ -540,12 +778,72 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		// This weapon's own pullout (or, with Reduce motion, the old quick grow); other players see the grow.
 		const FPressureArsenalRules::FPulloutPose Pose = FPressureArsenalRules::PulloutPose(Switch.Weapon, FMath::Clamp((Now - Switch.StartTime) / FPressureArsenalRules::PulloutTime, 0.f, 1.f));
 		// ...and the motion of the last shot (a flail for the whip, a thrust for the greatsword, a small kick for guns).
-		const FPressureArsenalRules::FPulloutPose Swing = FPressureArsenalRules::FireSwingPose(Switch.Weapon, (Now - FireSwingStart) / FPressureArsenalRules::FireSwingTime(Switch.Weapon));
-		ViewBlock->SetRelativeLocation(FVector(55.f, 24.f, -22.f) + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset));
-		ViewBlock->SetRelativeRotation(bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch, Pose.Rotation.Yaw + Swing.Rotation.Yaw, Pose.Rotation.Roll + Swing.Rotation.Roll));
+		const FPressureArsenalRules::FPulloutPose Swing = FPressureArsenalRules::FireSwingPose(Switch.Weapon, (Now - FireSwingStart) / FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant), FireVariant);
+		// A left-handed weapon sits on the left and its motion is mirrored.
+		const int32 Hand = FPressureArsenalRules::Hand(Switch.Weapon);
+		const float Side = Hand < 0 ? -1.f : 1.f;
+		const FPressureArsenalRules::FPulloutPose Held = FPressureArsenalRules::HeldPose(Switch.Weapon);
+		// Melee swings are blown up, anime style: the weapon travels far and fast.
+		const float Big = Switch.Weapon == EPressureWeapon::ChainWhip ? 0.25f : Switch.Weapon == EPressureWeapon::Axe ? 1.6f : Switch.Weapon == EPressureWeapon::Greatsword ? 1.3f : 1.f;
+		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset * Big) + FVector(-4.f, 12.f, -34.f) * Stow;
+		ViewBlock->SetRelativeLocation(FVector(55.f, Hand == 0 ? 4.f : 24.f * Side, Hand == 0 ? -26.f : -22.f) + FVector(Moved.X, Moved.Y * Side, Moved.Z));
+		ViewBlock->SetRelativeRotation(FRotator(Held.Rotation.Pitch - 28.f * Stow, Held.Rotation.Yaw * Side, Held.Rotation.Roll * Side)
+			+ (bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch * Big, (Pose.Rotation.Yaw + Swing.Rotation.Yaw * Big) * Side, (Pose.Rotation.Roll + Swing.Rotation.Roll * Big) * Side)));
 		ViewBlock->SetRelativeScale3D(bCalm ? Full * Alpha : Full);
 		BodyBlock->SetWorldScale3D(Full * Alpha);
 		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->IsLocallyControlled());
+		const float SwingAge = Now - FireSwingStart;
+		const bool bBladeWeapon = Switch.Weapon == EPressureWeapon::Greatsword || Switch.Weapon == EPressureWeapon::Axe;
+		if (bBladeWeapon && Owner->IsLocallyControlled() && SwingAge >= 0.f && SwingAge < FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant))
+		{
+			SampleBlade(ViewBlock, Switch.Weapon, Now);
+		}
+	}
+	for (int32 i = BladeTrail.Num() - 1; i >= 0; --i)
+	{
+		if (Now - BladeTrail[i].Time > 0.5f) { BladeTrail.RemoveAt(0, i + 1); break; }
+	}
+	// The kusarigama: on a click the sickle flies out along your aim (up to 5 m, or the first wall) on its chain and comes back. Your hand keeps the handle.
+	if (SickleView && ChainView)
+	{
+		using R = FPressureArsenalRules;
+		const float A = (Now - FireSwingStart) / R::FireSwingTime(EPressureWeapon::ChainWhip, FireVariant);
+		const bool bThrow = Switch.Weapon == EPressureWeapon::ChainWhip && Owner->IsLocallyControlled() && !Owner->IsDead() && A >= 0.f && A < 1.f;
+		if (bThrow != bKusaThrown)
+		{
+			bKusaThrown = bThrow;
+			if (UStaticMesh* Mesh = bThrow ? HandleMesh.Get() : FullKusaMesh.Get(); Mesh && (bThrow || Switch.Weapon == EPressureWeapon::ChainWhip)) { ViewBlock->SetStaticMesh(Mesh); }
+		}
+		SickleView->SetHiddenInGame(!bThrow);
+		ChainView->SetHiddenInGame(!bThrow);
+		ChainGold->SetHiddenInGame(!bThrow);
+		if (bThrow)
+		{
+			const float Out = FMath::SmoothStep(0.f, 1.f, A / 0.45f);
+			const float Back = FMath::SmoothStep(0.f, 1.f, (A - 0.55f) / 0.45f);
+			const float E = A < 0.5f ? Out : 1.f - Back;
+			const FVector Hand(60.f, 24.f, -22.f);
+			const FVector Bulge = (FireVariant == 0 ? FVector(0.f, 70.f, 0.f) : FireVariant == 1 ? FVector(0.f, -70.f, 0.f) : FVector(0.f, 0.f, 70.f)) * FMath::Sin(E * PI);
+			const FVector Pos = Hand + FVector(FMath::Max(60.f, ThrowDist) * E, 0.f, 0.f) + Bulge;
+			SickleView->SetRelativeLocationAndRotation(Pos, FRotator(0.f, 0.f, A * 720.f));
+			SickleView->SetRelativeScale3D(FVector(1.f)); // a constant size (never grows with distance), big enough to follow across 5 m
+			// The chain is a row of links from your hand to the sickle, each turned a quarter-turn from the last.
+			const FVector Reach = Pos - Hand;
+			const FVector Along = Reach.GetSafeNormal();
+			const float Length = Reach.Size();
+			const int32 Links = FMath::Clamp(FMath::CeilToInt(Length / 5.f), 1, 160);
+			TArray<FTransform> Chain, Gold; // black links, with a gold one every fourth
+			Chain.Reserve(Links);
+			for (int32 i = 0; i < Links; ++i)
+			{
+				(i % 4 == 3 ? Gold : Chain).Add(FTransform(FRotationMatrix::MakeFromX(Along).ToQuat() * FQuat(FVector::XAxisVector, (i % 2) * HALF_PI), Hand + Along * (Length * (i + 0.5f) / Links), FVector(1.5f)));
+			}
+			ChainView->ClearInstances();
+			ChainView->AddInstances(Chain, false);
+			ChainGold->ClearInstances();
+			ChainGold->AddInstances(Gold, false);
+			SampleBlade(SickleView, EPressureWeapon::ChainWhip, Now);
+		}
 	}
 	if (!Owner->IsLocallyControlled() || Owner->IsDead())
 	{
@@ -589,6 +887,13 @@ void UPressureArsenalComponent::Shoot(EPressureWeapon W)
 	APressureCharacter* Owner = Character();
 	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
 	NextShot[static_cast<int32>(W)] = GetWorld()->GetTimeSeconds() + Spec.Interval;
+	Owner->GetPressureMovement()->ClearHoming(); // using a weapon ends the dash homing
+	if (W == EPressureWeapon::ChainWhip)
+	{
+		WhipStep = FPressureArsenalRules::NextWhipStep(WhipStep, GetWorld()->GetTimeSeconds() - WhipStepTime);
+		WhipStepTime = GetWorld()->GetTimeSeconds();
+		if (WhipStep == 2) { NextShot[static_cast<int32>(W)] = WhipStepTime + FPressureArsenalRules::WhipFinisherCooldown; } // the backhand ends the string
+	}
 	if (Spec.Mode == EPressureFireMode::Harpoon)
 	{
 		Owner->GetHarpoon()->Throw();
@@ -621,14 +926,25 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 		}
 		return;
 	}
+	// The backhand finisher is never refused for a fast click: the client already spent the string step on it.
+	const bool bFinisher = W == EPressureWeapon::ChainWhip
+		&& FPressureArsenalRules::NextWhipStep(ServerWhipStep, GetWorld()->GetTimeSeconds() - ServerWhipTime) == 2;
 	if (Spec.Mode == EPressureFireMode::Harpoon || Spec.Mode == EPressureFireMode::None
 		|| (Spec.Mode == EPressureFireMode::Axe && OutAxe.IsValid())
-		|| !FPressureArsenalRules::TakeShot(ServerNextShot[static_cast<int32>(W)], GetWorld()->GetTimeSeconds(), Spec.Interval)
+		|| !(bFinisher || FPressureArsenalRules::TakeShot(ServerNextShot[static_cast<int32>(W)], GetWorld()->GetTimeSeconds(), Spec.Interval))
 		|| !Charges.TrySpend(W))
 	{
 		return;
 	}
 	SendCharges();
+	Owner->GetPressureMovement()->ClearHoming();
+	if (W == EPressureWeapon::ChainWhip)
+	{
+		const float Now = GetWorld()->GetTimeSeconds();
+		ServerWhipStep = FPressureArsenalRules::NextWhipStep(ServerWhipStep, Now - ServerWhipTime);
+		ServerWhipTime = Now;
+		if (ServerWhipStep == 2) { ServerNextShot[static_cast<int32>(W)] = Now + FPressureArsenalRules::WhipFinisherCooldown; }
+	}
 	MulticastFired(W);
 	const FVector Origin = Owner->GetPawnViewLocation();
 	const FVector Aim = FVector(Dir).GetSafeNormal();
@@ -654,7 +970,7 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 		ServerDash(Origin, Aim, W);
 		break;
 	default:
-		ServerSwing(Origin, Aim, W);
+		ServerSwing(Origin, Aim, W, W == EPressureWeapon::ChainWhip && ServerWhipStep == 2 ? 2.f : 1.f); // the backhand hits twice as hard
 		break;
 	}
 }
@@ -755,14 +1071,20 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 	}
 }
 
-void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W)
+void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale)
 {
+	// The Shoto only hurts and scores in tandem: with a coin in the air, or just after a parry. Alone it does nothing.
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (W == EPressureWeapon::Shoto && Now > ServerCoinEnd && Now - ServerParryTime > ShotoTandemWindow)
+	{
+		return;
+	}
 	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
 	APressureCharacter* Owner = Character();
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureSwing), false, GetOwner());
 	TArray<FHitResult> Hits;
 	GetWorld()->SweepMultiByObjectType(Hits, Origin, Origin + Dir * Spec.Range, FQuat::Identity,
-		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(SwingRadius), Params);
+		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(DamageScale > 1.f ? SwingRadius * 3.f : SwingRadius), Params);
 	const int32 Rank = Owner->GetCombo()->GetRank();
 	TArray<AActor*, TInlineAllocator<4>> Seen;
 	for (const FHitResult& Hit : Hits)
@@ -777,6 +1099,7 @@ void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector
 			Strike.Attack = W;
 			Strike.SourceRank = Rank;
 			Strike.Point = Hit.ImpactPoint.IsZero() ? Victim->GetActorLocation() : FVector(Hit.ImpactPoint);
+			Strike.DamageScale = DamageScale;
 			Strike.Dir = Dir;
 			Strike.bCountHit = Seen.Num() == 1;
 			Owner->GetCombo()->ServerStrike(Strike);
@@ -792,7 +1115,11 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 	// The dash stops short of a wall.
 	FVector End = Origin + Dir * Spec.Range;
 	FHitResult Wall;
-	if (GetWorld()->LineTraceSingleByChannel(Wall, Origin, End, ECC_Visibility, Params))
+	// Only the level stops the dash: enemies, dummies and their bodies are cut through, not a wall.
+	FCollisionQueryParams WallParams = Params;
+	for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { WallParams.AddIgnoredActor(*It); }
+	for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { WallParams.AddIgnoredActor(*It); }
+	if (GetWorld()->LineTraceSingleByChannel(Wall, Origin, End, ECC_Visibility, WallParams))
 	{
 		End = Wall.ImpactPoint - Dir * 60.f;
 	}
@@ -803,12 +1130,14 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 		FCollisionShape::MakeSphere(DashRadius), Params);
 	const int32 Rank = Owner->GetCombo()->GetRank();
 	TArray<AActor*, TInlineAllocator<4>> Seen;
+	float FirstHitAt = -1.f; // how far along the dash the first enemy is: the blade sticks there
 	for (const FHitResult& Hit : Hits)
 	{
 		AActor* Victim = Hit.GetActor();
 		if (Victim && !Seen.Contains(Victim) && PressureCombat::IsEnemy(Owner, Victim) && PressureCombat::IsAlive(Victim))
 		{
 			Seen.Add(Victim);
+			if (FirstHitAt < 0.f) { FirstHitAt = Hit.Distance; }
 			FPressureStrike Strike;
 			Strike.Victim = Victim;
 			Strike.Attack = W;
@@ -823,11 +1152,85 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 	{
 		return; // nowhere to go
 	}
-	// Fly there fast, then ease out of it so you do not keep flying.
-	Owner->ServerLaunch(Dir * (Distance / DashTime));
-	GetWorld()->GetTimerManager().SetTimer(DashTimer, FTimerDelegate::CreateWeakLambda(this,
-		[this, Dir] { if (APressureCharacter* Me = Character()) { Me->ServerLaunch(Dir * DashExitSpeed); } }), DashTime, false);
+	// Fly there fast; the blade sticks in the first enemy for a moment; then you tear on and the speed drains away at once,
+	// so you end no more than DashPastTarget from them, with the super jump open the whole time.
+	const float Speed = Distance / DashTime;
+	const bool bStuck = FirstHitAt >= 0.f && FirstHitAt < Distance - 50.f;
+	const float TimeToHit = bStuck ? FMath::Max(FirstHitAt, 40.f) / Speed : DashTime;
+	const float PhaseEnd = bStuck ? TimeToHit + DashStuckTime : DashTime; // when the draining starts
+	const float Drain = FMath::Min(DashDrainTime, 3.f * DashPastTarget / Speed); // v = Speed * (1 - t/Drain)^2 travels Speed * Drain / 3
+	Owner->ServerLaunch(Dir * Speed, PhaseEnd + Drain + 0.15f); // through them, not into them
+	UWorld* World = GetWorld();
+	if (bStuck)
+	{
+		World->GetTimerManager().SetTimer(DashStuckTimer, FTimerDelegate::CreateWeakLambda(this, [this]
+			{ if (APressureCharacter* Me = Character()) { Me->ServerLaunch(FVector(0.f, 0.f, 1.f)); /* a zero launch is ignored by the engine */ } }), TimeToHit, false);
+	}
+	World->GetTimerManager().SetTimer(DashTimer, FTimerDelegate::CreateWeakLambda(this,
+		[this, Dir, Speed, Drain]
+		{
+			if (!Character())
+			{
+				return;
+			}
+			ServerSuperJumpUntil = GetWorld()->GetTimeSeconds() + SuperJumpWindow + 0.3f;
+			CarryDir = Dir;
+			CarrySpeed = Speed;
+			CarryDrain = Drain;
+			CarryStart = GetWorld()->GetTimeSeconds();
+			ClientSuperJumpWindow(SuperJumpWindow); // press jump now for the super jump
+			GetWorld()->GetTimerManager().SetTimer(DashCarryTimer, FTimerDelegate::CreateWeakLambda(this, [this]
+				{
+					APressureCharacter* Who = Character();
+					const float T = GetWorld()->GetTimeSeconds() - CarryStart;
+					if (!Who || Who->IsDead() || T >= CarryDrain)
+					{
+						GetWorld()->GetTimerManager().ClearTimer(DashCarryTimer);
+						return;
+					}
+					FVector Hold = CarryDir * CarrySpeed * FMath::Square(1.f - T / CarryDrain);
+					Hold.Z = Who->GetVelocity().Z; // gravity and jumps stay yours
+					Who->ServerLaunch(Hold);
+				}), 0.05f, true);
+		}), PhaseEnd, false);
 	MulticastTracers(W, { FVector_NetQuantize(End) });
+}
+
+float UPressureArsenalComponent::GetSuperJumpLeft() const
+{
+	return GetWorld() ? FMath::Max(0.f, SuperJumpUntil - GetWorld()->GetTimeSeconds()) : 0.f;
+}
+
+bool UPressureArsenalComponent::TrySuperJump()
+{
+	if (GetSuperJumpLeft() <= 0.f)
+	{
+		return false;
+	}
+	SuperJumpUntil = 0.f;
+	if (APressureCharacter* Jumper = Character()) { Jumper->GetPressureMovement()->ArmHoming(); } // the next dash homes
+	ServerSuperJump();
+	return true;
+}
+
+void UPressureArsenalComponent::ClientSuperJumpWindow_Implementation(float Seconds)
+{
+	SuperJumpUntil = GetWorld()->GetTimeSeconds() + Seconds;
+}
+
+void UPressureArsenalComponent::ServerSuperJump_Implementation()
+{
+	APressureCharacter* Me = Character();
+	if (!Me || Me->IsDead() || GetWorld()->GetTimeSeconds() > ServerSuperJumpUntil)
+	{
+		return;
+	}
+	ServerSuperJumpUntil = 0.f;
+	Me->GetPressureMovement()->ArmHoming();
+	GetWorld()->GetTimerManager().ClearTimer(DashCarryTimer); // the jump ends the carry
+	// Mostly straight up, keeping some of the dash's forward speed.
+	const FVector Flat = Me->GetVelocity() * FVector(0.4f, 0.4f, 0.f);
+	Me->ServerLaunch(Flat + FVector::UpVector * SuperJumpSpeed);
 }
 
 void UPressureArsenalComponent::ServerParry_Implementation(APressureProjectile* Shot, float SeenSeconds)
@@ -846,6 +1249,7 @@ void UPressureArsenalComponent::ServerParry_Implementation(APressureProjectile* 
 	{
 		LastPerfectTime = Now;
 	}
+	ServerParryTime = Now;
 	MulticastParried(bPerfect, FMath::Max(ParryChain, 0), Shot->GetActorLocation());
 	Shot->Reflect(Owner, bPerfect, Owner->GetCombo()->GetRank());
 	Owner->GetCombo()->ServerParried();
@@ -913,8 +1317,34 @@ void UPressureArsenalComponent::ClientHit_Implementation(bool bKill)
 {
 	const APressureCharacter* Owner = Character();
 	const APlayerController* PC = Owner ? Cast<APlayerController>(Owner->GetController()) : nullptr;
+	HitStopUntil = GetWorld()->GetTimeSeconds() + FPressureArsenalRules::HitStopSeconds(Switch.Weapon);
 	if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
 	{
 		HUD->ShowHitMarker(bKill);
 	}
+}
+
+void UPressureArsenalComponent::SampleBlade(const UStaticMeshComponent* Mesh, EPressureWeapon W, float Now)
+{
+	const APressureCharacter* Owner = Character();
+	const UStaticMesh* Asset = Mesh ? Mesh->GetStaticMesh() : nullptr;
+	if (!Owner || !Owner->GetFirstPersonCameraComponent() || !Asset)
+	{
+		return;
+	}
+	if (TrailWeapon != W) { BladeTrail.Reset(); TrailWeapon = W; }
+	// The blade runs along the mesh's longest axis; the tip is the end farther from the pivot (the hand). The ribbon covers the outer part of it.
+	const FBoxSphereBounds B = Asset->GetBounds();
+	const FVector E = B.BoxExtent;
+	const FVector Axis = E.X >= E.Y && E.X >= E.Z ? FVector::XAxisVector : E.Y >= E.Z ? FVector::YAxisVector : FVector::ZAxisVector;
+	const float Len = FMath::Max3(E.X, E.Y, E.Z);
+	FVector LocalTip = B.Origin + Axis * Len;
+	FVector LocalOther = B.Origin - Axis * Len;
+	if (LocalOther.SizeSquared() > LocalTip.SizeSquared()) { Swap(LocalTip, LocalOther); }
+	const float Cover = W == EPressureWeapon::ChainWhip || W == EPressureWeapon::Axe ? 0.2f : 0.5f;
+	const FTransform ToCamera = Owner->GetFirstPersonCameraComponent()->GetComponentTransform();
+	const FTransform World = Mesh->GetComponentTransform();
+	const FVector Tip = ToCamera.InverseTransformPosition(World.TransformPosition(LocalTip));
+	const FVector Base = ToCamera.InverseTransformPosition(World.TransformPosition(FMath::Lerp(LocalTip, LocalOther, Cover)));
+	BladeTrail.Add({ Base, Tip, Now });
 }

@@ -5,6 +5,7 @@
 // - The swing animation is what you see only; hits are judged in PressureArsenalComponent.
 
 #include "PressureCharacter.h"
+#include "PressureHUD.h"
 #include "Combat/PressureComboComponent.h"
 #include "Combat/PressurePlayerState.h"
 #include "Weapons/PressureWeaponPickup.h"
@@ -227,10 +228,19 @@ void APressureCharacter::ServerReelStopped_Implementation()
 	GetPressureMovement()->StopReel();
 }
 
-void APressureCharacter::ServerLaunch(const FVector& Velocity)
+void APressureCharacter::BeginPassThrough(float Seconds)
+{
+	if (Seconds <= 0.f) { return; }
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+	GetWorldTimerManager().SetTimer(PassTimer, FTimerDelegate::CreateWeakLambda(this,
+		[this] { GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block); }), Seconds, false);
+}
+
+void APressureCharacter::ServerLaunch(const FVector& Velocity, float PassThroughSeconds)
 {
 	if (IsLocallyControlled() || !GetController())
 	{
+		BeginPassThrough(PassThroughSeconds);
 		GetPressureMovement()->StopReel();
 		{
 			TGuardValue<bool> Own(bOwnLaunch, true); // ours, not a jump pad's
@@ -239,11 +249,13 @@ void APressureCharacter::ServerLaunch(const FVector& Velocity)
 		return;
 	}
 	PendingLaunch = FVector(FVector_NetQuantize(Velocity));
-	ClientLaunch(Velocity);
+	PendingPass = PassThroughSeconds;
+	ClientLaunch(Velocity, PassThroughSeconds);
 }
 
-void APressureCharacter::ClientLaunch_Implementation(FVector_NetQuantize Velocity)
+void APressureCharacter::ClientLaunch_Implementation(FVector_NetQuantize Velocity, float PassThroughSeconds)
 {
+	BeginPassThrough(PassThroughSeconds);
 	GetPressureMovement()->StopReel();
 	{
 		TGuardValue<bool> Own(bOwnLaunch, true); // ours, not a jump pad's
@@ -256,6 +268,7 @@ void APressureCharacter::ServerLaunched_Implementation()
 {
 	if (PendingLaunch.IsSet())
 	{
+		BeginPassThrough(PendingPass);
 		GetPressureMovement()->StopReel(); // here, not earlier, so the reel ends on the same move as on their side
 		{
 			TGuardValue<bool> Own(bOwnLaunch, true); // ours, not a jump pad's
@@ -408,3 +421,21 @@ void APressureCharacter::MeleePressed()
 	Arsenal->ShotoPressed();
 }
 
+
+void APressureCharacter::PressureShotoShots()
+{
+	// A look at the Shoto sequence without needing a person at the keys: V now, then a screenshot at four moments of it.
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC) { return; }
+	PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw, 0.f)); // look level, like a player
+	// Whip twice, then the Shoto twice; each swing is photographed a moment after it starts, so the trail has had time to grow.
+	Arsenal->RequestSlot(0);
+	const float Delays[] = { 0.1f, 0.18f, 0.26f, 0.34f };
+	for (int32 i = 0; i < 4; ++i)
+	{
+		FTimerHandle Fire, Shoot;
+		const float At = i < 2 ? 2.f : 6.f;
+		GetWorldTimerManager().SetTimer(Fire, FTimerDelegate::CreateWeakLambda(this, [this, i] { Arsenal->FirePressed(); Arsenal->FireReleased(); }), At, false);
+		GetWorldTimerManager().SetTimer(Shoot, FTimerDelegate::CreateWeakLambda(this, [PC, i] { PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1280x720 filename=shoto_%d"), i)); }), At + Delays[i], false);
+	}
+}

@@ -293,7 +293,7 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 	{
 		UScrollBox* P = AddTabPage();
 		AddSectionHeader(P, LOCTEXT("View", "VIEW"));
-		AddRow(P)->InitSlider(LOCTEXT("FOV", "Field of view (horizontal)"), TEXT("FieldOfView"), 70.f, 120.f, 1.f, 0);
+		AddRow(P)->InitSlider(LOCTEXT("FOV", "Field of view (horizontal)"), TEXT("FieldOfView"), 60.f, 150.f, 1.f, 0);
 		AddRow(P)->InitCheck(LOCTEXT("Tilt", "Camera tilt while wall running"), TEXT("bCameraTilt"));
 		AddSectionHeader(P, LOCTEXT("Movement", "MOVEMENT"));
 		AddRow(P)->InitCheck(LOCTEXT("HoldHop", "Hold jump to bunny hop"), TEXT("bHoldToBunnyHop"));
@@ -495,7 +495,7 @@ void UPressureMenuWidget::RefreshRows()
 FReply UPressureMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
 	const FKey Key = InKeyEvent.GetKey();
-	if (Key == EKeys::Escape || Key == EKeys::F10 || Key == EKeys::Gamepad_Special_Right || Key == EKeys::Gamepad_FaceButton_Right)
+	if (Key == EKeys::Escape || Key == EKeys::Gamepad_Special_Right || Key == EKeys::Gamepad_FaceButton_Right)
 	{
 		if (PageSwitcher->GetActiveWidgetIndex() != 0)
 		{

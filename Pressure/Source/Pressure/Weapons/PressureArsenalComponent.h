@@ -29,11 +29,19 @@ public:
 	void GetSlots(EPressureWeapon (&Out)[FPressureArsenalRules::NumSlots]) const;
 	/** 0..1 through the arm transformation. */
 	float GetSwitchAlpha() const;
+	/** Seconds since the last weapon pick (the HUD's selection flash). */
+	float GetSwitchAge() const { return GetWorld() ? GetWorld()->GetTimeSeconds() - Switch.StartTime : 99.f; }
+	/** Owner and server: 1, or less while the whip winds up or recovers. */
+	float GetSwingSpeedScale() const;
 	const FPressureCharges& GetCharges() const { return Charges; }
 	/** Owner: seconds the coin still hovers (0 = no coin out). */
 	float GetCoinHover() const;
 	/** Owner: how much of this weapon's cooldown is left, 1 just fired, 0 ready. */
 	float GetCooldownLeft(EPressureWeapon W) const;
+	/** Owner: seconds left to press jump for the super jump after a greatsword dash (0 = no window). */
+	float GetSuperJumpLeft() const;
+	/** Owner: jump pressed. True if it was the super jump (and so the ordinary jump should not happen). */
+	bool TrySuperJump();
 	/** Owner: the shot V would parry now, with the seconds until it lands. */
 	APressureProjectile* FindParryable(float& OutSeconds) const;
 	/** Owner: your returning axe, if V would smack it now. */
@@ -45,6 +53,11 @@ public:
 	void FireReleased() { bTriggerHeld = false; }
 	/** V: parry, else smack the axe, else parry the coin, else swing. */
 	void ShotoPressed();
+	/** Where the blade (base and tip, in camera space) has been over the last moments of a melee swing: the HUD draws the trail from this. */
+	struct FBladeSample { FVector Base; FVector Tip; float Time; };
+	const TArray<FBladeSample>& GetBladeTrail() const { return BladeTrail; }
+	EPressureWeapon GetTrailWeapon() const { return TrailWeapon; }
+	void DebugShotoAt(float Seconds) { ShotoFreeze = Seconds; if (Seconds >= 0.f) { ShotoSwipeStart = GetWorld()->GetTimeSeconds(); } }
 	/** The green swipe shown when V parries, smacks an axe or splits the coin (no punch). */
 	void ParrySwipe() const;
 
@@ -77,7 +90,7 @@ private:
 	void Equip(EPressureWeapon W);
 	void Shoot(EPressureWeapon W);
 	void ServerHitscan(const FVector& Origin, const FVector& Dir, EPressureWeapon W, int32 Seed);
-	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
+	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale = 1.f);
 	/** The greatsword: a fast dash along the aim that cuts everything on the way (like a swift strike). */
 	void ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
 	APressureProjectile* Launch(EPressureWeapon W, const FVector& Origin, const FVector& Dir, float Speed);
@@ -91,6 +104,10 @@ private:
 	void OnRep_Charges();
 	UFUNCTION()
 	void OnRep_Slots();
+	UFUNCTION(Client, Reliable)
+	void ClientSuperJumpWindow(float Seconds);
+	UFUNCTION(Server, Reliable)
+	void ServerSuperJump();
 	UFUNCTION(Client, Reliable)
 	void ClientHit(bool bKill);
 	UFUNCTION(NetMulticast, Unreliable)
@@ -118,6 +135,7 @@ private:
 	float ChargeUpEnd = 0.f;
 	float CoinEnd = 0.f;        // owner
 	float ServerCoinEnd = 0.f;  // server
+	float ServerParryTime = -100.f; // server: when you last parried
 	float RegenAt = 0.f;
 	bool bTriggerHeld = false;
 
@@ -128,12 +146,49 @@ private:
 	FRandomStream NailRandom;
 	FTimerHandle NailTimer;
 	FTimerHandle DashTimer;
+	FTimerHandle DashStuckTimer;
+	FTimerHandle DashCarryTimer;
+	FVector CarryDir = FVector::ForwardVector;
+	float CarrySpeed = 0.f;
+	float CarryDrain = 0.6f;
+	float CarryStart = 0.f;
 
 	TWeakObjectPtr<APressureProjectile> OutAxe; // server only
 
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ViewBlock;   // first person placeholder
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BackSword;    // the sheathed Shoto, on the back (pinned to the spine once there is a pose)
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BackSheath;   // its scabbard: stays on the back while the blade is out
+	bool bBackPinned = false;
+	FTransform BackRelative;   // where it rests, relative to its bone
+	float BodyDrawStart = -10.f; // when the body last began drawing it
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BodyBlock;   // what opponents see
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> SickleView;  // the kusarigama's sickle, thrown out on its chain
+	UPROPERTY(Transient) TObjectPtr<class UInstancedStaticMeshComponent> ChainView; // the chain from your hand to the sickle: a row of black links
+	UPROPERTY(Transient) TObjectPtr<class UInstancedStaticMeshComponent> ChainGold; // ...with a gold link every fourth
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> HandleMesh;           // the kusarigama's handle alone, in your hand while the sickle flies
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> FullKusaMesh;
+	bool bKusaThrown = false;
+	float ThrowDist = 500.f;                                           // how far the sickle goes (cm): a wall or 5 m, whichever is first
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotoView;   // the katana swung by V
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotoHand;   // the left hand and forearm holding it
+	FVector ShotoScale = FVector::OneVector;
+	mutable float ShotoSwipeStart = -10.f;
+	bool bShotoWasShown = false;
+	/** Where the blade (base and tip, in camera space) has been over the last moments of a melee swing: the HUD draws the trail from this. */
+	TArray<FBladeSample> BladeTrail;
+	EPressureWeapon TrailWeapon = EPressureWeapon::Shoto;
+	void SampleBlade(const UStaticMeshComponent* Mesh, EPressureWeapon W, float Now);
+	float ShotoFreeze = -1.f; // debug: hold the sequence at this second
 	FVector BlockScale = FVector::OneVector;                           // 1 for a rough model, the block size for the cube
+	int32 FireVariant = 0;        // which swing of the whip string is playing (0 right, 1 left, 2 backhand)
+	float LastWhipFire = -10.f;   // every machine counts the swings the same way
+	int32 WhipStep = 0;           // owner: the swing about to be thrown
+	float WhipStepTime = -10.f;
+	int32 ServerWhipStep = 0;
+	float ServerWhipTime = -10.f;
 	float FireSwingStart = -10.f; // when the last shot was fired, for the firing motion
+	float HitStopUntil = 0.f;
+	float SuperJumpUntil = 0.f;       // owner: window to press jump
+	float ServerSuperJumpUntil = 0.f; // server: the same window, with a little grace for latency
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> BodyModule; // the art plan's module, once it exists
 };

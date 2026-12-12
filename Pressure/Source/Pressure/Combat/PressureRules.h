@@ -20,6 +20,7 @@ struct FPressureRules
 	/** Lit for a landed hit: the snapshot from when the shot was made (1/0), or -1 = judge it now. */
 	static bool LitForStrike(int32 LitAtFire, bool bLitNow) { return LitAtFire >= 0 ? LitAtFire == 1 : bLitNow; }
 	static constexpr float HitPenalty = 1.f;
+
 	static constexpr float HeadStartTime = 10.f;
 	static constexpr float MovePointsPerSecond = 15.f;
 	static constexpr float LongRange = 2000.f;
@@ -56,6 +57,9 @@ struct FPressureRules
 	static constexpr int32 PicksEvery = 5; // S combos per intermediate pick
 	// Sizes the design leaves open (proposals, tune in playtests).
 	static constexpr float BigHeal = 150.f;
+	// Slayer: no heal from melee hits. An S combo built mostly from melee (more than half its hits) heals this much.
+	static constexpr float MeleeSHeal = 100.f;
+	static bool MostlyMelee(int32 MeleeHits, int32 AllHits) { return AllHits > 0 && MeleeHits * 2 > AllHits; }
 	static constexpr float WeakFinisherB = 25.f;
 	static constexpr float WeakFinisherA = 60.f;
 	static constexpr float UltimateWindUp = 0.8f;
@@ -293,6 +297,8 @@ struct FPressureHitInfo
 	float Volley = 1.f;
 	/** The attack was lit (suggested) when it was used. Worth FPressureRules::LitBonus after the opening hit. */
 	bool bLit = false;
+	/** A melee weapon landed this hit (decides whether an S combo heals). */
+	bool bMelee = false;
 	/** Smacked axe or coin: trick bonus and trick repeat halving. */
 	EPressureTrick Bonus = EPressureTrick::Count;
 	/** A midair trick that landed: rank jump once per combo. */
@@ -306,6 +312,8 @@ struct FPressureComboState
 	float Bar = 0.f;          // points into the current rank
 	bool bTree = false;       // from the opening hit
 	int32 Hits = 0;
+	int32 MeleeHits = 0; // hits from melee weapons, for the S-combo heal
+	int32 AllHits = 0;
 	int32 OpeningTier = 1;
 	float TimeLeft = 0.f;
 	float HeadStartLeft = 0.f;
@@ -340,6 +348,8 @@ struct FPressureComboState
 	/** A hit on an enemy. At D it fills the bar like movement does; the combo tree begins with your first hit at C. */
 	bool Hit(const FPressureHitInfo& Info)
 	{
+		++AllHits;
+		if (Info.bMelee) { ++MeleeHits; }
 		const bool bJump = Info.Trick != EPressureTrick::Count && !Jumped(Info.Trick);
 		if (Rank < 1 && !bJump)
 		{
@@ -552,3 +562,4 @@ private:
 		++TrickUses[I];
 	}
 };
+
