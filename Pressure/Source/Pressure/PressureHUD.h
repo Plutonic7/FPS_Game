@@ -41,7 +41,7 @@ public:
 	/** Flashes the hit marker. Call when one of your attacks damages something; bKill for the killing blow. */
 	void ShowHitMarker(bool bKill = false);
 	/** One green swipe across the view: you pressed the parry. */
-	void ShowParrySwipe();
+	void ShowParrySwipe(float Delay = 0.f);
 	/** Play a sound under /Game/Pressure/Audio, e.g. "Combat/S_Kill". */
 	void PlayCombatSound(const TCHAR* Name, float Volume = 1.f);
 	/** A line in the combo feed; the same label again ticks its counter. */

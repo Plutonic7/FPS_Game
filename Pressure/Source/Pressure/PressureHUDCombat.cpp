@@ -69,9 +69,9 @@ void APressureHUD::ShowHitMarker(bool bKill)
 	PlayCombatSound(bKill ? TEXT("Combat/S_Kill") : TEXT("Combat/S_HitMarker"));
 }
 
-void APressureHUD::ShowParrySwipe()
+void APressureHUD::ShowParrySwipe(float Delay)
 {
-	ParrySwipeTime = Time;
+	ParrySwipeTime = Time + Delay;
 }
 
 void APressureHUD::DrawParrySwipe(const FVector2D& Center)

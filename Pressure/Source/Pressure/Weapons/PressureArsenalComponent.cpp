@@ -493,7 +493,7 @@ void UPressureArsenalComponent::ParrySwipe() const
 	const APlayerController* PC = Owner ? Cast<APlayerController>(Owner->GetController()) : nullptr;
 	if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
 	{
-		HUD->ShowParrySwipe();
+		HUD->ShowParrySwipe(FPressureArsenalRules::ShotoDrawTime); // the green slash lands with the cut, after the draw
 	}
 }
 
@@ -563,18 +563,50 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		RegenAt = Now + FPressureArsenalRules::ChargeRegenTime;
 	}
 	if (Now < HitStopUntil) { FireSwingStart += DeltaTime; } // a landed hit freezes the swing for a moment
+	// The Shoto is its own weapon: your held weapon drops away, the blade is drawn from the hip, cuts, and goes back in the hip,
+	// then the weapon returns. The HUD's green slash starts at the cut (DrawTime after the press).
+	float Stow = 0.f; // 1 = the held weapon is put away
 	if (ShotoView)
 	{
-		// The same 0.26 s and the same easing as the HUD's slash (DrawParrySwipe), so the blade and the green stroke move as one.
-		const float T = (Now - ShotoSwipeStart) / FPressureArsenalRules::ShotoSwipeTime;
-		const bool bShow = Owner->IsLocallyControlled() && !Owner->IsDead() && T >= 0.f && T <= 1.f;
+		using R = FPressureArsenalRules;
+		const float t = Now - ShotoSwipeStart;
+		const float Total = R::ShotoDrawTime + R::ShotoSwipeTime + R::ShotoSheatheTime;
+		const bool bShow = Owner->IsLocallyControlled() && !Owner->IsDead() && t >= 0.f && t <= Total;
 		ShotoView->SetHiddenInGame(!bShow);
 		if (bShow)
 		{
-			const float E = 1.f - FMath::Square(1.f - FMath::Min(T * 2.2f, 1.f));
-			ShotoView->SetRelativeLocation(FVector(48.f, FMath::Lerp(38.f, -38.f, E), FMath::Lerp(-34.f, 14.f, E) + 10.f * FMath::Sin(E * PI)));
-			ShotoView->SetRelativeRotation(FRotator(FMath::Lerp(-22.f, 28.f, E), FMath::Lerp(55.f, -55.f, E), 40.f));
-			ShotoView->SetRelativeScale3D(ShotoScale * (T > 0.8f ? (1.f - T) / 0.2f : 1.f));
+			const FVector PocketLoc(38.f, 34.f, -62.f);
+			const FRotator PocketRot(-70.f, 40.f, 40.f);
+			const FVector StartLoc(48.f, 38.f, -34.f);
+			const FRotator StartRot(-22.f, 55.f, 40.f);
+			const FVector EndLoc(48.f, -38.f, 14.f);
+			const FRotator EndRot(28.f, -55.f, 40.f);
+			FVector Loc;
+			FRotator Rot;
+			if (t < R::ShotoDrawTime)
+			{
+				const float U = FMath::SmoothStep(0.f, 1.f, t / R::ShotoDrawTime);
+				Loc = FMath::Lerp(PocketLoc, StartLoc, U);
+				Rot = FMath::Lerp(PocketRot, StartRot, U);
+				Stow = U;
+			}
+			else if (t < R::ShotoDrawTime + R::ShotoSwipeTime)
+			{
+				const float T = (t - R::ShotoDrawTime) / R::ShotoSwipeTime;
+				const float E = 1.f - FMath::Square(1.f - FMath::Min(T * 2.2f, 1.f)); // the same easing as the HUD's slash
+				Loc = FVector(StartLoc.X, FMath::Lerp(StartLoc.Y, EndLoc.Y, E), FMath::Lerp(StartLoc.Z, EndLoc.Z, E) + 10.f * FMath::Sin(E * PI));
+				Rot = FRotator(FMath::Lerp(StartRot.Pitch, EndRot.Pitch, E), FMath::Lerp(StartRot.Yaw, EndRot.Yaw, E), 40.f);
+				Stow = 1.f;
+			}
+			else
+			{
+				const float U = FMath::SmoothStep(0.f, 1.f, (t - R::ShotoDrawTime - R::ShotoSwipeTime) / R::ShotoSheatheTime);
+				Loc = FMath::Lerp(EndLoc, PocketLoc, U);
+				Rot = FMath::Lerp(EndRot, PocketRot, U);
+				Stow = 1.f - U;
+			}
+			ShotoView->SetRelativeLocationAndRotation(Loc, Rot);
+			ShotoView->SetRelativeScale3D(ShotoScale);
 		}
 	}
 	if (ViewBlock && Switch.Weapon < EPressureWeapon::Count)
@@ -591,9 +623,9 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		const int32 Hand = FPressureArsenalRules::Hand(Switch.Weapon);
 		const float Side = Hand < 0 ? -1.f : 1.f;
 		const FPressureArsenalRules::FPulloutPose Held = FPressureArsenalRules::HeldPose(Switch.Weapon);
-		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset);
+		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset) + FVector(-6.f, 0.f, -55.f) * Stow;
 		ViewBlock->SetRelativeLocation(FVector(55.f, Hand == 0 ? 4.f : 24.f * Side, Hand == 0 ? -26.f : -22.f) + FVector(Moved.X, Moved.Y * Side, Moved.Z));
-		ViewBlock->SetRelativeRotation(FRotator(Held.Rotation.Pitch, Held.Rotation.Yaw * Side, Held.Rotation.Roll * Side)
+		ViewBlock->SetRelativeRotation(FRotator(Held.Rotation.Pitch - 30.f * Stow, Held.Rotation.Yaw * Side, Held.Rotation.Roll * Side)
 			+ (bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch, (Pose.Rotation.Yaw + Swing.Rotation.Yaw) * Side, (Pose.Rotation.Roll + Swing.Rotation.Roll) * Side)));
 		ViewBlock->SetRelativeScale3D(bCalm ? Full * Alpha : Full);
 		BodyBlock->SetWorldScale3D(Full * Alpha);
