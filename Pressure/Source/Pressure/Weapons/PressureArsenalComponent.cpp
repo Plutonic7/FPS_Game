@@ -994,7 +994,7 @@ void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureSwing), false, GetOwner());
 	TArray<FHitResult> Hits;
 	GetWorld()->SweepMultiByObjectType(Hits, Origin, Origin + Dir * Spec.Range, FQuat::Identity,
-		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(SwingRadius), Params);
+		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(DamageScale > 1.f ? SwingRadius * 3.f : SwingRadius), Params);
 	const int32 Rank = Owner->GetCombo()->GetRank();
 	TArray<AActor*, TInlineAllocator<4>> Seen;
 	for (const FHitResult& Hit : Hits)
