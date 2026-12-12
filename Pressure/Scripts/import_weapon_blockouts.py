@@ -13,7 +13,7 @@ import unreal
 ART = os.path.join(unreal.Paths.project_dir(), "ArtSource", "Weapons")
 DEST_ROOT = "/Game/Pressure/Arsenal"
 NAMES = ("Saw", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "RocketArm", "Railcannon", "Knives", "ChainWhip",
-         "FlameArm", "Axe", "Coin", "Greatsword", "Shoto", "LeftHand", "KusaHandle", "KusaSickle")
+         "FlameArm", "Axe", "Coin", "Greatsword", "Shoto", "LeftHand", "KusaHandle", "KusaSickle", "KusaLink")
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 eal = unreal.EditorAssetLibrary
@@ -74,7 +74,7 @@ def main():
             continue
         name = "SM_{}_Rough".format(item)
         mesh = import_mesh(os.path.join(ART, item, name + ".fbx"), "{}/{}".format(DEST_ROOT, item), name)
-        slots = kusarigama_materials() if item in ("ChainWhip", "KusaHandle", "KusaSickle") else by_slot
+        slots = kusarigama_materials() if item in ("ChainWhip", "KusaHandle", "KusaSickle", "KusaLink") else by_slot
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             key = str(slot.get_editor_property("material_slot_name")).lower()
             mesh.set_material(i, slots[next(k for k in slots if key.startswith(k))])

@@ -8,6 +8,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -166,18 +167,20 @@ void UPressureArsenalComponent::BeginPlay()
 	else { ShotoHand->SetVisibility(false); }
 	// The kusarigama's throw: the sickle (its own mesh) and a chain to it, both hidden until the weapon is used.
 	{
-		UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 		SickleView = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
 		SickleView->SetOnlyOwnerSee(true);
 		SickleView->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
 		SickleView->SetHiddenInGame(true);
 		if (UStaticMesh* Sickle = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/KusaSickle/SM_KusaSickle_Rough"))) { SickleView->SetStaticMesh(Sickle); }
-		ChainView = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
+		ChainView = NewObject<UInstancedStaticMeshComponent>(Owner);
+		ChainView->SetCollisionProfileName(TEXT("NoCollision"));
+		ChainView->SetCastShadow(false);
+		ChainView->SetupAttachment(Owner->GetFirstPersonCameraComponent());
+		ChainView->RegisterComponent();
 		ChainView->SetOnlyOwnerSee(true);
 		ChainView->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
 		ChainView->SetHiddenInGame(true);
-		ChainView->SetStaticMesh(Cylinder);
-		if (UMaterialInterface* Black = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Weapons/Materials/MI_Weapon_MetalBlack"))) { ChainView->SetMaterial(0, Black); }
+		ChainView->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/KusaLink/SM_KusaLink_Rough")));
 		HandleMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/KusaHandle/SM_KusaHandle_Rough"));
 		FullKusaMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/ChainWhip/SM_ChainWhip_Rough"));
 	}
@@ -725,13 +728,21 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			const FVector Hand(60.f, 24.f, -22.f);
 			const FVector Bulge = (FireVariant == 0 ? FVector(0.f, 70.f, 0.f) : FireVariant == 1 ? FVector(0.f, -70.f, 0.f) : FVector(0.f, 0.f, 70.f)) * FMath::Sin(E * PI);
 			const FVector Pos = Hand + FVector(FMath::Max(60.f, ThrowDist) * E, 0.f, 0.f) + Bulge;
-			const float Grow = 0.55f * (1.f + Pos.X / 120.f); // far away it is drawn bigger so it still reads
 			SickleView->SetRelativeLocationAndRotation(Pos, FRotator(0.f, 0.f, A * 720.f));
-			SickleView->SetRelativeScale3D(FVector(Grow));
+			SickleView->SetRelativeScale3D(FVector(0.55f)); // the sickle never changes size: it travels out on the chain
+			// The chain is a row of links from your hand to the sickle, each turned a quarter-turn from the last.
 			const FVector Reach = Pos - Hand;
-			ChainView->SetRelativeLocationAndRotation(Hand + Reach * 0.5f, FRotationMatrix::MakeFromZ(Reach.GetSafeNormal()).Rotator());
-			const float Thick = 0.012f * (1.f + Pos.X / 400.f);
-			ChainView->SetRelativeScale3D(FVector(Thick, Thick, Reach.Size() / 100.f));
+			const FVector Along = Reach.GetSafeNormal();
+			const float Length = Reach.Size();
+			const int32 Links = FMath::Clamp(FMath::CeilToInt(Length / 5.f), 1, 160);
+			TArray<FTransform> Chain;
+			Chain.Reserve(Links);
+			for (int32 i = 0; i < Links; ++i)
+			{
+				Chain.Add(FTransform(FRotationMatrix::MakeFromX(Along).ToQuat() * FQuat(FVector::XAxisVector, (i % 2) * HALF_PI), Hand + Along * (Length * (i + 0.5f) / Links), FVector(1.5f)));
+			}
+			ChainView->ClearInstances();
+			ChainView->AddInstances(Chain, false);
 			SampleBlade(SickleView, EPressureWeapon::ChainWhip, Now);
 		}
 	}
