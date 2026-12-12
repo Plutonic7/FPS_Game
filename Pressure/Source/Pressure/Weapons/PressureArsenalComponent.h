@@ -88,7 +88,7 @@ private:
 	void Equip(EPressureWeapon W);
 	void Shoot(EPressureWeapon W);
 	void ServerHitscan(const FVector& Origin, const FVector& Dir, EPressureWeapon W, int32 Seed);
-	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
+	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale = 1.f);
 	/** The greatsword: a fast dash along the aim that cuts everything on the way (like a swift strike). */
 	void ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
 	APressureProjectile* Launch(EPressureWeapon W, const FVector& Origin, const FVector& Dir, float Speed);

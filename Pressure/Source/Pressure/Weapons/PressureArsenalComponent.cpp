@@ -843,9 +843,12 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 		}
 		return;
 	}
+	// The backhand finisher is never refused for a fast click: the client already spent the string step on it.
+	const bool bFinisher = W == EPressureWeapon::ChainWhip
+		&& FPressureArsenalRules::NextWhipStep(ServerWhipStep, GetWorld()->GetTimeSeconds() - ServerWhipTime) == 2;
 	if (Spec.Mode == EPressureFireMode::Harpoon || Spec.Mode == EPressureFireMode::None
 		|| (Spec.Mode == EPressureFireMode::Axe && OutAxe.IsValid())
-		|| !FPressureArsenalRules::TakeShot(ServerNextShot[static_cast<int32>(W)], GetWorld()->GetTimeSeconds(), Spec.Interval)
+		|| !(bFinisher || FPressureArsenalRules::TakeShot(ServerNextShot[static_cast<int32>(W)], GetWorld()->GetTimeSeconds(), Spec.Interval))
 		|| !Charges.TrySpend(W))
 	{
 		return;
@@ -883,7 +886,7 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 		ServerDash(Origin, Aim, W);
 		break;
 	default:
-		ServerSwing(Origin, Aim, W);
+		ServerSwing(Origin, Aim, W, W == EPressureWeapon::ChainWhip && ServerWhipStep == 2 ? 2.f : 1.f); // the backhand hits twice as hard
 		break;
 	}
 }
@@ -984,7 +987,7 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 	}
 }
 
-void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W)
+void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale)
 {
 	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
 	APressureCharacter* Owner = Character();
@@ -1006,6 +1009,7 @@ void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector
 			Strike.Attack = W;
 			Strike.SourceRank = Rank;
 			Strike.Point = Hit.ImpactPoint.IsZero() ? Victim->GetActorLocation() : FVector(Hit.ImpactPoint);
+			Strike.DamageScale = DamageScale;
 			Strike.Dir = Dir;
 			Strike.bCountHit = Seen.Num() == 1;
 			Owner->GetCombo()->ServerStrike(Strike);
