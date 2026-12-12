@@ -982,7 +982,7 @@ void APressureHUD::DrawVitals()
 		if (bCurrent)
 		{
 			// The held weapon: a green line under its name. Just picked: a flash across the slot and its frame pops outward once.
-			const FVector2D L0 = P(290.f + dx, 274.f), L1 = P(414.f + dx, 274.f);
+			const FVector2D L0 = P(272.f + dx, 262.f), L1 = P(388.f + dx, 262.f);
 			DrawLine(L0.X, L0.Y, L1.X, L1.Y, HudWithAlpha(HudParryGreen, 0.25f), FMath::Max(5.f, S(6.f)));
 			DrawLine(L0.X, L0.Y, L1.X, L1.Y, HudParryGreen, FMath::Max(2.f, S(2.5f)));
 			const float Age = Arsenal->GetSwitchAge() / FPressureArsenalRules::PulloutTime;
