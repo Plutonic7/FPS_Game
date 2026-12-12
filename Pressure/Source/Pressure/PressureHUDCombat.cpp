@@ -850,13 +850,13 @@ void APressureHUD::DrawVitals()
 	const float Thin = FMath::Max(1.f, S(1.5f));
 	Art(HudGlass, false);
 	// The chrome is drawn in three bands so the health row (the middle one) can shake on its own.
-	struct FBand { float V0, V1; bool bShakes; };
-	const FBand Bands[] = { {0.f, 315.f / ImgH, false}, {315.f / ImgH, 470.f / ImgH, true}, {470.f / ImgH, 1.f, false} };
+	struct FBand { float V0, V1; bool bShakes; bool bBlood; };
+	const FBand Bands[] = { {0.f, 315.f / ImgH, false, true}, {315.f / ImgH, 470.f / ImgH, true, true}, {470.f / ImgH, 1.f, false, false} };
 	for (const FBand& B : Bands) // everything that is not gold: drawn as it is, never shining
 	{
-		// The health row keeps the crimson, blood-streaked look (the glow with no gold): brighter, and slowly pulsing.
-		const float Blood = B.bShakes ? (bCalm ? 1.6f : 1.6f + 0.35f * FMath::Sin(Time * 1.6f)) : 1.f;
-		Strip(HudChrome, 0.f, 1.f, B.V0, B.V1, B.bShakes ? FLinearColor(Blood, Blood * 0.8f, Blood * 0.8f, 1.f) : FLinearColor::White, true, B.bShakes ? HealthShake : FVector2D::ZeroVector);
+		// The weapon slots and the health row keep the crimson, blood-streaked look (the glow with no gold): brighter, and slowly pulsing.
+		const float Blood = B.bBlood ? (bCalm ? 1.6f : 1.6f + 0.35f * FMath::Sin(Time * 1.6f + (B.bShakes ? 0.f : 1.f))) : 1.f;
+		Strip(HudChrome, 0.f, 1.f, B.V0, B.V1, B.bBlood ? FLinearColor(Blood, Blood * 0.8f, Blood * 0.8f, 1.f) : FLinearColor::White, true, B.bShakes ? HealthShake : FVector2D::ZeroVector);
 	}
 	// The gold shines: a bright band rises up through the frames every few seconds, and the glow breathes. Horizontal slices of the art, each lit by how near the band is.
 	const float Phase = FMath::Fmod(Time, 4.5f) / 1.5f;
@@ -864,7 +864,7 @@ void APressureHUD::DrawVitals()
 	const float Breathe = bCalm ? 1.f : 0.92f + 0.08f * FMath::Sin(Time * 2.f);
 	for (const FBand& B : Bands)
 	{
-		if (B.bShakes) { continue; } // the health row is crimson, not gold
+		if (B.bBlood) { continue; } // the slots and the health row are crimson, not gold
 		const int32 Slices = FMath::Max(1, FMath::CeilToInt((B.V1 - B.V0) * 48.f));
 		for (int32 k = 0; k < Slices; ++k)
 		{
