@@ -39,8 +39,10 @@ namespace
 	constexpr float ParryReach = 250.f;   // server: extra distance allowed for lag
 	constexpr float PerfectAllowance = 0.25f;
 	constexpr float DashTime = 0.4f;      // the greatsword dash
-	constexpr float SuperJumpWindow = 0.9f; // seconds to press jump after the dash
-	constexpr float SuperJumpSpeed = 2100.f;
+	constexpr float SuperJumpWindow = 1.4f;   // the whole carry: 1 s of full momentum, then a fast decay
+	constexpr float SuperJumpSpeed = 1500.f;
+	constexpr float CarryFull = 1.0f;         // seconds at full dash speed after the cut
+	constexpr float CarryDecay = 0.3f;        // then a rapid drop to nothing
 	constexpr float DashRadius = 90.f;
 	constexpr float DashStuckTime = 0.15f;  // the blade sticks in the first enemy
 
@@ -872,11 +874,28 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 			{ if (APressureCharacter* Me = Character()) { Me->ServerLaunch(Dir * AfterSpeed); } }), TimeToHit + DashStuckTime, false);
 	}
 	World->GetTimerManager().SetTimer(DashTimer, FTimerDelegate::CreateWeakLambda(this,
-		[this, Dir]
+		[this, Dir, Speed]
 		{
 			if (APressureCharacter* Me = Character())
 			{
 				ServerSuperJumpUntil = GetWorld()->GetTimeSeconds() + SuperJumpWindow + 0.3f;
+				CarryDir = Dir;
+				CarrySpeed = Speed;
+				CarryStart = GetWorld()->GetTimeSeconds();
+				GetWorld()->GetTimerManager().SetTimer(DashCarryTimer, FTimerDelegate::CreateWeakLambda(this, [this]
+					{
+						APressureCharacter* Who = Character();
+						const float T = GetWorld()->GetTimeSeconds() - CarryStart;
+						if (!Who || Who->IsDead() || T > CarryFull + CarryDecay)
+						{
+							GetWorld()->GetTimerManager().ClearTimer(DashCarryTimer);
+							return;
+						}
+						const float Left = T <= CarryFull ? 1.f : FMath::Square(1.f - (T - CarryFull) / CarryDecay);
+						FVector Hold = CarryDir * CarrySpeed * Left;
+						Hold.Z = Who->GetVelocity().Z; // gravity and jumps stay yours
+						Who->ServerLaunch(Hold);
+					}), 0.08f, true);
 				ClientSuperJumpWindow(SuperJumpWindow); // press jump now for the super jump
 			}
 		}), Total, false);
@@ -912,6 +931,7 @@ void UPressureArsenalComponent::ServerSuperJump_Implementation()
 		return;
 	}
 	ServerSuperJumpUntil = 0.f;
+	GetWorld()->GetTimerManager().ClearTimer(DashCarryTimer); // the jump ends the carry
 	// Mostly straight up, keeping some of the dash's forward speed.
 	const FVector Flat = Me->GetVelocity() * FVector(0.4f, 0.4f, 0.f);
 	Me->ServerLaunch(Flat + FVector::UpVector * SuperJumpSpeed);

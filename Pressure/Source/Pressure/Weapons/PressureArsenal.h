@@ -97,8 +97,8 @@ struct PRESSURE_API FPressureArsenalRules
 			{0.65f, {65, -50, -10}, {0, 70, -50}}, {1.f, {0, 0, 0}, {0, 0, 0}} };                    // a flail: wound up high, cracked out, swept across
 		static const FFireKey Slash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {-10, 35, 15}, {10, -45, 25}}, {0.5f, {40, -30, -5}, {-5, 60, -40}},
 			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Shoto: a cross-body cut
-		static const FFireKey Lunge[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {-30, 0, 0}, {15, 0, 0}}, {0.5f, {80, 0, 0}, {-8, 0, 0}},
-			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Greatsword: drawn back, thrust through
+		static const FFireKey Lunge[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.36f, {-35, 18, 32}, {38, 22, -15}}, {0.46f, {-40, 20, 36}, {44, 26, -18}},
+			{0.62f, {95, -45, -50}, {-105, 70, 20}}, {0.82f, {70, -35, -40}, {-80, 55, 15}}, {1.f, {0, 0, 0}, {0, 0, 0}} };   // Greatsword: heaved up and back, a beat of weight, then slammed down across and held in the cut
 		static const FFireKey Chop[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-10, 10, 45}, {60, 0, 0}}, {0.55f, {40, 0, -25}, {-55, 0, 0}},
 			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Axe: raised, then brought down
 		static const FFireKey Flick[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-8, 10, -5}, {5, 0, 30}}, {0.55f, {25, 0, 5}, {-3, 0, -30}},
@@ -134,7 +134,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::ChainWhip:   return 0.6f;
 		case EPressureWeapon::Axe:         return 0.5f;
 		case EPressureWeapon::Shoto:       return 0.32f;
-		case EPressureWeapon::Greatsword:  return 0.28f;
+		case EPressureWeapon::Greatsword:  return 0.75f;
 		case EPressureWeapon::Knives:      return 0.22f;
 		default:                           return 0.14f;
 		}
