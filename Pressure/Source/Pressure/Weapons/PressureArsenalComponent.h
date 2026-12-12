@@ -154,6 +154,12 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ViewBlock;   // first person placeholder
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BodyBlock;   // what opponents see
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> SickleView;  // the kusarigama's sickle, thrown out on its chain
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ChainView;   // the chain from your hand to the sickle
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> HandleMesh;           // the kusarigama's handle alone, in your hand while the sickle flies
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> FullKusaMesh;
+	bool bKusaThrown = false;
+	float ThrowDist = 500.f;                                           // how far the sickle goes (cm): a wall or 5 m, whichever is first
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotoView;   // the katana swung by V
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotoHand;   // the left hand and forearm holding it
 	FVector ShotoScale = FVector::OneVector;

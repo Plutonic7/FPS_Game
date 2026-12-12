@@ -182,16 +182,10 @@ def knives(w):
         w.disc(at(-0.055), 0.006, 0.022, (0, 0, angle), "trim")  # the ring
 
 
-def chain_whip(w):
-    # A kusarigama (2026-12-12, after the "Magpie kusarigama" reference): a thick black handle, a broad crescent sickle on a round head,
-    # a gold pommel ring, a long chain of round links hanging in a loop, and a heavy round iron weight. "body" = metal black, "trim" = gold accents.
-    w.cyl((0.06, 0, 0), 0.34, 0.026)  # the handle
-    w.cyl((-0.025, 0, 0), 0.028, 0.0295, slot="trim")  # a gold band near the pommel
-    w.cyl((0.2, 0, 0), 0.03, 0.031, slot="trim")  # the gold collar under the head
-    w.ball((0.235, 0, 0.0), 0.04)  # the round head the blade grows from
-    w.disc((-0.12, 0, 0), 0.01, 0.032, slot="trim")  # the pommel ring
-    # the sickle: one solid crescent that rises from the head and hooks back over the handle; wide at the root, narrowing to a point
-    cx, cz, Ro, sweep = 0.085, 0.03, 0.15, 150.0
+def _kusa_sickle(w, hx=0.235, hz=0.0):
+    """The round head and the broad crescent sickle that rises from it and hooks back; the head's centre is (hx, hz)."""
+    w.ball((hx, 0, hz), 0.04)
+    cx, cz, Ro, sweep = hx - 0.15, hz + 0.03, 0.15, 150.0
     outer, inner, spine_o, spine_i = [], [], [], []
     for i in range(17):
         t = i / 16.0
@@ -204,6 +198,31 @@ def chain_whip(w):
             spine_i.append((cx + (Ro - 0.008) * math.cos(a), cz + (Ro - 0.008) * math.sin(a)))
     w.poly(outer + inner[::-1], 0.012)
     w.poly(spine_o + spine_i[::-1], 0.0135, "trim")  # a thin gold line along the blade's back
+
+
+def _kusa_handle(w):
+    w.cyl((0.06, 0, 0), 0.34, 0.026)  # the handle
+    w.cyl((-0.025, 0, 0), 0.028, 0.0295, slot="trim")  # a gold band near the pommel
+    w.cyl((0.2, 0, 0), 0.03, 0.031, slot="trim")  # the gold collar under the head
+    w.disc((-0.12, 0, 0), 0.01, 0.032, slot="trim")  # the pommel ring
+
+
+def kusa_handle(w):
+    """The handle alone, with the head: what stays in your hand while the sickle is thrown."""
+    _kusa_handle(w)
+    w.ball((0.235, 0, 0.0), 0.04)
+
+
+def kusa_sickle(w):
+    """The sickle alone, origin at its head: the piece that flies out on the chain."""
+    _kusa_sickle(w, 0.0, 0.0)
+
+
+def chain_whip(w):
+    # A kusarigama (2026-12-12, after the "Magpie kusarigama" reference): a thick black handle, a broad crescent sickle on a round head,
+    # a gold pommel ring, a long chain of round links hanging in a loop, and a heavy round iron weight. "body" = metal black, "trim" = gold accents.
+    _kusa_handle(w)
+    _kusa_sickle(w)
     for i in range(30):  # the chain: round links, alternately flat and edge-on, hanging in a loose loop from the pommel
         t = i / 29.0
         x = -0.135 + 0.72 * t
@@ -274,7 +293,7 @@ def left_hand(w):
 
 WEAPONS = {
     "Saw": saw, "HandCannon": hand_cannon, "Shotgun": shotgun, "SuperShotgun": super_shotgun, "Nailgun": nailgun,
-    "RocketArm": rocket_arm, "Railcannon": railcannon, "Knives": knives, "ChainWhip": chain_whip, "FlameArm": flame_arm,
+    "RocketArm": rocket_arm, "Railcannon": railcannon, "Knives": knives, "ChainWhip": chain_whip, "KusaHandle": kusa_handle, "KusaSickle": kusa_sickle, "FlameArm": flame_arm,
     "Axe": axe, "Coin": coin, "Greatsword": greatsword, "Shoto": shoto, "LeftHand": left_hand,
 }
 
@@ -313,7 +332,7 @@ def main():
         if only and name not in only:
             continue
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        COLOURS.update({'body': (0.09, 0.10, 0.11, 1.0), 'trim': (0.85, 0.36, 0.08, 1.0)} if name != 'ChainWhip' else {'body': (0.015, 0.015, 0.02, 1.0), 'trim': (0.95, 0.68, 0.12, 1.0)})
+        COLOURS.update({'body': (0.09, 0.10, 0.11, 1.0), 'trim': (0.85, 0.36, 0.08, 1.0)} if not name.startswith(('ChainWhip', 'Kusa')) else {'body': (0.015, 0.015, 0.02, 1.0), 'trim': (0.95, 0.68, 0.12, 1.0)})
         w = Weapon(name)
         build(w)
         obj = w.join()

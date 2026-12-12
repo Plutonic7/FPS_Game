@@ -164,6 +164,23 @@ void UPressureArsenalComponent::BeginPlay()
 	ShotoHand->SetHiddenInGame(true);
 	if (UStaticMesh* Glove = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/LeftHand/SM_LeftHand_Rough"))) { ShotoHand->SetStaticMesh(Glove); }
 	else { ShotoHand->SetVisibility(false); }
+	// The kusarigama's throw: the sickle (its own mesh) and a chain to it, both hidden until the weapon is used.
+	{
+		UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+		SickleView = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
+		SickleView->SetOnlyOwnerSee(true);
+		SickleView->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+		SickleView->SetHiddenInGame(true);
+		if (UStaticMesh* Sickle = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/KusaSickle/SM_KusaSickle_Rough"))) { SickleView->SetStaticMesh(Sickle); }
+		ChainView = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
+		ChainView->SetOnlyOwnerSee(true);
+		ChainView->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+		ChainView->SetHiddenInGame(true);
+		ChainView->SetStaticMesh(Cylinder);
+		if (UMaterialInterface* Black = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Weapons/Materials/MI_Weapon_MetalBlack"))) { ChainView->SetMaterial(0, Black); }
+		HandleMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/KusaHandle/SM_KusaHandle_Rough"));
+		FullKusaMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/ChainWhip/SM_ChainWhip_Rough"));
+	}
 	BodyBlock = MakeBlock(Body, Arm);
 	BodyBlock->SetOwnerNoSee(true);
 	BodyModule = NewObject<USkeletalMeshComponent>(Owner);
@@ -198,7 +215,7 @@ void UPressureArsenalComponent::ShowWeapon()
 		: FString::Printf(TEXT("/Game/Pressure/Arsenal/%s/SM_%s_Rough"), *Name, *Name);
 	UStaticMesh* Rough = FPackageName::DoesPackageExist(RoughPath) ? LoadObject<UStaticMesh>(nullptr, *RoughPath) : nullptr;
 	UStaticMesh* Shape = Rough ? Rough : LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	BlockScale = Rough ? FVector::OneVector : BlockSizes[static_cast<int32>(Switch.Weapon)] / 100.f;
+	BlockScale = Rough ? (Switch.Weapon == EPressureWeapon::ChainWhip ? FVector(0.55f) : FVector::OneVector) : BlockSizes[static_cast<int32>(Switch.Weapon)] / 100.f;
 	ViewBlock->SetStaticMesh(Shape);
 	BodyBlock->SetStaticMesh(Shape);
 	const FString Deploy = AssetPath(Switch.Weapon, TEXT("A_"), TEXT("_Deploy"));
@@ -219,9 +236,19 @@ float UPressureArsenalComponent::GetSwingSpeedScale() const
 
 void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 {
+	if (W == EPressureWeapon::Shoto) { return; } // V draws its own blade; it must not set off the held weapon's swing
 	FireSwingStart = GetWorld() ? GetWorld()->GetTimeSeconds() : -10.f;
 	if (W == EPressureWeapon::ChainWhip)
 	{
+		const APressureCharacter* Thrower = Character();
+		if (Thrower && Thrower->IsLocallyControlled() && Thrower->GetFirstPersonCameraComponent() && GetWorld())
+		{
+			const FVector Eye = Thrower->GetFirstPersonCameraComponent()->GetComponentLocation();
+			const float Range = FPressureArsenalRules::Spec(W).Range;
+			FHitResult Wall;
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureKusaThrow), false, Thrower);
+			ThrowDist = GetWorld()->LineTraceSingleByChannel(Wall, Eye, Eye + Thrower->GetFirstPersonCameraComponent()->GetForwardVector() * Range, ECC_Visibility, Params) ? Wall.Distance : Range;
+		}
 		FireVariant = FPressureArsenalRules::NextWhipStep(FireVariant, FireSwingStart - LastWhipFire);
 		LastWhipFire = FireSwingStart;
 	}
@@ -658,7 +685,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		const float Side = Hand < 0 ? -1.f : 1.f;
 		const FPressureArsenalRules::FPulloutPose Held = FPressureArsenalRules::HeldPose(Switch.Weapon);
 		// Melee swings are blown up, anime style: the weapon travels far and fast.
-		const float Big = Switch.Weapon == EPressureWeapon::ChainWhip || Switch.Weapon == EPressureWeapon::Axe ? 1.6f : Switch.Weapon == EPressureWeapon::Greatsword ? 1.3f : 1.f;
+		const float Big = Switch.Weapon == EPressureWeapon::ChainWhip ? 0.25f : Switch.Weapon == EPressureWeapon::Axe ? 1.6f : Switch.Weapon == EPressureWeapon::Greatsword ? 1.3f : 1.f;
 		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset * Big) + FVector(-4.f, 12.f, -34.f) * Stow;
 		ViewBlock->SetRelativeLocation(FVector(55.f, Hand == 0 ? 4.f : 24.f * Side, Hand == 0 ? -26.f : -22.f) + FVector(Moved.X, Moved.Y * Side, Moved.Z));
 		ViewBlock->SetRelativeRotation(FRotator(Held.Rotation.Pitch - 28.f * Stow, Held.Rotation.Yaw * Side, Held.Rotation.Roll * Side)
@@ -667,7 +694,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		BodyBlock->SetWorldScale3D(Full * Alpha);
 		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->IsLocallyControlled());
 		const float SwingAge = Now - FireSwingStart;
-		const bool bBladeWeapon = Switch.Weapon == EPressureWeapon::ChainWhip || Switch.Weapon == EPressureWeapon::Greatsword || Switch.Weapon == EPressureWeapon::Axe;
+		const bool bBladeWeapon = Switch.Weapon == EPressureWeapon::Greatsword || Switch.Weapon == EPressureWeapon::Axe;
 		if (bBladeWeapon && Owner->IsLocallyControlled() && SwingAge >= 0.f && SwingAge < FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant))
 		{
 			SampleBlade(ViewBlock, Switch.Weapon, Now);
@@ -676,6 +703,37 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	for (int32 i = BladeTrail.Num() - 1; i >= 0; --i)
 	{
 		if (Now - BladeTrail[i].Time > 0.5f) { BladeTrail.RemoveAt(0, i + 1); break; }
+	}
+	// The kusarigama: on a click the sickle flies out along your aim (up to 5 m, or the first wall) on its chain and comes back. Your hand keeps the handle.
+	if (SickleView && ChainView)
+	{
+		using R = FPressureArsenalRules;
+		const float A = (Now - FireSwingStart) / R::FireSwingTime(EPressureWeapon::ChainWhip, FireVariant);
+		const bool bThrow = Switch.Weapon == EPressureWeapon::ChainWhip && Owner->IsLocallyControlled() && !Owner->IsDead() && A >= 0.f && A < 1.f;
+		if (bThrow != bKusaThrown)
+		{
+			bKusaThrown = bThrow;
+			if (UStaticMesh* Mesh = bThrow ? HandleMesh.Get() : FullKusaMesh.Get(); Mesh && (bThrow || Switch.Weapon == EPressureWeapon::ChainWhip)) { ViewBlock->SetStaticMesh(Mesh); }
+		}
+		SickleView->SetHiddenInGame(!bThrow);
+		ChainView->SetHiddenInGame(!bThrow);
+		if (bThrow)
+		{
+			const float Out = FMath::SmoothStep(0.f, 1.f, A / 0.45f);
+			const float Back = FMath::SmoothStep(0.f, 1.f, (A - 0.55f) / 0.45f);
+			const float E = A < 0.5f ? Out : 1.f - Back;
+			const FVector Hand(60.f, 24.f, -22.f);
+			const FVector Bulge = (FireVariant == 0 ? FVector(0.f, 70.f, 0.f) : FireVariant == 1 ? FVector(0.f, -70.f, 0.f) : FVector(0.f, 0.f, 70.f)) * FMath::Sin(E * PI);
+			const FVector Pos = Hand + FVector(FMath::Max(60.f, ThrowDist) * E, 0.f, 0.f) + Bulge;
+			const float Grow = 0.55f * (1.f + Pos.X / 120.f); // far away it is drawn bigger so it still reads
+			SickleView->SetRelativeLocationAndRotation(Pos, FRotator(0.f, 0.f, A * 720.f));
+			SickleView->SetRelativeScale3D(FVector(Grow));
+			const FVector Reach = Pos - Hand;
+			ChainView->SetRelativeLocationAndRotation(Hand + Reach * 0.5f, FRotationMatrix::MakeFromZ(Reach.GetSafeNormal()).Rotator());
+			const float Thick = 0.012f * (1.f + Pos.X / 400.f);
+			ChainView->SetRelativeScale3D(FVector(Thick, Thick, Reach.Size() / 100.f));
+			SampleBlade(SickleView, EPressureWeapon::ChainWhip, Now);
+		}
 	}
 	if (!Owner->IsLocallyControlled() || Owner->IsDead())
 	{
