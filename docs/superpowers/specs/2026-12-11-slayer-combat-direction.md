@@ -52,3 +52,10 @@ Wants: heal caps, shake budget in numbers (max HUD offset, flash luminance, a no
 
 ## First slice (proposed)
 The Shoto as the melee reference weapon: swing commitment (slow in wind-up and recovery), hit-stop, melee-only healing with caps, enemy outline, FOV 120 with 60 to 150 slider, Violence presets. Playtest in solo deathmatch, then decide what comes next.
+
+## Sound targets measured from the user's capture (`OneDrive\Videos\Captures\2026-12-11 18-11-09.mkv`, music bed filtered out below 150 Hz)
+Numbers only, nobody has heard it; the attack times could not be measured reliably.
+- Sword slash (0:03): bright and airy, centroid about 3.1 kHz, 54% of energy above 1.5 kHz, dies about 60 ms after its peak.
+- Chain (0:14, 0:38, 0:53): metallic clank, centroid 2.6 to 3.4 kHz, a lot of energy at 150 to 500 Hz (44 to 65%), partly noisy (flatness about 0.3 to 0.5), dies in 40 to 90 ms; 0:38 shows a repeating rattle at about 3 Hz.
+- Spinning axe (1:04): a low whoosh pulsing about 4 times a second, 70% of energy under 500 Hz, centroid 2.4 kHz.
+Common thread: short (under 100 ms tails), dry, crunchy, a bright crack over low-mid weight.
