@@ -868,7 +868,7 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 	if (bStuck)
 	{
 		World->GetTimerManager().SetTimer(DashStuckTimer, FTimerDelegate::CreateWeakLambda(this, [this]
-			{ if (APressureCharacter* Me = Character()) { Me->ServerLaunch(FVector::ZeroVector); } }), TimeToHit, false);
+			{ if (APressureCharacter* Me = Character()) { Me->ServerLaunch(FVector(0.f, 0.f, 1.f)); /* a zero launch is ignored by the engine */ } }), TimeToHit, false);
 		World->GetTimerManager().SetTimer(DashResumeTimer, FTimerDelegate::CreateWeakLambda(this, [this, Dir, AfterSpeed]
 			{ if (APressureCharacter* Me = Character()) { Me->ServerLaunch(Dir * AfterSpeed); } }), TimeToHit + DashStuckTime, false);
 	}
