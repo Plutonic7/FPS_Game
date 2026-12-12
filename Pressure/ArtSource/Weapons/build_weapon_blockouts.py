@@ -292,11 +292,22 @@ def shoto(w):
 
 
 def shoto_sheath(w):
-    # The Shoto's scabbard, in the Shoto's own frame (origin at the tsuba) so it lines up with the blade: a black lacquered case with a gold mouth and tip.
-    w.box((0.40, 0, 0), (0.64, 0.018, 0.05))                 # the case
-    w.box((0.09, 0, 0), (0.03, 0.022, 0.058), slot="trim")    # the mouth
-    w.box((0.735, 0, 0), (0.03, 0.02, 0.054), slot="trim")    # the tip cap
-    w.box((0.30, 0, 0), (0.012, 0.022, 0.056), slot="trim")   # a binding band
+    # The Shoto's scabbard, in the Shoto's own frame (origin at the tsuba): a black lacquered case that follows the blade's curve segment
+    # for segment, so the blade sits inside it. Gold mouth, tip cap and binding band.
+    bend, x, z = 0.0, 0.07, 0.0
+    for i in range(6):
+        seg = 0.1
+        a = math.radians(bend)
+        cx, cz = x + math.cos(a) * seg * 0.5, z - math.sin(a) * seg * 0.5
+        w.box((cx, 0, cz), (seg * 1.05, 0.02, 0.054), rot=(0, bend, 0))  # the case, around the blade
+        if i == 0:
+            w.box((cx - 0.035, 0, cz), (0.03, 0.024, 0.06), rot=(0, bend, 0), slot="trim")  # the mouth
+        if i == 2:
+            w.box((cx, 0, cz), (0.012, 0.024, 0.058), rot=(0, bend, 0), slot="trim")  # a binding band
+        x, z = x + math.cos(a) * seg, z - math.sin(a) * seg
+        bend += 1.8
+    a = math.radians(bend)
+    w.box((x + 0.02, 0, z - 0.004), (0.045, 0.022, 0.05), rot=(0, bend, 0), slot="trim")  # the tip cap
 
 
 def left_hand(w):
