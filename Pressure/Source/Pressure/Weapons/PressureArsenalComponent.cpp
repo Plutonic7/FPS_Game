@@ -180,15 +180,21 @@ void UPressureArsenalComponent::BeginPlay()
 				for (int32 i = 0; i < SickleView->GetNumMaterials(); ++i) { SickleView->SetMaterial(i, Glow); }
 			}
 		}
-		ChainView = NewObject<UInstancedStaticMeshComponent>(Owner);
-		ChainView->SetCollisionProfileName(TEXT("NoCollision"));
-		ChainView->SetCastShadow(false);
-		ChainView->SetupAttachment(Owner->GetFirstPersonCameraComponent());
-		ChainView->RegisterComponent();
-		ChainView->SetOnlyOwnerSee(true);
-		ChainView->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
-		ChainView->SetHiddenInGame(true);
-		ChainView->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/KusaLink/SM_KusaLink_Rough")));
+		auto MakeChain = [&](const TCHAR* Mesh)
+		{
+			UInstancedStaticMeshComponent* Links = NewObject<UInstancedStaticMeshComponent>(Owner);
+			Links->SetCollisionProfileName(TEXT("NoCollision"));
+			Links->SetCastShadow(false);
+			Links->SetupAttachment(Owner->GetFirstPersonCameraComponent());
+			Links->RegisterComponent();
+			Links->SetOnlyOwnerSee(true);
+			Links->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+			Links->SetHiddenInGame(true);
+			Links->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, Mesh));
+			return Links;
+		};
+		ChainView = MakeChain(TEXT("/Game/Pressure/Arsenal/KusaLink/SM_KusaLink_Rough"));
+		ChainGold = MakeChain(TEXT("/Game/Pressure/Arsenal/KusaLinkGold/SM_KusaLinkGold_Rough"));
 		HandleMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/KusaHandle/SM_KusaHandle_Rough"));
 		FullKusaMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/ChainWhip/SM_ChainWhip_Rough"));
 	}
@@ -728,6 +734,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		}
 		SickleView->SetHiddenInGame(!bThrow);
 		ChainView->SetHiddenInGame(!bThrow);
+		ChainGold->SetHiddenInGame(!bThrow);
 		if (bThrow)
 		{
 			const float Out = FMath::SmoothStep(0.f, 1.f, A / 0.45f);
@@ -743,14 +750,16 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			const FVector Along = Reach.GetSafeNormal();
 			const float Length = Reach.Size();
 			const int32 Links = FMath::Clamp(FMath::CeilToInt(Length / 5.f), 1, 160);
-			TArray<FTransform> Chain;
+			TArray<FTransform> Chain, Gold; // black links, with a gold one every fourth
 			Chain.Reserve(Links);
 			for (int32 i = 0; i < Links; ++i)
 			{
-				Chain.Add(FTransform(FRotationMatrix::MakeFromX(Along).ToQuat() * FQuat(FVector::XAxisVector, (i % 2) * HALF_PI), Hand + Along * (Length * (i + 0.5f) / Links), FVector(1.5f)));
+				(i % 4 == 3 ? Gold : Chain).Add(FTransform(FRotationMatrix::MakeFromX(Along).ToQuat() * FQuat(FVector::XAxisVector, (i % 2) * HALF_PI), Hand + Along * (Length * (i + 0.5f) / Links), FVector(1.5f)));
 			}
 			ChainView->ClearInstances();
 			ChainView->AddInstances(Chain, false);
+			ChainGold->ClearInstances();
+			ChainGold->AddInstances(Gold, false);
 			SampleBlade(SickleView, EPressureWeapon::ChainWhip, Now);
 		}
 	}

@@ -155,7 +155,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ViewBlock;   // first person placeholder
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BodyBlock;   // what opponents see
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> SickleView;  // the kusarigama's sickle, thrown out on its chain
-	UPROPERTY(Transient) TObjectPtr<class UInstancedStaticMeshComponent> ChainView; // the chain from your hand to the sickle: a row of links
+	UPROPERTY(Transient) TObjectPtr<class UInstancedStaticMeshComponent> ChainView; // the chain from your hand to the sickle: a row of black links
+	UPROPERTY(Transient) TObjectPtr<class UInstancedStaticMeshComponent> ChainGold; // ...with a gold link every fourth
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> HandleMesh;           // the kusarigama's handle alone, in your hand while the sickle flies
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> FullKusaMesh;
 	bool bKusaThrown = false;
