@@ -196,16 +196,38 @@ def greatsword(w):
 
 
 def shoto(w):
-    w.box((0.28, 0, 0), (0.5, 0.01, 0.04))
-    w.cone((0.55, 0, 0), 0.06, 0.02)
-    w.box((0.03, 0, 0), (0.02, 0.07, 0.02), slot="trim")
-    w.cyl((-0.04, 0, 0), 0.12, 0.014)
+    # A katana (2026-12-12): a gently curved single-edged blade of angled segments, a square tsuba, a wrapped handle. Red edge line along the cutting edge.
+    bend, x, z = 0.0, 0.07, 0.0
+    for i in range(6):
+        seg = 0.1
+        a = math.radians(bend)
+        cx, cz = x + math.cos(a) * seg * 0.5, z - math.sin(a) * seg * 0.5
+        w.box((cx, 0, cz), (seg * 1.04, 0.006, 0.036 - 0.003 * i), rot=(0, bend, 0))
+        w.box((cx, 0, cz - 0.016), (seg * 1.04, 0.0066, 0.005), rot=(0, bend, 0), slot="trim")  # the cutting edge
+        x, z = x + math.cos(a) * seg, z - math.sin(a) * seg
+        bend += 1.8
+    w.cone((x + 0.025, 0, z - 0.004), 0.05, 0.02, rot=(0, bend, 0))  # the kissaki point
+    w.box((0.07, 0, 0), (0.012, 0.09, 0.09), slot="trim")  # the square tsuba
+    w.box((-0.03, 0, 0), (0.2, 0.03, 0.032))  # the handle
+    for k in range(4):
+        w.box((-0.09 + 0.045 * k, 0, 0), (0.012, 0.034, 0.036), slot="trim")  # its wrap
+    w.box((-0.14, 0, 0), (0.022, 0.04, 0.04), slot="trim")  # the pommel
+
+
+def left_hand(w):
+    # The Shoto's drawing hand (first person): a fist at the origin gripping along X, the forearm trailing back along -X.
+    w.box((0.0, 0, 0), (0.1, 0.085, 0.09))  # the fist
+    w.box((0.045, 0, 0.034), (0.03, 0.09, 0.028), slot="trim")  # the knuckle plate
+    w.box((0.01, 0.048, 0.03), (0.05, 0.022, 0.03))  # the thumb
+    w.box((-0.07, 0, 0), (0.03, 0.095, 0.1), slot="trim")  # the cuff
+    w.box((-0.25, 0, 0), (0.34, 0.075, 0.085))  # the forearm sleeve
+    w.box((-0.25, 0, 0.0), (0.34, 0.078, 0.01), slot="trim")  # a red seam down it
 
 
 WEAPONS = {
     "Saw": saw, "HandCannon": hand_cannon, "Shotgun": shotgun, "SuperShotgun": super_shotgun, "Nailgun": nailgun,
     "RocketArm": rocket_arm, "Railcannon": railcannon, "Knives": knives, "ChainWhip": chain_whip, "FlameArm": flame_arm,
-    "Axe": axe, "Coin": coin, "Greatsword": greatsword, "Shoto": shoto,
+    "Axe": axe, "Coin": coin, "Greatsword": greatsword, "Shoto": shoto, "LeftHand": left_hand,
 }
 
 
@@ -238,7 +260,10 @@ def render_preview(obj, path):
 
 
 def main():
+    only = {s for s in os.environ.get("PRESSURE_BLOCKOUT_ONLY", "").split(",") if s}
     for name, build in WEAPONS.items():
+        if only and name not in only:
+            continue
         bpy.ops.wm.read_factory_settings(use_empty=True)
         w = Weapon(name)
         build(w)

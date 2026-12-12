@@ -13,7 +13,7 @@ import unreal
 ART = os.path.join(unreal.Paths.project_dir(), "ArtSource", "Weapons")
 DEST_ROOT = "/Game/Pressure/Arsenal"
 NAMES = ("Saw", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "RocketArm", "Railcannon", "Knives", "ChainWhip",
-         "FlameArm", "Axe", "Coin", "Greatsword", "Shoto")
+         "FlameArm", "Axe", "Coin", "Greatsword", "Shoto", "LeftHand")
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 eal = unreal.EditorAssetLibrary
@@ -48,7 +48,10 @@ def main():
     body = unreal.load_asset("/Game/Pressure/Weapons/Materials/MI_Weapon_Body")
     trim = unreal.load_asset("/Game/Pressure/Weapons/Materials/MI_Weapon_Trim")
     by_slot = {"body": body, "trim": trim}
+    only = {s for s in os.environ.get("PRESSURE_BLOCKOUT_ONLY", "").split(",") if s}
     for item in NAMES:
+        if only and item not in only:
+            continue
         name = "SM_{}_Rough".format(item)
         mesh = import_mesh(os.path.join(ART, item, name + ".fbx"), "{}/{}".format(DEST_ROOT, item), name)
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
