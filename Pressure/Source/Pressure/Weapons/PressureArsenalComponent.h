@@ -51,6 +51,7 @@ public:
 	void FireReleased() { bTriggerHeld = false; }
 	/** V: parry, else smack the axe, else parry the coin, else swing. */
 	void ShotoPressed();
+	void DebugShotoAt(float Seconds) { ShotoFreeze = Seconds; if (Seconds >= 0.f) { ShotoSwipeStart = GetWorld()->GetTimeSeconds(); } }
 	/** The green swipe shown when V parries, smacks an axe or splits the coin (no punch). */
 	void ParrySwipe() const;
 
@@ -153,6 +154,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotoHand;   // the left hand and forearm holding it
 	FVector ShotoScale = FVector::OneVector;
 	mutable float ShotoSwipeStart = -10.f;
+	bool bShotoWasShown = false;
+	float ShotoFreeze = -1.f; // debug: hold the sequence at this second
 	FVector BlockScale = FVector::OneVector;                           // 1 for a rough model, the block size for the cube
 	float FireSwingStart = -10.f; // when the last shot was fired, for the firing motion
 	float HitStopUntil = 0.f;

@@ -573,6 +573,13 @@ bool APressureCharacter::CanJumpInternal_Implementation() const
 void APressureCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+#if !UE_BUILD_SHIPPING
+	if (IsLocallyControlled() && FParse::Param(FCommandLine::Get(), TEXT("ShotoShots")))
+	{
+		FTimerHandle Auto;
+		GetWorldTimerManager().SetTimer(Auto, FTimerDelegate::CreateWeakLambda(this, [this] { PressureShotoShots(); }), 8.f, false); // let the level settle first
+	}
+#endif
 
 	// Optional: until the animation pack is imported these are missing and the fallback pose is used.
 	auto LoadIfPresent = [](const TSoftObjectPtr<UAnimSequenceBase>& Soft) -> UAnimSequenceBase*

@@ -378,6 +378,9 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Pressure|Items")
 	float InspectCameraReturnTime = 0.15f;
 
+	/** Console test command "PressureShotoShots": presses V and takes screenshots through the draw, the cut and the sheathe (Saved/Screenshots). */
+	UFUNCTION(Exec)
+	void PressureShotoShots();
 	/** Console test command "PressureUpgrade 0" (grapple): plays the upgrade inspect. */
 	UFUNCTION(Exec)
 	void PressureUpgrade(int32 Item = 0);

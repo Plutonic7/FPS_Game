@@ -155,7 +155,7 @@ void UPressureArsenalComponent::BeginPlay()
 	{
 		UStaticMesh* Katana = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/Shoto/SM_Shoto_Rough"));
 		ShotoView->SetStaticMesh(Katana ? Katana : Cube);
-		ShotoScale = Katana ? FVector::OneVector : FVector(0.7f, 0.03f, 0.04f) * 1.f;
+		ShotoScale = Katana ? FVector(0.28f) : FVector(0.7f, 0.03f, 0.04f) * 1.f;
 	}
 	// The drawing hand rides the blade: a fist at the grip, the forearm trailing back.
 	ShotoHand = MakeBlock(ShotoView, NAME_None);
@@ -576,7 +576,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	if (ShotoView)
 	{
 		using R = FPressureArsenalRules;
-		const float t = Now - ShotoSwipeStart;
+		const float t = ShotoFreeze >= 0.f ? ShotoFreeze : Now - ShotoSwipeStart;
 		const float Total = R::ShotoDrawTime + R::ShotoSwipeTime + R::ShotoSheatheTime;
 		const bool bShow = Owner->IsLocallyControlled() && !Owner->IsDead() && t >= 0.f && t <= Total;
 		ShotoView->SetHiddenInGame(!bShow);
@@ -587,10 +587,10 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			const FRotator PocketRot(-65.f, 40.f, 40.f);
 			const FVector OffLoc(30.f, -55.f, -78.f);      // the left hand starts below and left, out of view
 			const FRotator OffRot(-50.f, -25.f, 20.f);
-			const FVector StartLoc(48.f, 38.f, -34.f);
-			const FRotator StartRot(-22.f, 55.f, 150.f);   // roll 150: a backhand, the back of the hand leads
-			const FVector EndLoc(48.f, -38.f, 14.f);
-			const FRotator EndRot(28.f, -55.f, 150.f);
+			const FVector StartLoc(48.f, 24.f, -26.f);
+			const FRotator StartRot(-35.f, 150.f, 20.f);   // reverse grip: the blade points back along the forearm
+			const FVector EndLoc(48.f, -18.f, -4.f);
+			const FRotator EndRot(40.f, 215.f, 20.f);
 			FVector Loc;
 			FRotator Rot;
 			if (t < R::ShotoDrawTime)
@@ -607,7 +607,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 				const float T = (t - R::ShotoDrawTime) / R::ShotoSwipeTime;
 				const float E = 1.f - FMath::Square(1.f - FMath::Min(T * 2.2f, 1.f)); // the same easing as the HUD's slash
 				Loc = FVector(StartLoc.X, FMath::Lerp(StartLoc.Y, EndLoc.Y, E), FMath::Lerp(StartLoc.Z, EndLoc.Z, E) + 10.f * FMath::Sin(E * PI));
-				Rot = FRotator(FMath::Lerp(StartRot.Pitch, EndRot.Pitch, E), FMath::Lerp(StartRot.Yaw, EndRot.Yaw, E), 150.f);
+				Rot = FRotator(FMath::Lerp(StartRot.Pitch, EndRot.Pitch, E), FMath::Lerp(StartRot.Yaw, EndRot.Yaw, E), StartRot.Roll);
 				Stow = 1.f;
 			}
 			else
@@ -621,7 +621,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			}
 			ShotoView->SetRelativeLocationAndRotation(Loc, Rot);
 			ShotoView->SetRelativeScale3D(ShotoScale);
-		}
+				}
 	}
 	if (ViewBlock && Switch.Weapon < EPressureWeapon::Count)
 	{
