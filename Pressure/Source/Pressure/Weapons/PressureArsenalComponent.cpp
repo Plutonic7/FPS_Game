@@ -641,11 +641,11 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		const FName Bone = Body->GetBoneIndex(TEXT("spine_02")) != INDEX_NONE ? FName(TEXT("spine_02")) : FName(TEXT("spine_05"));
 		if (Body->GetNumComponentSpaceTransforms() > 4 && Body->GetBoneIndex(Bone) != INDEX_NONE)
 		{
-			// Genji's short blade: flat across the lower back, handle out past the left hip, point toward the right hip.
+			// Genji's short blade: flat across the lower back, handle out past the right hip (drawn with the left hand), point toward the left hip.
 			const FTransform Frame = Owner->GetActorTransform();
 			BackSword->AttachToComponent(Body, FAttachmentTransformRules::KeepWorldTransform, Bone);
-			BackSword->SetWorldLocationAndRotation(Frame.TransformPosition(FVector(-24.f, -31.f, 12.f)),
-				Frame.TransformRotation(FRotationMatrix::MakeFromX(FVector(0.f, 1.f, -0.1f)).ToQuat()));
+			BackSword->SetWorldLocationAndRotation(Frame.TransformPosition(FVector(-28.f, 31.f, 12.f)),
+				Frame.TransformRotation(FRotationMatrix::MakeFromX(FVector(0.f, -1.f, -0.1f)).ToQuat()));
 			BackSword->SetWorldScale3D(FVector(1.f));
 			BackSword = nullptr;
 		}
