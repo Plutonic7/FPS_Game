@@ -36,6 +36,10 @@ public:
 	float GetCoinHover() const;
 	/** Owner: how much of this weapon's cooldown is left, 1 just fired, 0 ready. */
 	float GetCooldownLeft(EPressureWeapon W) const;
+	/** Owner: seconds left to press jump for the super jump after a greatsword dash (0 = no window). */
+	float GetSuperJumpLeft() const;
+	/** Owner: jump pressed. True if it was the super jump (and so the ordinary jump should not happen). */
+	bool TrySuperJump();
 	/** Owner: the shot V would parry now, with the seconds until it lands. */
 	APressureProjectile* FindParryable(float& OutSeconds) const;
 	/** Owner: your returning axe, if V would smack it now. */
@@ -94,6 +98,10 @@ private:
 	UFUNCTION()
 	void OnRep_Slots();
 	UFUNCTION(Client, Reliable)
+	void ClientSuperJumpWindow(float Seconds);
+	UFUNCTION(Server, Reliable)
+	void ServerSuperJump();
+	UFUNCTION(Client, Reliable)
 	void ClientHit(bool bKill);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastFired(EPressureWeapon W);
@@ -138,5 +146,7 @@ private:
 	FVector BlockScale = FVector::OneVector;                           // 1 for a rough model, the block size for the cube
 	float FireSwingStart = -10.f; // when the last shot was fired, for the firing motion
 	float HitStopUntil = 0.f;
+	float SuperJumpUntil = 0.f;       // owner: window to press jump
+	float ServerSuperJumpUntil = 0.f; // server: the same window, with a little grace for latency
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> BodyModule; // the art plan's module, once it exists
 };

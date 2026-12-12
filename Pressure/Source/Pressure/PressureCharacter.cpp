@@ -870,6 +870,10 @@ void APressureCharacter::DoMove(float Right, float Forward)
 
 void APressureCharacter::DoJumpStart()
 {
+	if (Arsenal && Arsenal->TrySuperJump())
+	{
+		return; // the greatsword's super jump replaces the ordinary one
+	}
 	// Holding jump = bunny hop on every landing (see UPressureMovementComponent::ProcessLanded),
 	// unless the player turned that off in the settings menu.
 	if (UPressureMovementComponent* PressureMovement = GetPressureMovement())

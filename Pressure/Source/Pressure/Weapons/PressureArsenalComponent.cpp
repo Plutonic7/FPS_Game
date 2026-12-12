@@ -38,6 +38,8 @@ namespace
 	constexpr float ParryReach = 250.f;   // server: extra distance allowed for lag
 	constexpr float PerfectAllowance = 0.25f;
 	constexpr float DashTime = 0.2f;      // the greatsword dash
+	constexpr float SuperJumpWindow = 0.9f; // seconds to press jump after the dash
+	constexpr float SuperJumpSpeed = 2100.f;
 	constexpr float DashRadius = 90.f;
 	constexpr float DashExitSpeed = 500.f;
 
@@ -848,8 +850,50 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 	// Fly there fast, then ease out of it so you do not keep flying.
 	Owner->ServerLaunch(Dir * (Distance / DashTime), DashTime + 0.15f); // through them, not into them
 	GetWorld()->GetTimerManager().SetTimer(DashTimer, FTimerDelegate::CreateWeakLambda(this,
-		[this, Dir] { if (APressureCharacter* Me = Character()) { Me->ServerLaunch(Dir * DashExitSpeed); } }), DashTime, false);
+		[this, Dir]
+		{
+			if (APressureCharacter* Me = Character())
+			{
+				Me->ServerLaunch(Dir * DashExitSpeed);
+				ServerSuperJumpUntil = GetWorld()->GetTimeSeconds() + SuperJumpWindow + 0.3f;
+				ClientSuperJumpWindow(SuperJumpWindow); // press jump now for the super jump
+			}
+		}), DashTime, false);
 	MulticastTracers(W, { FVector_NetQuantize(End) });
+}
+
+float UPressureArsenalComponent::GetSuperJumpLeft() const
+{
+	return GetWorld() ? FMath::Max(0.f, SuperJumpUntil - GetWorld()->GetTimeSeconds()) : 0.f;
+}
+
+bool UPressureArsenalComponent::TrySuperJump()
+{
+	if (GetSuperJumpLeft() <= 0.f)
+	{
+		return false;
+	}
+	SuperJumpUntil = 0.f;
+	ServerSuperJump();
+	return true;
+}
+
+void UPressureArsenalComponent::ClientSuperJumpWindow_Implementation(float Seconds)
+{
+	SuperJumpUntil = GetWorld()->GetTimeSeconds() + Seconds;
+}
+
+void UPressureArsenalComponent::ServerSuperJump_Implementation()
+{
+	APressureCharacter* Me = Character();
+	if (!Me || Me->IsDead() || GetWorld()->GetTimeSeconds() > ServerSuperJumpUntil)
+	{
+		return;
+	}
+	ServerSuperJumpUntil = 0.f;
+	// Mostly straight up, keeping some of the dash's forward speed.
+	const FVector Flat = Me->GetVelocity() * FVector(0.4f, 0.4f, 0.f);
+	Me->ServerLaunch(Flat + FVector::UpVector * SuperJumpSpeed);
 }
 
 void UPressureArsenalComponent::ServerParry_Implementation(APressureProjectile* Shot, float SeenSeconds)

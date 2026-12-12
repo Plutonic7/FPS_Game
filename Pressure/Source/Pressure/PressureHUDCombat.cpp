@@ -610,6 +610,11 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 	{
 		Text(FString::Printf(TEXT("[%s]  SMACK THE AXE"), *KeyName(S_::ActionMelee)), PromptX, PromptY, S(22.f), HudHeatOrange, 2, true);
 	}
+	if (const float Super = Arsenal->GetSuperJumpLeft(); Super > 0.f)
+	{
+		Text(FString::Printf(TEXT("SUPER JUMP (%s)"), *KeyName(S_::ActionJump)), PromptX, PromptY + S(50.f), S(26.f), HudWhite, 2, true);
+		DrawRect(HudWhite, PromptX - S(150.f), PromptY + S(86.f), S(150.f) * FMath::Clamp(Super / 0.9f, 0.f, 1.f), S(5.f));
+	}
 	const float Coin = Arsenal->GetCoinHover();
 	if (Coin > 0.f)
 	{
