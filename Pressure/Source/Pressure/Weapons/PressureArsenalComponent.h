@@ -133,6 +133,7 @@ private:
 	float ChargeUpEnd = 0.f;
 	float CoinEnd = 0.f;        // owner
 	float ServerCoinEnd = 0.f;  // server
+	float ServerParryTime = -100.f; // server: when you last parried
 	float RegenAt = 0.f;
 	bool bTriggerHeld = false;
 

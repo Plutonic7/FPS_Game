@@ -32,6 +32,7 @@
 namespace
 {
 	constexpr float SwingRadius = 45.f;
+	constexpr float ShotoTandemWindow = 3.f; // seconds after a parry that the Shoto still counts
 	constexpr float CoinHover = 1.f;
 	constexpr float CoinLagAllowance = 0.2f;
 	constexpr float NailGap = 0.06f;
@@ -1039,6 +1040,9 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 	GetWorld()->SweepMultiByObjectType(Hits, Origin, End, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
 		FCollisionShape::MakeSphere(DashRadius), Params);
 	const int32 Rank = Owner->GetCombo()->GetRank();
+	// The Shoto only hurts and scores in tandem: with a coin in the air, or just after a parry. Alone it only moves you.
+	const float Now = GetWorld()->GetTimeSeconds();
+	const bool bTandem = W != EPressureWeapon::Shoto || Now <= ServerCoinEnd || Now - ServerParryTime <= ShotoTandemWindow;
 	TArray<AActor*, TInlineAllocator<4>> Seen;
 	float FirstHitAt = -1.f; // how far along the dash the first enemy is: the blade sticks there
 	for (const FHitResult& Hit : Hits)
@@ -1048,6 +1052,7 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 		{
 			Seen.Add(Victim);
 			if (FirstHitAt < 0.f) { FirstHitAt = Hit.Distance; }
+			if (!bTandem) { continue; }
 			FPressureStrike Strike;
 			Strike.Victim = Victim;
 			Strike.Attack = W;
@@ -1157,6 +1162,7 @@ void UPressureArsenalComponent::ServerParry_Implementation(APressureProjectile* 
 	{
 		LastPerfectTime = Now;
 	}
+	ServerParryTime = Now;
 	MulticastParried(bPerfect, FMath::Max(ParryChain, 0), Shot->GetActorLocation());
 	Shot->Reflect(Owner, bPerfect, Owner->GetCombo()->GetRank());
 	Owner->GetCombo()->ServerParried();
