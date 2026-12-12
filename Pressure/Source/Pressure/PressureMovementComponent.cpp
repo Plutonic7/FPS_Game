@@ -1234,17 +1234,20 @@ void UPressureMovementComponent::PerformDash()
 	FVector DashDir = Input.IsNearlyZero() ? UpdatedComponent->GetForwardVector().GetSafeNormal2D() : Input;
 
 	// Mid combo, a dash goes at the enemy you are looking at. A few degrees of slack (DashAssistDegrees) so you need not be dead on.
-	if (const APressureCharacter* Me = Cast<APressureCharacter>(CharacterOwner); Me && Me->GetCombo() && Me->GetCombo()->Get().bTree)
+	const bool bHoming = HomingActive();
+	if (const APressureCharacter* Me = Cast<APressureCharacter>(CharacterOwner); Me && Me->GetCombo() && (bHoming || Me->GetCombo()->Get().bTree))
 	{
 		const AController* Controller = Me->GetController();
 		const FVector Eye = UpdatedComponent->GetComponentLocation() + FVector(0.f, 0.f, Me->BaseEyeHeight);
 		const FVector Look = (Controller ? Controller->GetControlRotation() : Me->GetActorRotation()).Vector();
-		if (const AActor* Target = PressureCombat::AimedEnemy(Me, Eye, Look, DashAssistDegrees, DashAssistRange))
+		if (const AActor* Target = PressureCombat::AimedEnemy(Me, Eye, Look, bHoming ? HomingDegrees : DashAssistDegrees, DashAssistRange))
 		{
 			const FVector To = (Target->GetActorLocation() - UpdatedComponent->GetComponentLocation()).GetSafeNormal2D();
 			if (!To.IsNearlyZero()) { DashDir = To; }
 		}
 	}
+
+	ClearHoming(); // the dash spends it
 
 	// Horizontal only: vertical speed is left exactly as it was (no hop on the ground, no
 	// change to your arc in the air).
@@ -1507,7 +1510,8 @@ void UPressureMovementComponent::UpdateGrapple(float DeltaSeconds)
 	{
 		if (Grapple.bEnemy && Distance < GrappleReleaseDistance)
 		{
-			// You reached them: bounce off, away and mostly up.
+			// You reached them: bounce off, away and mostly up, and the next dash homes (see HomingDegrees).
+			ArmHoming();
 			Velocity = -ToAnchor.GetSafeNormal2D() * GrappleBounceAway + FVector::UpVector * GrappleBounceUp;
 			SetMovementMode(MOVE_Falling);
 		}

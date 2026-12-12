@@ -235,6 +235,16 @@ public:
 	float DashAssistDegrees = 7.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Centimeters"))
 	float DashAssistRange = 4000.f;
+	/** After a grapple bounce off an enemy, or a greatsword super jump, the next dash homes on whoever is within this many degrees of your aim,
+	 *  for this long, until you dash or use a weapon. The HUD brackets the candidates while it is on. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Degrees"))
+	float HomingDegrees = 30.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Seconds"))
+	float HomingWindow = 4.f;
+	void ArmHoming() { HomingUntil = GetWorld() ? GetWorld()->GetTimeSeconds() + HomingWindow : 0.f; }
+	void ClearHoming() { HomingUntil = 0.f; }
+	bool HomingActive() const { return GetWorld() && GetWorld()->GetTimeSeconds() < HomingUntil; }
+	float HomingUntil = 0.f;
 	/** Dash burst speed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="CentimetersPerSecond"))
 	float DashSpeed = 750.f;

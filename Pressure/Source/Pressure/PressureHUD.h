@@ -125,6 +125,7 @@ private:
 	void DrawBladeTrail(const FVector2D& Center);
 	void DrawDamageFlash(float HealthFraction);
 	void DrawHomingBrackets(const APressureCharacter& Me);
+	void DrawDashHoming(const APressureCharacter& Me);
 	void DrawEnemyBar(const APressureCharacter& Me);
 	void DrawPickChoice(const FVector2D& Center);
 	/** The first Count letters of Word centred on a point; Scatter > 0 throws them apart. */
@@ -157,6 +158,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudChrome; // the vitals' frames and glow (ArtSource/UI/HudReference.png)
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGoldArt;   // just the gold parts of it, the only part that shines
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGlass;  // a dark backing under them
+	float HomingFade = 0.f;                  // the dash-homing brackets fade in and out
+	TWeakObjectPtr<AActor> HomingLast;       // who they were on, so they can fade away
 	float VitalsLastHealth = -1.f;   // the vitals shake when this drops
 	float VitalsShakeStart = -10.f;
 	float VitalsShakeAmp = 0.f;

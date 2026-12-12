@@ -574,6 +574,7 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 
 	DrawBladeTrail(Center);
 	DrawHomingBrackets(*Character);
+	DrawDashHoming(*Character);
 	DrawEnemyBar(*Character);
 
 	// What the combo suggests next (x1.5 points), right of the crosshair.
@@ -680,6 +681,81 @@ void APressureHUD::DrawHomingBrackets(const APressureCharacter& Me)
 		DrawRect(HudHeatOrange, P.X - L * 0.5f, P.Y + Gap, L, T);
 		DrawRect(HudHeatOrange, P.X - Gap - T, P.Y - L * 0.5f, T, L);
 		DrawRect(HudHeatOrange, P.X + Gap, P.Y - L * 0.5f, T, L);
+	}
+}
+
+void APressureHUD::DrawDashHoming(const APressureCharacter& Me)
+{
+	const UPressureMovementComponent* Move = Me.GetPressureMovement();
+	if (!Move || !GetWorld() || !GetOwningPlayerController())
+	{
+		return;
+	}
+	// On after a grapple bounce off an enemy or a greatsword super jump; off once you dash or use a weapon. The brackets fade in and out.
+	const bool bActive = Move->HomingActive();
+	HomingFade = FMath::FInterpConstantTo(HomingFade, bActive ? 1.f : 0.f, GetWorld()->GetDeltaSeconds(), bActive ? 8.f : 4.f);
+	if (HomingFade <= 0.f)
+	{
+		HomingLast = nullptr;
+		return;
+	}
+	FVector Eye;
+	FRotator Look;
+	GetOwningPlayerController()->GetPlayerViewPoint(Eye, Look);
+	const FVector Dir = Look.Vector();
+	AActor* Best = bActive ? PressureCombat::AimedEnemy(&Me, Eye, Dir, Move->HomingDegrees, Move->DashAssistRange) : HomingLast.Get();
+	if (bActive)
+	{
+		HomingLast = Best;
+	}
+	// A hexagon drawn as the middle of each edge, like the brackets around targets in the reference.
+	auto Bracket = [&](const AActor* Who, float Alpha, bool bBest)
+	{
+		const FVector Mid = MiddleOf(Who);
+		const float Dist = FVector::Dist(Eye, Mid);
+		if (FVector::DotProduct(Mid - Eye, Dir) <= 0.f || Dist < 1.f)
+		{
+			return;
+		}
+		const FVector P = Project(Mid, false);
+		float R = FMath::Clamp(S(2600.f) / Dist * 0.5f, S(18.f), S(54.f));
+		if (bBest && !Calm()) { R *= 1.f + 0.07f * FMath::Sin(Time * 9.f); }
+		const FLinearColor Ink = HudWithAlpha(bBest ? FLinearColor(1.f, 0.95f, 0.85f) : FLinearColor(0.9f, 0.8f, 0.7f), Alpha);
+		FVector2D V[6];
+		for (int32 k = 0; k < 6; ++k)
+		{
+			const float Angle = FMath::DegreesToRadians(60.f * k);
+			V[k] = FVector2D(P.X + R * FMath::Cos(Angle), P.Y + R * FMath::Sin(Angle));
+		}
+		for (int32 k = 0; k < 6; ++k)
+		{
+			const FVector2D A = FMath::Lerp(V[k], V[(k + 1) % 6], 0.22f), B = FMath::Lerp(V[k], V[(k + 1) % 6], 0.78f);
+			DrawLine(A.X, A.Y, B.X, B.Y, HudWithAlpha(Ink, 0.25f * Alpha), FMath::Max(4.f, S(5.f)));
+			DrawLine(A.X, A.Y, B.X, B.Y, Ink, FMath::Max(1.5f, S(bBest ? 2.5f : 1.5f)));
+		}
+		if (bBest)
+		{
+			Text(TEXT("HOMING"), P.X, P.Y + R + S(6.f), S(11.f), Ink, 1);
+		}
+	};
+	if (bActive)
+	{
+		const float MinDot = FMath::Cos(FMath::DegreesToRadians(Move->HomingDegrees));
+		auto Consider = [&](AActor* Who)
+		{
+			const FVector To = MiddleOf(Who) - Eye;
+			if (Who != Best && FVector::DotProduct(To.GetSafeNormal(), Dir) > MinDot && To.Size() <= Move->DashAssistRange
+				&& PressureCombat::IsAlive(Who) && PressureCombat::IsEnemy(&Me, Who) && PressureCombat::CanSee(GetWorld(), Eye, Who))
+			{
+				Bracket(Who, 0.45f * HomingFade, false);
+			}
+		};
+		for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { Consider(*It); }
+		for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { Consider(*It); }
+	}
+	if (Best && PressureCombat::IsAlive(Best))
+	{
+		Bracket(Best, HomingFade, true);
 	}
 }
 
@@ -891,8 +967,10 @@ void APressureHUD::DrawVitals()
 		{
 			continue;
 		}
-		const float dx = 244.5f * i;
-		const FVector2D TL = P(262.f + dx, 130.f), TR = P(482.f + dx, 130.f), BR = P(455.f + dx, 287.f), BL = P(208.f + dx, 287.f);
+		const float dx = 244.8f * i;
+		// The slot's own shape in the art: a leaning hexagon (measured from the picture).
+		const TArray<FVector2D> Shape = { P(277.f + dx, 132.f), P(466.f + dx, 132.f), P(480.f + dx, 147.f), P(392.f + dx, 283.f), P(259.f + dx, 283.f), P(221.f + dx, 278.f), P(203.f + dx, 251.f) };
+		const FVector2D TL = Shape[0], TR = Shape[1], BR = Shape[3], BL = Shape[4];
 		const int32 Tier = FPressureRules::Tier(Weapon);
 		const int32 Max = FPressureArsenalRules::Spec(Weapon).MaxCharges;
 		const int32 Left = Arsenal->GetCharges().Get(Weapon);
@@ -900,25 +978,30 @@ void APressureHUD::DrawVitals()
 		const bool bLit = Combo.bTree && (Combo.Lit & FPressureRules::Bit(Weapon)) != 0;
 		if (bCurrent)
 		{
-			Quad(TL, TR, BR, BL, HudWithAlpha(FLinearColor(0.75f, 0.06f, 0.03f), 0.4f));
-			// Just picked: a flash across the slot and its frame pops outward once.
+			// The held weapon: a green line under its name. Just picked: a flash across the slot and its frame pops outward once.
+			const FVector2D L0 = P(290.f + dx, 238.f), L1 = P(414.f + dx, 238.f);
+			DrawLine(L0.X, L0.Y, L1.X, L1.Y, HudWithAlpha(HudParryGreen, 0.25f), FMath::Max(5.f, S(6.f)));
+			DrawLine(L0.X, L0.Y, L1.X, L1.Y, HudParryGreen, FMath::Max(2.f, S(2.5f)));
 			const float Age = Arsenal->GetSwitchAge() / FPressureArsenalRules::PulloutTime;
 			if (Age >= 0.f && Age < 1.f)
 			{
 				const float Fade = FMath::Square(1.f - Age);
-				const FLinearColor Flash(1.f, 0.78f, 0.35f);
-				Quad(TL, TR, BR, BL, HudWithAlpha(Flash, 0.38f * Fade), true);
-				const FVector2D Centre = (TL + TR + BR + BL) * 0.25f;
-				const float Grow = 1.f + 0.14f * FMath::Sqrt(Age);
-				Outline({ Centre + (TL - Centre) * Grow, Centre + (TR - Centre) * Grow, Centre + (BR - Centre) * Grow, Centre + (BL - Centre) * Grow },
-					HudWithAlpha(Flash, Fade), FMath::Max(2.f, S(2.5f)));
-				Outline({ TL, TR, BR, BL }, HudWithAlpha(FLinearColor(1.f, 0.95f, 0.8f), Fade), FMath::Max(2.f, S(2.f)));
+				const FLinearColor Flash(0.55f, 1.f, 0.65f);
+				Poly(Shape, HudWithAlpha(Flash, 0.3f * Fade), true);
+				FVector2D Centre = FVector2D::ZeroVector;
+				for (const FVector2D& V : Shape) { Centre += V; }
+				Centre /= Shape.Num();
+				const float Grow = 1.f + 0.12f * FMath::Sqrt(Age);
+				TArray<FVector2D> Pop;
+				for (const FVector2D& V : Shape) { Pop.Add(Centre + (V - Centre) * Grow); }
+				Outline(Pop, HudWithAlpha(Flash, Fade), FMath::Max(2.f, S(2.5f)));
+				Outline(Shape, HudWithAlpha(FLinearColor(0.9f, 1.f, 0.9f), Fade), FMath::Max(2.f, S(2.f)));
 			}
 		}
 		if (bLit)
 		{
-			Quad(TL, TR, BR, BL, HudWithAlpha(TierColor(Tier), 0.3f * Aura), true);
-			Outline({ TL, TR, BR, BL }, TierColor(Tier), FMath::Max(2.f, S(2.f)));
+			Poly(Shape, HudWithAlpha(TierColor(Tier), 0.3f * Aura), true);
+			Outline(Shape, TierColor(Tier), FMath::Max(2.f, S(2.f)));
 			if (!bCalm) // a spark running along the top and bottom
 			{
 				const float Run = FMath::Frac(Time * 0.9f + i * 0.17f);

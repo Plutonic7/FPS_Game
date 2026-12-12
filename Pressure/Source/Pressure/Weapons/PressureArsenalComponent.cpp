@@ -20,6 +20,7 @@
 #include "Sound/SoundBase.h"
 #include "Net/UnrealNetwork.h"
 #include "PressureCharacter.h"
+#include "PressureMovementComponent.h"
 #include "PressureGameUserSettings.h"
 #include "PressureHUD.h"
 #include "PressureTracer.h"
@@ -886,6 +887,7 @@ void UPressureArsenalComponent::Shoot(EPressureWeapon W)
 	APressureCharacter* Owner = Character();
 	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
 	NextShot[static_cast<int32>(W)] = GetWorld()->GetTimeSeconds() + Spec.Interval;
+	Owner->GetPressureMovement()->ClearHoming(); // using a weapon ends the dash homing
 	if (W == EPressureWeapon::ChainWhip)
 	{
 		WhipStep = FPressureArsenalRules::NextWhipStep(WhipStep, GetWorld()->GetTimeSeconds() - WhipStepTime);
@@ -935,6 +937,7 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 		return;
 	}
 	SendCharges();
+	Owner->GetPressureMovement()->ClearHoming();
 	if (W == EPressureWeapon::ChainWhip)
 	{
 		const float Now = GetWorld()->GetTimeSeconds();
@@ -1205,6 +1208,7 @@ bool UPressureArsenalComponent::TrySuperJump()
 		return false;
 	}
 	SuperJumpUntil = 0.f;
+	if (APressureCharacter* Jumper = Character()) { Jumper->GetPressureMovement()->ArmHoming(); } // the next dash homes
 	ServerSuperJump();
 	return true;
 }
@@ -1222,6 +1226,7 @@ void UPressureArsenalComponent::ServerSuperJump_Implementation()
 		return;
 	}
 	ServerSuperJumpUntil = 0.f;
+	Me->GetPressureMovement()->ArmHoming();
 	GetWorld()->GetTimerManager().ClearTimer(DashCarryTimer); // the jump ends the carry
 	// Mostly straight up, keeping some of the dash's forward speed.
 	const FVector Flat = Me->GetVelocity() * FVector(0.4f, 0.4f, 0.f);
