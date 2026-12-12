@@ -88,34 +88,54 @@ void APressureHUD::DrawParrySwipe(const FVector2D& Center)
 	const float Head = 1.f - FMath::Square(1.f - FMath::Min(T * 2.2f, 1.f)); // the stroke races out...
 	const float Tail = FMath::Clamp((T - 0.25f) / 0.75f, 0.f, 1.f);          // ...and its tail catches up
 	const float Fade = 1.f - T * T;
-	const FVector2D From = Center + FVector2D(S(240.f), S(130.f));
-	const FVector2D To = Center + FVector2D(-S(240.f), -S(150.f));
+	const FVector2D From = Center + FVector2D(S(340.f), S(150.f));
+	const FVector2D To = Center + FVector2D(-S(340.f), -S(190.f));
 	auto Arc = [&](float Along)
 	{
 		const FVector2D Straight = FMath::Lerp(From, To, Along);
 		return Straight + FVector2D(S(40.f), -S(55.f)) * FMath::Sin(Along * PI); // bowed like a blade's swing
 	};
-	constexpr int32 Segments = 14;
-	// A wider red afterimage under the green stroke: the blade's slash trail, lingering after the head has passed.
-	for (int32 i = 0; i < Segments; ++i)
+	// A wide crescent: thin at both ends, fat in the middle, a hot white core inside the green, a red afterimage behind.
+	constexpr int32 Segments = 20;
+	auto Strip = [&](float Back, float Width, const FLinearColor& Color, const FVector2D& Shift)
 	{
-		const float Back = Tail * 0.4f;
-		const float A = FMath::Lerp(Back, Head, i / static_cast<float>(Segments));
-		const float B = FMath::Lerp(Back, Head, (i + 1) / static_cast<float>(Segments));
-		const float Taper = (i + 1) / static_cast<float>(Segments);
-		const FVector2D P0 = Arc(A) + FVector2D(S(8.f), S(10.f));
-		const FVector2D P1 = Arc(B) + FVector2D(S(8.f), S(10.f));
-		DrawLine(P0.X, P0.Y, P1.X, P1.Y, HudWithAlpha(HudRed, Fade * 0.7f * Taper), S(22.f) * Taper + 2.f);
-	}
-	for (int32 i = 0; i < Segments; ++i)
+		FVector2D PrevL, PrevR;
+		for (int32 i = 0; i <= Segments; ++i)
+		{
+			const float U = i / static_cast<float>(Segments);
+			const float Along = FMath::Lerp(Back, Head, U);
+			const FVector2D P = Arc(Along) + Shift;
+			FVector2D Tangent = Arc(FMath::Min(1.f, Along + 0.02f)) - Arc(FMath::Max(0.f, Along - 0.02f));
+			Tangent = Tangent.GetSafeNormal();
+			const FVector2D Normal(-Tangent.Y, Tangent.X);
+			const float Half = 0.5f * Width * FMath::Sin(U * PI) * (0.35f + 0.65f * U);
+			const FVector2D L = P + Normal * Half;
+			const FVector2D R = P - Normal * Half;
+			if (i > 0)
+			{
+				Quad(PrevL, L, R, PrevR, Color);
+			}
+			PrevL = L;
+			PrevR = R;
+		}
+	};
+	Strip(Tail * 0.4f, S(74.f), HudWithAlpha(HudRed, Fade * 0.55f), FVector2D(S(8.f), S(10.f)));
+	Strip(Tail, S(56.f), HudWithAlpha(HudParryGreen, Fade), FVector2D::ZeroVector);
+	Strip(Tail, S(18.f), HudWithAlpha(HudWhite, Fade), FVector2D::ZeroVector);
+	// Where the cut ends: a flash, and streak sparks thrown out of it.
+	const float Hit = FMath::Clamp((T - 0.4f) / 0.6f, 0.f, 1.f);
+	if (Head >= 0.99f && Hit < 1.f)
 	{
-		const float A = FMath::Lerp(Tail, Head, i / static_cast<float>(Segments));
-		const float B = FMath::Lerp(Tail, Head, (i + 1) / static_cast<float>(Segments));
-		const float Taper = (i + 1) / static_cast<float>(Segments); // thin at the tail, thick at the head
-		const FVector2D P0 = Arc(A);
-		const FVector2D P1 = Arc(B);
-		DrawLine(P0.X, P0.Y, P1.X, P1.Y, HudWithAlpha(FLinearColor::Black, Fade * 0.5f), S(14.f) * Taper + 2.f);
-		DrawLine(P0.X, P0.Y, P1.X, P1.Y, HudWithAlpha(HudParryGreen, Fade), S(9.f) * Taper + 1.f);
+		const FVector2D Spot = Arc(1.f);
+		const float Glare = (1.f - Hit) * (1.f - Hit);
+		Diamond(Spot, S(30.f) * Glare + S(4.f), HudWithAlpha(HudWhite, Glare), FLinearColor(0.f, 0.f, 0.f, 0.f));
+		for (int32 k = 0; k < 9; ++k)
+		{
+			const float Angle = (k * 40.f + 17.f) * PI / 180.f;
+			const FVector2D Dir(FMath::Cos(Angle), FMath::Sin(Angle));
+			const float Len = S(26.f + 14.f * (k % 3)) * (0.3f + Hit);
+			DrawLine(Spot.X + Dir.X * Len * 0.4f, Spot.Y + Dir.Y * Len * 0.4f, Spot.X + Dir.X * Len, Spot.Y + Dir.Y * Len, HudWithAlpha(HudWhite, Glare), FMath::Max(1.f, S(2.f)));
+		}
 	}
 }
 
