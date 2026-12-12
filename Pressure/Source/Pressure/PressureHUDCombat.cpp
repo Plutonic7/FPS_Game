@@ -851,20 +851,20 @@ void APressureHUD::DrawVitals()
 	// The chrome is drawn in three bands so the health row (the middle one) can shake on its own.
 	struct FBand { float V0, V1; bool bShakes; };
 	const FBand Bands[] = { {0.f, 315.f / ImgH, false}, {315.f / ImgH, 470.f / ImgH, true}, {470.f / ImgH, 1.f, false} };
-	// The gold shines: a bright band sweeps across the frames every few seconds, and the glow breathes. Strips of the art, each lit by how near the band is.
-	constexpr int32 Strips = 54;
+	// The gold shines: a bright band rises up through the frames every few seconds, and the glow breathes. Horizontal slices of the art, each lit by how near the band is.
 	const float Phase = FMath::Fmod(Time, 4.5f) / 1.5f;
-	const float Band = !bCalm && Phase <= 1.f ? FMath::Lerp(-0.12f, 1.12f, Phase) : -2.f;
+	const float Band = !bCalm && Phase <= 1.f ? FMath::Lerp(1.12f, -0.12f, Phase) : -2.f; // v: 1 is the bottom of the picture
 	const float Breathe = bCalm ? 1.f : 0.92f + 0.08f * FMath::Sin(Time * 2.f);
-	for (int32 i = 0; i < Strips; ++i)
+	for (const FBand& B : Bands)
 	{
-		const float u0 = static_cast<float>(i) / Strips, u1 = static_cast<float>(i + 1) / Strips;
-		const float d = 0.5f * (u0 + u1) - Band;
-		const float Shine = FMath::Exp(-d * d / (2.f * 0.045f * 0.045f));
-		const FLinearColor Tint(Breathe + Shine * 1.4f, Breathe + Shine * 1.1f, Breathe + Shine * 0.7f, 1.f);
-		for (const FBand& B : Bands)
+		const int32 Slices = FMath::Max(1, FMath::CeilToInt((B.V1 - B.V0) * 48.f));
+		for (int32 k = 0; k < Slices; ++k)
 		{
-			Strip(HudChrome, u0, FMath::Min(1.f, u1 + 0.002f), B.V0, B.V1, Tint, true, B.bShakes ? HealthShake : FVector2D::ZeroVector);
+			const float v0 = FMath::Lerp(B.V0, B.V1, static_cast<float>(k) / Slices), v1 = FMath::Lerp(B.V0, B.V1, static_cast<float>(k + 1) / Slices);
+			const float d = 0.5f * (v0 + v1) - Band;
+			const float Shine = FMath::Exp(-d * d / (2.f * 0.05f * 0.05f));
+			Strip(HudChrome, 0.f, 1.f, v0, FMath::Min(1.f, v1 + 0.002f), FLinearColor(Breathe + Shine * 1.4f, Breathe + Shine * 1.1f, Breathe + Shine * 0.7f, 1.f), true,
+				B.bShakes ? HealthShake : FVector2D::ZeroVector);
 		}
 	}
 
