@@ -72,3 +72,6 @@ Knock-on effects in the current game that need a decision before building:
 - The combo tree treats a Shoto hit as an attack (Shoto is lit for hits, "FINISH WITH SHOTO: +150 HEALTH" at A, and the Shoto/Grapple group of 120 S words). With no damage, a Shoto cut can no longer be an attack hit.
 - The A-rank finisher heal and the S-word "Shoto path" need another route (proposal: a parry, a deflected projectile or a redirected coin counts as the Shoto's combo action instead; the finishing blow is a damaging melee weapon).
 - Healing comes from landing melee hits with the damaging melee weapons (whip, greatsword, knives, axe), not from the Shoto.
+
+### Decision (user, 2026-12-11)
+A parry, a deflected projectile or a redirected coin replaces a Shoto hit in the combo, and it also feeds the S combo the way the Shoto/Grapple group does in `docs/S Words Tree.pdf` (so those actions keep building toward an S word). Proposal still to confirm: the chain whip as the first damaging melee reference weapon.
