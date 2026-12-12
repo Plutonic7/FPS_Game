@@ -349,6 +349,10 @@ void APressureCharacter::PressureThirdPerson()
 	}
 	bThirdPerson = !bThirdPerson;
 	GetMesh()->SetOwnerNoSee(!bThirdPerson);
+	// The body is drawn as a "world space representation" of a first-person view; in the debug camera it must draw like any mesh.
+	GetMesh()->SetFirstPersonPrimitiveType(bThirdPerson ? EFirstPersonPrimitiveType::None : EFirstPersonPrimitiveType::WorldSpaceRepresentation);
+	FirstPersonCameraComponent->bEnableFirstPersonFieldOfView = !bThirdPerson;
+	FirstPersonCameraComponent->bEnableFirstPersonScale = !bThirdPerson;
 	TInlineComponentArray<UStaticMeshComponent*> Parts(this);
 	for (UStaticMeshComponent* Part : Parts)
 	{
