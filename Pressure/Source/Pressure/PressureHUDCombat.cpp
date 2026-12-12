@@ -455,18 +455,12 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	const float Target = !bTimed ? 1.f : FMath::Clamp(Combo.bTree ? Combo.TimeLeft / FPressureRules::ComboTime : Combo.HeadStart / FPressureRules::HeadStartTime, 0.f, 1.f);
 	// Drain smoothly between the server's updates, and jump back up when time is added.
 	ShownLeft = Target > ShownLeft ? Target : FMath::FInterpTo(ShownLeft, Target, GetWorld()->GetDeltaSeconds(), 12.f);
-	const float Live = W * ShownLeft;
-	const FLinearColor Ember = bHeadStart ? HudCyan : ShownLeft < 0.3f ? HudRed : HudWhite;
+	// No separate line: the charge itself drains as the time runs down, and goes red when it is nearly out.
+	const FLinearColor BarColor = bHeadStart ? HudCyan : bTimed && ShownLeft < 0.3f ? FMath::Lerp(HudRed, Color, ShownLeft / 0.3f) : Color;
 	DrawRect(HudWithAlpha(FLinearColor::Black, 0.85f), X - S(2.f), BarY - S(2.f), W + S(4.f), BarH + S(4.f));
-	DrawRect(HudDim, X, BarY, Live, BarH);                                       // what is left of the time
-	const float FillW = FMath::Min(W * FMath::Clamp(Combo.Bar, 0.f, 1.f), Live); // the charge, never past the time left
-	DrawRect(Color, X, BarY, FillW, BarH);
-	if (bTimed)
-	{
-		DrawRect(HudWithAlpha(Ember, 0.9f), X + Live - S(2.f), BarY - S(3.f), S(3.f), BarH + S(6.f)); // the burning edge
-		DrawRect(HudWithAlpha(Ember, 0.25f), X + Live - S(8.f), BarY, S(6.f), BarH);
-	}
-	DrawMeterOrnament(X, BarY, W, BarH, FillW, Live, Color, Rank, bCalm);
+	const float FillW = W * FMath::Clamp(Combo.Bar, 0.f, 1.f) * ShownLeft;
+	DrawRect(BarColor, X, BarY, FillW, BarH);
+	DrawMeterOrnament(X, BarY, W, BarH, FillW, W, BarColor, Rank, bCalm);
 	FString Reward;
 	if (Rank == 3)
 	{
@@ -810,11 +804,7 @@ void APressureHUD::DrawVitals()
 		{
 			DrawRect(p < Left ? HudHeatOrange : HudDim, PipsX + p * (Pip + S(2.f)), SY + S(34.f), Pip, S(4.f));
 		}
-		if (Weapon == EPressureWeapon::Greatsword && Character->GetHarpoon()->GetReadyAlpha() < 1.f)
-		{
-			DrawRect(HudRed, SX, SY + SH + S(2.f), SW * Character->GetHarpoon()->GetReadyAlpha(), S(3.f));
-		}
-		if (FPressureRules::IsIntermediate(Weapon) && Arsenal->GetCooldownLeft(Weapon) > 0.f)
+		if ((FPressureRules::IsIntermediate(Weapon) || Weapon == EPressureWeapon::Greatsword) && Arsenal->GetCooldownLeft(Weapon) > 0.f)
 		{
 			DrawRect(HudRed, SX, SY + SH + S(2.f), SW * (1.f - Arsenal->GetCooldownLeft(Weapon)), S(3.f));
 		}

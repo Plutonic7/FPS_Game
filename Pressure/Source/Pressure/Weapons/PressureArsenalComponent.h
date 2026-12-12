@@ -78,6 +78,8 @@ private:
 	void Shoot(EPressureWeapon W);
 	void ServerHitscan(const FVector& Origin, const FVector& Dir, EPressureWeapon W, int32 Seed);
 	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
+	/** The greatsword: a fast dash along the aim that cuts everything on the way (like a swift strike). */
+	void ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
 	APressureProjectile* Launch(EPressureWeapon W, const FVector& Origin, const FVector& Dir, float Speed);
 	void ServerNail();
 	void ShowWeapon();
@@ -125,11 +127,13 @@ private:
 	int32 NailRank = 0;
 	FRandomStream NailRandom;
 	FTimerHandle NailTimer;
+	FTimerHandle DashTimer;
 
 	TWeakObjectPtr<APressureProjectile> OutAxe; // server only
 
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ViewBlock;   // first person placeholder
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BodyBlock;   // what opponents see
 	FVector BlockScale = FVector::OneVector;                           // 1 for a rough model, the block size for the cube
+	float FireSwingStart = -10.f; // when the last shot was fired, for the firing motion
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> BodyModule; // the art plan's module, once it exists
 };

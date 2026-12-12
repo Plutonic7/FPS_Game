@@ -20,7 +20,7 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 		{ TEXT("FLAME ARM"),       TEXT("FLAM"), M::Hitscan,     8, 14.f,   0.f,   500.f, false,  true, 0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("AXE"),             TEXT("AXE"),  M::Axe,         1,  0.f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  2600.f },
 		{ TEXT("COIN"),            TEXT("COIN"), M::Coin,        1,  0.f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  3000.f },
-		{ TEXT("GREATSWORD"),      TEXT("SWRD"), M::Harpoon,     1,  0.f,  0.2f,  2000.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
+		{ TEXT("GREATSWORD"),      TEXT("SWRD"), M::Dash,        1,  0.f,   6.f,  1100.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("SHOTO"),           TEXT("SHTO"), M::Melee,       1,  0.f, 0.45f,   250.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("GRAPPLE"),         TEXT("HOOK"), M::None,        0,  0.f,   0.f,     0.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 	};

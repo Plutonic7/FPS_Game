@@ -144,10 +144,18 @@ def railcannon(w):
 
 
 def knives(w):
-    for i, angle in enumerate((-22.0, 0.0, 22.0)):
+    # Three kunai held fanned out: a leaf blade, a wrapped grip and a ring pommel each.
+    for angle in (-24.0, 0.0, 24.0):
         a = math.radians(angle)
-        w.box((0.16 * math.cos(a), 0.16 * math.sin(a), 0.0), (0.3, 0.015, 0.045), (0, 0, angle))  # blade
-        w.box((0.01 * math.cos(a), 0.01 * math.sin(a), 0.0), (0.09, 0.025, 0.025), (0, 0, angle), "trim")  # handle
+
+        def at(x, z=0.0):
+            return (x * math.cos(a), x * math.sin(a), z)
+
+        w.box(at(0.125), (0.09, 0.008, 0.046), (0, 0, angle))  # the wide middle of the blade
+        w.box(at(0.075), (0.04, 0.007, 0.03), (0, 0, angle))  # narrowing toward the grip
+        w.cone(at(0.21), 0.07, 0.016, (0, 0, angle))  # the point
+        w.cyl(at(0.01), 0.1, 0.009, (0, 0, angle), "trim")  # the grip
+        w.disc(at(-0.055), 0.006, 0.022, (0, 0, angle), "trim")  # the ring
 
 
 def chain_whip(w):

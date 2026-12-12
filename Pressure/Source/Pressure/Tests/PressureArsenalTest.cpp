@@ -153,6 +153,16 @@ bool FArsenalPullout::RunTest(const FString&)
 			TestTrue(TEXT("draws differ"), !Mine.Offset.Equals(Other.Offset, 1.f) || !Mine.Rotation.Equals(Other.Rotation, 1.f));
 		}
 	}
+	// Firing motions: every weapon returns to rest, and the whip really swings.
+	for (int32 i = 0; i < Count; ++i)
+	{
+		const EPressureWeapon Fired = static_cast<EPressureWeapon>(i);
+		TestTrue(TEXT("a shot starts at rest"), R::FireSwingPose(Fired, 0.f).Offset.IsNearlyZero(0.01f));
+		TestTrue(TEXT("a shot ends at rest"), R::FireSwingPose(Fired, 1.f).Offset.IsNearlyZero(0.01f) && R::FireSwingPose(Fired, 1.f).Rotation.IsNearlyZero(0.01f));
+		TestTrue(TEXT("a shot takes some time"), R::FireSwingTime(Fired) > 0.05f);
+	}
+	TestTrue(TEXT("the whip swings wide"), R::FireSwingPose(EPressureWeapon::ChainWhip, 0.45f).Offset.Size() > 30.f && FMath::Abs(R::FireSwingPose(EPressureWeapon::ChainWhip, 0.65f).Rotation.Yaw) > 50.f);
+	TestTrue(TEXT("a gun only kicks"), R::FireSwingPose(EPressureWeapon::Shotgun, 0.25f).Offset.Size() < 10.f);
 	TestTrue(TEXT("knives flick twice"), FMath::Abs(R::PulloutPose(EPressureWeapon::Knives, 0.f).Rotation.Roll) >= 720.f);
 	TestTrue(TEXT("coin tosses over twice"), FMath::Abs(R::PulloutPose(EPressureWeapon::Coin, 0.f).Rotation.Pitch) >= 720.f);
 	// Eases out with a small overshoot, never wildly past rest.
