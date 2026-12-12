@@ -1,4 +1,4 @@
-﻿// PRESSURE - the arm arsenal: switching, firing (server side hits), shoto, parry, coin, axe, charges.
+// PRESSURE - the arm arsenal: switching, firing (server side hits), shoto, parry, coin, axe, charges.
 
 #include "PressureArsenalComponent.h"
 #include "Animation/AnimSequenceBase.h"
@@ -12,6 +12,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Weapons/PressureTarget.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/PackageName.h"
@@ -817,7 +818,11 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 	// The dash stops short of a wall.
 	FVector End = Origin + Dir * Spec.Range;
 	FHitResult Wall;
-	if (GetWorld()->LineTraceSingleByChannel(Wall, Origin, End, ECC_Visibility, Params))
+	// Only the level stops the dash: enemies, dummies and their bodies are cut through, not a wall.
+	FCollisionQueryParams WallParams = Params;
+	for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { WallParams.AddIgnoredActor(*It); }
+	for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { WallParams.AddIgnoredActor(*It); }
+	if (GetWorld()->LineTraceSingleByChannel(Wall, Origin, End, ECC_Visibility, WallParams))
 	{
 		End = Wall.ImpactPoint - Dir * 60.f;
 	}
