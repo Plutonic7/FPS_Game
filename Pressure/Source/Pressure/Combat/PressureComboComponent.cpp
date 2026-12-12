@@ -381,7 +381,7 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 	{
 		FPressureHitInfo Info;
 		Info.Attack = Strike.Attack;
-		Info.bMelee = FPressureArsenalRules::Spec(Strike.Attack).Mode == EPressureFireMode::Melee;
+		{ const EPressureFireMode M = FPressureArsenalRules::Spec(Strike.Attack).Mode; Info.bMelee = M == EPressureFireMode::Melee || M == EPressureFireMode::Dash; } // whip, shoto, greatsword
 		const UPressureMovementComponent* Move = Me->GetPressureMovement();
 		Info.bMoving = Move->IsWallRunning() || Move->IsSliding() || Move->IsGrappling();
 		const ACharacter* Body = Cast<ACharacter>(Victim);
