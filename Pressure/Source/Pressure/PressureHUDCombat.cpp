@@ -812,7 +812,8 @@ void APressureHUD::DrawVitals()
 	{
 		const float Hurt = FMath::Square(FMath::Clamp(1.f - (Time - VitalsShakeStart) / 0.35f, 0.f, 1.f)) * VitalsShakeAmp;
 		const float Pick = FMath::Square(FMath::Clamp(1.f - Arsenal->GetSwitchAge() / 0.2f, 0.f, 1.f));
-		const float Amp = S(0.7f) + S(6.f) * Hurt + S(2.f) * Pick;
+		const float Heat = Combo.bTree && Combo.Rank >= 3 ? (Combo.Rank >= 4 ? 1.f : 0.6f) : 0.f; // A and S: the whole block runs hot
+		const float Amp = S(0.7f) + S(6.f) * Hurt + S(2.f) * Pick + S(1.3f) * Heat;
 		Shake = FVector2D(Amp * (FMath::Sin(Time * 47.f) + 0.6f * FMath::Sin(Time * 83.f + 1.f)), Amp * (FMath::Sin(Time * 59.f + 2.f) + 0.6f * FMath::Sin(Time * 71.f)));
 	}
 	const float Cs = FMath::Cos(FMath::DegreesToRadians(TiltDegrees)), Sn = FMath::Sin(FMath::DegreesToRadians(TiltDegrees));
@@ -932,10 +933,17 @@ void APressureHUD::DrawVitals()
 	}
 
 	// ---- health: the number in its cell, and the eight red blocks (each an eighth of the maximum): covers where spent, a pale trail, a green heal
+	// At A and S the health itself shakes on top of the block: the number rattles harder the higher the rank.
+	FVector2D Rattle = FVector2D::ZeroVector;
+	if (!bCalm && Combo.bTree && Combo.Rank >= 3)
+	{
+		const float Amp = S(Combo.Rank >= 4 ? 3.2f : 1.8f);
+		Rattle = FVector2D(Amp * FMath::Sin(Time * 91.f), Amp * FMath::Sin(Time * 77.f + 1.f));
+	}
 	const float Pulse = bLow ? (bCalm ? 1.f : 0.5f + 0.5f * FMath::Sin(Time * 2.f * PI * 1.5f)) : 0.f;
-	const FVector2D Big = P(452.f, 416.f); // the number ends before the slash and the maximum, so they never touch
+	const FVector2D Big = P(452.f, 416.f) + Rattle; // the number ends before the slash and the maximum, so they never touch
 	Text(FString::FromInt(FMath::CeilToInt(Health)), Big.X, CapTop(Big.Y, 132.f * K), 132.f * K, bLow ? FMath::Lerp(HudRed, HudWhite, Pulse) : HudWhite, 2, true);
-	const FVector2D Small = P(482.f, 447.f);
+	const FVector2D Small = P(482.f, 447.f) + Rattle;
 	Text(FString::Printf(TEXT("/%d"), FMath::CeilToInt(MaxHealth)), Small.X, CapTop(Small.Y, 52.f * K), 52.f * K, HudWhite, 0);
 	constexpr int32 Blocks = 8;
 	const float BlockHealth = MaxHealth / Blocks;
