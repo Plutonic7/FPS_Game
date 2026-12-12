@@ -25,8 +25,8 @@ struct FPressureHarpoonRules
 	static constexpr float FlightSpeed = 3500.f;  // slow enough to shoot your own blade out of the air
 	static constexpr float ArriveDistance = 200.f;
 	static constexpr float KickKnockback = 1200.f;
-	static constexpr float SelfLaunchBack = 800.f;
-	static constexpr float SelfLaunchUp = 700.f;
+	static constexpr float SelfLaunchBack = 450.f; // bounce off the target, mostly up (was 800 back, 700 up)
+	static constexpr float SelfLaunchUp = 1350.f;
 	static constexpr float Cooldown = 8.f;
 	static constexpr float MissCooldown = 4.f;
 	static constexpr float MaxAttached = 1.5f;

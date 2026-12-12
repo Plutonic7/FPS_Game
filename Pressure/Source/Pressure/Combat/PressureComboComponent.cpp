@@ -213,9 +213,12 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 	{
 		State.Move(EPressureMoveKind::Momentum, DeltaTime * Fast, false);
 	}
-	if (Fast > 0.f && !bWasFast && FPressureRules::ShowsMoveWords(State.Rank))
+	const float Past = FMath::Max(0.f, Move->Velocity.Size2D() - FPressureRules::MomentumStart);
+	if (Fast <= 0.f) { MomentumShown = 0.f; }
+	if (Fast > 0.f && FPressureRules::ShowsMoveWords(State.Rank) && (!bWasFast || Past >= MomentumShown + 150.f))
 	{
-		ClientFeed(EPressureWeapon::Shoto, 1, false, FPressureRules::MoveWord(EPressureMoveKind::Momentum));
+		MomentumShown = Past;
+		ClientFeed(EPressureWeapon::Shoto, 1, false, FString::Printf(TEXT("MOMENTUM (+%d)"), FMath::RoundToInt(Past)));
 	}
 	bWasFast = Fast > 0.f;
 

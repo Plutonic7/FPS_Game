@@ -130,6 +130,7 @@ private:
 	bool bWasDashing = false;
 	bool bWasMantling = false;
 	bool bWasFast = false;
+	float MomentumShown = 0.f; // the "past 1000" figure last put in the feed
 
 	struct FVolleyRecord { int32 Fired = 1; int32 Landed = 0; float Extra = 0.f; };
 	TMap<int32, FVolleyRecord> Volleys;
