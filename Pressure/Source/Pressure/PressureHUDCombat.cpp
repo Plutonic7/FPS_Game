@@ -85,7 +85,7 @@ void APressureHUD::DrawBladeTrail(const FVector2D& Center)
 		return;
 	}
 	const EPressureWeapon W = Character->GetArsenal()->GetTrailWeapon();
-	const FLinearColor Color = W == EPressureWeapon::ChainWhip ? HudHeatOrange : W == EPressureWeapon::Greatsword ? HudRed : W == EPressureWeapon::Axe ? HudCyan : HudParryGreen;
+	const FLinearColor Color = W == EPressureWeapon::ChainWhip ? FLinearColor(1.f, 0.7f, 0.1f) : W == EPressureWeapon::Greatsword ? HudRed : W == EPressureWeapon::Axe ? HudCyan : HudParryGreen;
 	const float Life = W == EPressureWeapon::Greatsword ? 0.5f : 0.35f;
 	const float Now = GetWorld()->GetTimeSeconds();
 	const float Focal = Canvas->ClipX * 0.5f / FMath::Tan(FMath::DegreesToRadians(Character->GetFirstPersonCameraComponent()->FirstPersonFieldOfView * 0.5f));
@@ -114,6 +114,7 @@ void APressureHUD::DrawBladeTrail(const FVector2D& Center)
 			}
 			if (Pass == 2)
 			{
+				if (W == EPressureWeapon::ChainWhip) { continue; } // the kusarigama has no white line
 				DrawLine(P1.X, P1.Y, P2.X, P2.Y, HudWithAlpha(HudWhite, Alpha), FMath::Max(2.f, S(5.f)));
 			}
 			else

@@ -159,11 +159,30 @@ def knives(w):
 
 
 def chain_whip(w):
-    w.cyl((0.0, 0, 0), 0.16, 0.022, slot="trim")  # the handle
-    for i in range(10):  # the chain beads arc up and out in front
-        t = i / 9.0
-        w.ball((0.12 + 0.55 * t, 0, 0.0 + 0.12 * math.sin(t * math.pi)), 0.022 + 0.01 * t)
-    w.ball((0.7, 0, 0.0), 0.05, "trim")  # the weight
+    # A kusarigama (2026-12-12, after the "Magpie kusarigama" reference): a thick black handle, a big crescent sickle on a round head,
+    # a gold pommel ring, a long chain from it and a heavy round iron weight. "body" = metal black, "trim" = gold accents.
+    w.cyl((0.06, 0, 0), 0.34, 0.026)  # the handle
+    w.cyl((-0.02, 0, 0), 0.03, 0.03, slot="trim")  # a gold band near the pommel
+    w.cyl((0.2, 0, 0), 0.026, 0.03, slot="trim")  # and one under the head
+    w.ball((0.235, 0, 0.0), 0.038)  # the round head
+    w.disc((-0.115, 0, 0), 0.008, 0.034, slot="trim")  # the pommel ring
+    x, z, theta = 0.235, 0.03, 72.0  # the sickle: a broad crescent that rises from the head and hooks back over the handle
+    for i in range(11):
+        seg = 0.036
+        a = math.radians(theta)
+        cx, cz = x + math.cos(a) * seg * 0.5, z + math.sin(a) * seg * 0.5
+        width = 0.052 - 0.0042 * i
+        w.box((cx, 0, cz), (seg * 1.08, 0.01, width), rot=(0, -theta, 0))
+        w.box((cx, 0, cz), (seg * 1.08, 0.0108, 0.006), rot=(0, -theta, 0), slot="trim")  # a thin gold line down the blade's spine
+        x, z = x + math.cos(a) * seg, z + math.sin(a) * seg
+        theta += 13.0
+    w.cone((x - 0.012, 0, z - 0.004), 0.04, 0.011, rot=(0, -theta, 0))  # the point
+    for i in range(18):  # the chain, in a loose hanging loop from the pommel; links overlap, flat then edge-on, all black
+        t = i / 17.0
+        w.box((-0.125 + 0.7 * t, 0, -0.01 - 0.18 * math.sin(t * math.pi * 0.85)), (0.05, 0.02, 0.02) if i % 2 == 0 else (0.05, 0.02, 0.026),
+              (0, 0, 0) if i % 2 == 0 else (90, 0, 0))
+    w.ball((0.58, 0, -0.17), 0.058)  # the weight, a heavy black ball
+    w.disc((0.58, 0, -0.17), 0.012, 0.059, slot="trim")  # with a gold band round its middle
 
 
 def flame_arm(w):
@@ -265,6 +284,7 @@ def main():
         if only and name not in only:
             continue
         bpy.ops.wm.read_factory_settings(use_empty=True)
+        COLOURS.update({'body': (0.09, 0.10, 0.11, 1.0), 'trim': (0.85, 0.36, 0.08, 1.0)} if name != 'ChainWhip' else {'body': (0.015, 0.015, 0.02, 1.0), 'trim': (0.95, 0.68, 0.12, 1.0)})
         w = Weapon(name)
         build(w)
         obj = w.join()

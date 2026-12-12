@@ -44,6 +44,26 @@ def import_mesh(fbx, dest, name):
     return mesh
 
 
+def kusarigama_materials():
+    """The kusarigama (item ChainWhip) is metal black and gold: two instances of the weapon master material."""
+    base = unreal.load_asset("/Game/Pressure/Weapons/Materials/M_Weapon_Base")
+    mat_dir = "/Game/Pressure/Weapons/Materials"
+    out = {}
+    for name, slot, colour, metallic, rough in (("MI_Weapon_MetalBlack", "body", (0.012, 0.012, 0.016, 1.0), 0.95, 0.3), ("MI_Weapon_Gold", "trim", (1.0, 0.62, 0.08, 1.0), 1.0, 0.25)):
+        path = mat_dir + "/" + name
+        mi = unreal.load_asset(path) if eal.does_asset_exist(path) else asset_tools.create_asset(
+            name, mat_dir, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        mel = unreal.MaterialEditingLibrary
+        mel.set_material_instance_parent(mi, base)
+        mel.set_material_instance_vector_parameter_value(mi, "Colour", unreal.LinearColor(*colour))
+        mel.set_material_instance_scalar_parameter_value(mi, "Metallic", metallic)
+        mel.set_material_instance_scalar_parameter_value(mi, "Roughness", rough)
+        mel.set_material_instance_scalar_parameter_value(mi, "GlowStrength", 0.0)
+        eal.save_loaded_asset(mi)
+        out[slot] = mi
+    return out
+
+
 def main():
     body = unreal.load_asset("/Game/Pressure/Weapons/Materials/MI_Weapon_Body")
     trim = unreal.load_asset("/Game/Pressure/Weapons/Materials/MI_Weapon_Trim")
@@ -54,9 +74,10 @@ def main():
             continue
         name = "SM_{}_Rough".format(item)
         mesh = import_mesh(os.path.join(ART, item, name + ".fbx"), "{}/{}".format(DEST_ROOT, item), name)
+        slots = kusarigama_materials() if item == "ChainWhip" else by_slot
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             key = str(slot.get_editor_property("material_slot_name")).lower()
-            mesh.set_material(i, by_slot[next(k for k in by_slot if key.startswith(k))])
+            mesh.set_material(i, slots[next(k for k in slots if key.startswith(k))])
         eal.save_loaded_asset(mesh)
         unreal.log_warning("BLOCKOUT imported {}/{}/{}".format(DEST_ROOT, item, name))
 
