@@ -34,10 +34,11 @@ Answer: slow commitment, not movement, and keep the view stable.
 8. Sound pass: a new, punchier sound set (needs the reference audio or a description; the trailer cannot be downloaded or heard from here).
 9. Screen-shake text everywhere (PressureTech font only).
 
-## Open questions for the user
-- Sound reference: can you save the trailer's audio on this machine, or describe it (crunchy, bass-heavy, short tails)?
-- Is "left hand" for kunai and axes a per-weapon setting, or should some weapons use both hands?
-- Violence level: is gore (blood, dismemberment) wanted, or red flashes and impact only?
+## Answered (user, 2026-12-11)
+- Violence: both gore (blood, dismemberment) and red flashes/impact effects, behind the Violence presets (Off, Normal, Max).
+- Hands: per weapon; some use only the left, some only the right, some both.
+- First reference weapon: the Shoto.
+- Still open: the Dimenshot audio reference (a copy of the trailer from an earlier session is at `%TEMP%\dimen_dl\trailer.mp4`).
 
 ## Pillars (from the creative director's gate, trimmed for solo deathmatch)
 1. **Commit to the kill.** Every swing is a readable commitment. Test: a new player can dodge a wind-up on the first try.
@@ -50,4 +51,4 @@ Answer: slow commitment, not movement, and keep the view stable.
 Wants: heal caps, shake budget in numbers (max HUD offset, flash luminance, a no-shake zone around the crosshair), a reserved audio band for enemy wind-ups, a minimum wind-up per melee weapon, slowdown only during wind-up and recovery, three Violence presets (Off, Normal, Max), and a first slice of ONE melee weapon with swing commitment, hit-stop, heal cap, enemy outline and FOV, playtested before any art or sound work. Defer dismemberment, left-hand kunai, the full art pass, the grapple rework, the sound pass and the Momentum line.
 
 ## First slice (proposed)
-Chain whip or Shoto as the melee reference weapon: swing commitment (slow in wind-up and recovery), hit-stop, melee-only healing with caps, enemy outline, FOV 120 with 60 to 150 slider, Violence presets. Playtest in solo deathmatch, then decide what comes next.
+The Shoto as the melee reference weapon: swing commitment (slow in wind-up and recovery), hit-stop, melee-only healing with caps, enemy outline, FOV 120 with 60 to 150 slider, Violence presets. Playtest in solo deathmatch, then decide what comes next.
