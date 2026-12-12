@@ -64,3 +64,11 @@ Common thread: short (under 100 ms tails), dry, crunchy, a bright crack over low
 - **Shoto: no wind-up.** The cut starts the instant you press V and is quick; the commitment is a short recovery (about 0.2 s of reduced speed after the cut, dash can cancel it), not a telegraph. It stays readable through its red slash trail, its slash sound and the enemy outline.
 - **Heavy swords (the Greatsword in slot 7, and similar): a wind-up.** A visible pose and a cue sound before the cut, so the opponent can dodge it; the longer the wind-up, the harder the hit.
 - This replaces the creative director's "minimum wind-up for every melee weapon": the floor applies to heavy weapons only, and the Shoto is the fast, low-damage-per-cut weapon that earns its heals by landing many cuts.
+
+## Shoto is a tool, not a damage weapon (user, 2026-12-11)
+The Shoto (V) does NO damage. It only interacts: it parries projectiles, smacks the axe, and splits or redirects thrown projectiles like the coin. It has no wind-up and plays the quick cut and the synced green slash. It cannot be the first melee reference weapon any more; the first slice needs a melee weapon that deals damage (proposal: the chain whip).
+
+Knock-on effects in the current game that need a decision before building:
+- The combo tree treats a Shoto hit as an attack (Shoto is lit for hits, "FINISH WITH SHOTO: +150 HEALTH" at A, and the Shoto/Grapple group of 120 S words). With no damage, a Shoto cut can no longer be an attack hit.
+- The A-rank finisher heal and the S-word "Shoto path" need another route (proposal: a parry, a deflected projectile or a redirected coin counts as the Shoto's combo action instead; the finishing blow is a damaging melee weapon).
+- Healing comes from landing melee hits with the damaging melee weapons (whip, greatsword, knives, axe), not from the Shoto.
