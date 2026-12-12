@@ -266,7 +266,13 @@ float UPressureArsenalComponent::GetSwingSpeedScale() const
 
 void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 {
-	if (W == EPressureWeapon::Shoto) { return; } // V draws its own blade; it must not set off the held weapon's swing
+	if (W == EPressureWeapon::Shoto)
+	{
+		// V draws its own blade; it must not set off the held weapon's swing. Others see the body draw it from the back.
+		if (APressureCharacter* Drawer = Character()) { Drawer->PlayShotoDraw(); }
+		BodyDrawStart = GetWorld() ? GetWorld()->GetTimeSeconds() : -10.f;
+		return;
+	}
 	FireSwingStart = GetWorld() ? GetWorld()->GetTimeSeconds() : -10.f;
 	if (W == EPressureWeapon::ChainWhip)
 	{
@@ -635,7 +641,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	{
 		return;
 	}
-	if (BackSword)
+	if (BackSword && !bBackPinned)
 	{
 		USkeletalMeshComponent* Body = Owner->GetMesh();
 		const FName Bone = Body->GetBoneIndex(TEXT("spine_02")) != INDEX_NONE ? FName(TEXT("spine_02")) : FName(TEXT("spine_05"));
@@ -647,7 +653,39 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			BackSword->SetWorldLocationAndRotation(Frame.TransformPosition(FVector(-35.f, 28.f, 8.f)),
 				Frame.TransformRotation(FRotationMatrix::MakeFromX(FVector(0.f, -1.f, -0.15f)).ToQuat()));
 			BackSword->SetWorldScale3D(FVector(1.f));
-			BackSword = nullptr;
+			BackRelative = BackSword->GetRelativeTransform();
+			bBackPinned = true;
+		}
+	}
+	// The body draws it: the left hand takes the handle at the right hip, pulls the blade out, cuts right to left, and sheathes it again.
+	if (BackSword && bBackPinned && BodyDrawStart > 0.f)
+	{
+		using R = FPressureArsenalRules;
+		const float t = GetWorld()->GetTimeSeconds() - BodyDrawStart;
+		const float Total = R::ShotoDrawTime + R::ShotoSwipeTime + R::ShotoSheatheTime;
+		if (t >= Total)
+		{
+			BackSword->SetRelativeTransform(BackRelative);
+			BodyDrawStart = -10.f;
+		}
+		else if (t >= 0.1f)
+		{
+			// Times match the A_ShotoDraw keys: hand on the handle 0.10, raised 0.20, cut ends 0.33, sheathing 0.40, home 0.47 (of 0.50).
+			const float k = Total / 0.5f;
+			const float T = t / k;
+			const FVector Home = FVector(0.f, -1.f, -0.15f).GetSafeNormal(), Raised = FVector(0.9f, 0.4f, 0.25f).GetSafeNormal(), CutEnd = FVector(0.9f, -0.5f, 0.f).GetSafeNormal();
+			FVector Dir = Home;
+			if (T < 0.2f)        { Dir = FMath::Lerp(Home, Raised, FMath::SmoothStep(0.1f, 0.2f, T)); }
+			else if (T < 0.333f) { Dir = FMath::Lerp(Raised, CutEnd, FMath::SmoothStep(0.2f, 0.333f, T)); }
+			else if (T < 0.4f)   { Dir = CutEnd; }
+			else                 { Dir = FMath::Lerp(CutEnd, Home, FMath::SmoothStep(0.4f, 0.467f, T)); }
+			const float InHand = FMath::SmoothStep(0.1f, 0.15f, T) * (1.f - FMath::SmoothStep(0.42f, 0.467f, T));
+			USkeletalMeshComponent* Body = Owner->GetMesh();
+			const FTransform Frame = Owner->GetActorTransform();
+			const FTransform Rest = BackRelative * BackSword->GetAttachParent()->GetSocketTransform(BackSword->GetAttachSocketName());
+			const FVector Grip = Body->GetBoneLocation(TEXT("hand_l")) + Frame.TransformVectorNoScale(Dir) * 9.f;
+			BackSword->SetWorldLocationAndRotation(FMath::Lerp(Rest.GetLocation(), Grip, InHand),
+				FQuat::Slerp(Rest.GetRotation(), Frame.GetRotation() * FRotationMatrix::MakeFromX(Dir).ToQuat(), InHand));
 		}
 	}
 	const float Now = GetWorld()->GetTimeSeconds();

@@ -236,16 +236,18 @@ private:
 	void PlaySfx(ESfx Sfx, float Volume = 1.f, float Pitch = 1.f);
 	bool IsGrapplingForEffects() const;
 
-	enum class EBodyAnim : uint8 { Default, Slide, CrouchIdle, CrouchWalk, Mantle };
+	enum class EBodyAnim : uint8 { Default, Slide, CrouchIdle, CrouchWalk, Mantle, ShotoDraw };
 	EBodyAnim CurrentBodyAnim = EBodyAnim::Default;
 	EBodyAnim CurrentLegsAnim = EBodyAnim::Default;
 	float BodyMantleAnimEndTime = 0.f;
 	float LegsMantleAnimEndTime = 0.f;
 	bool bLegsSetUp = false;
 	bool bThirdPerson = false; // debug camera
+	float ShotoDrawEnd = 0.f;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedShotoDrawAnim;
 
 	/** Picks the animation a body mesh should play right now. */
-	EBodyAnim ChooseBodyAnim(EBodyAnim Current, float MantleAnimEndTime) const;
+	EBodyAnim ChooseBodyAnim(EBodyAnim Current, float MantleAnimEndTime, bool bWholeBody) const;
 	/** Switches Target to Desired if it changed; starting a mantle clip sets MantleAnimEndTime. */
 	void ApplyBodyAnim(USkeletalMeshComponent* Target, EBodyAnim Desired, EBodyAnim& Current, float& MantleAnimEndTime);
 
@@ -283,6 +285,8 @@ private:
 protected:
 
 public:
+	/** Others (and you, in the debug camera) see the body draw the Shoto: the left hand reaches across to the right hip, draws, cuts, sheathes. */
+	void PlayShotoDraw();
 	/** Applies the local player's settings (FOV, hop preference). Safe to call any time. */
 	void ApplyUserSettings();
 

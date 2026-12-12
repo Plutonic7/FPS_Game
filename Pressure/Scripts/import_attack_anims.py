@@ -10,5 +10,5 @@ import unreal
 
 HERE = os.path.join(unreal.Paths.project_dir(), "Scripts", "import_inspect_anims.py")
 code = open(HERE, encoding="utf-8").read().replace(
-    'CLIPS = ("A_Inspect_LeftHand", "A_Inspect_RightHand")', 'CLIPS = ("A_Punch", "A_PunchLeft", "A_PunchOverhead")')
+    'CLIPS = ("A_Inspect_LeftHand", "A_Inspect_RightHand")', 'CLIPS = ("A_Punch", "A_PunchLeft", "A_PunchOverhead", "A_ShotoDraw")')
 exec(compile(code, HERE, "exec"))
