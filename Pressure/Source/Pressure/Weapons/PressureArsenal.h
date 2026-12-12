@@ -49,6 +49,11 @@ struct PRESSURE_API FPressureArsenalRules
 	 *  its long axis (Roll) and end over end (Flip), and how springy it settles (Overshoot, ~0.8 slow to ~2.2 snappy). */
 	struct FPulloutStyle { FVector From; FRotator Tilt; float RollTurns; float FlipTurns; float Overshoot; };
 	struct FPulloutPose { FVector Offset; FRotator Rotation; };
+	/** How a weapon rests in your view, on top of the pullout and firing motion. The greatsword is held across the body like a backslash, tip up and to the left. */
+	static FPulloutPose HeldPose(EPressureWeapon W)
+	{
+		return W == EPressureWeapon::Greatsword ? FPulloutPose{ FVector(-6.f, 8.f, -16.f), FRotator(40.f, -34.f, 0.f) } : FPulloutPose{ FVector::ZeroVector, FRotator::ZeroRotator };
+	}
 	static FPulloutStyle PulloutStyle(EPressureWeapon W)
 	{
 		static const FPulloutStyle Styles[] = {

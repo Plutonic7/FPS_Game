@@ -560,9 +560,11 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		// A left-handed weapon sits on the left and its motion is mirrored.
 		const int32 Hand = FPressureArsenalRules::Hand(Switch.Weapon);
 		const float Side = Hand < 0 ? -1.f : 1.f;
-		const FVector Moved = bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset;
+		const FPressureArsenalRules::FPulloutPose Held = FPressureArsenalRules::HeldPose(Switch.Weapon);
+		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset);
 		ViewBlock->SetRelativeLocation(FVector(55.f, Hand == 0 ? 4.f : 24.f * Side, Hand == 0 ? -26.f : -22.f) + FVector(Moved.X, Moved.Y * Side, Moved.Z));
-		ViewBlock->SetRelativeRotation(bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch, (Pose.Rotation.Yaw + Swing.Rotation.Yaw) * Side, (Pose.Rotation.Roll + Swing.Rotation.Roll) * Side));
+		ViewBlock->SetRelativeRotation(FRotator(Held.Rotation.Pitch, Held.Rotation.Yaw * Side, Held.Rotation.Roll * Side)
+			+ (bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch, (Pose.Rotation.Yaw + Swing.Rotation.Yaw) * Side, (Pose.Rotation.Roll + Swing.Rotation.Roll) * Side)));
 		ViewBlock->SetRelativeScale3D(bCalm ? Full * Alpha : Full);
 		BodyBlock->SetWorldScale3D(Full * Alpha);
 		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->IsLocallyControlled());
