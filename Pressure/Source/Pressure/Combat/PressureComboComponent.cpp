@@ -138,11 +138,10 @@ void UPressureComboComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(UPressureComboComponent, bBoost); // enemies can see you carry it
 }
 
-bool UPressureComboComponent::CanUse(EPressureWeapon /*W*/) const
+bool UPressureComboComponent::CanUse(EPressureWeapon W) const
 {
-	// No weapon lock since 2026-12-11 (Quinn): lit weapons are advice worth FPressureRules::LitBonus.
-	// Kept as the one hook a future rule (a mode, a single weapon) could veto through.
-	return true;
+	// Lit-only lock again (2026-12-12, Declan) until the tree has enough branches for every weapon. Before the opening hit all are lit.
+	return Net.Lit == 0 || WasLit(W);
 }
 
 bool UPressureComboComponent::WasLit(EPressureWeapon W) const
