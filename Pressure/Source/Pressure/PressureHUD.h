@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "Combat/PressureRules.h"
 #include "PressureHUD.generated.h"
 
 class APressureCharacter;
@@ -39,10 +40,14 @@ public:
 
 	/** Flashes the hit marker. Call when one of your attacks damages something; bKill for the killing blow. */
 	void ShowHitMarker(bool bKill = false);
+	/** One green swipe across the view: you pressed the parry. */
+	void ShowParrySwipe();
+	/** Play a sound under /Game/Pressure/Audio, e.g. "Combat/S_Kill". */
+	void PlayCombatSound(const TCHAR* Name, float Volume = 1.f);
 	/** A line in the combo feed; the same label again ticks its counter. */
 	void AddFeed(const FString& Label, int32 Count, bool bTrick);
 	/** The finisher word crashes into the title spot. bShatter: the weak one, breaking up the unfinished letters. */
-	void ShowFinisher(const FString& Word, bool bShatter);
+	void ShowFinisher(const FString& Word, bool bShatter, const FPressureRules::FFinisherSound& Sound);
 	/** Someone's ultimate is winding up on you. */
 	void ShowWarning(const FString& Word, float Seconds);
 	/** A short line under the crosshair, e.g. why a key did nothing. */
@@ -81,6 +86,8 @@ protected:
 	void DrawReadouts(const UPressureGameUserSettings& Settings);
 	/** The combo meter. bAlwaysShow: draw it even with no combo yet (at the training dummy). */
 	void DrawComboMeter(const FVector2D& Center, bool bAlwaysShow);
+	/** The detail on and around the combo bar: gloss, glint, wisps, embers, vines, wings and frame. */
+	void DrawMeterOrnament(float X, float BarY, float W, float H, float FillW, float Live, const FLinearColor& Color, int32 Rank, bool bCalm);
 	/** Lit weapons, parry prompt, enemy bar, homing brackets, warnings, weapon choice. */
 	void DrawCombatOverlay(const FVector2D& Center);
 	void DrawPrompts(const FVector2D& Center);
@@ -113,6 +120,7 @@ private:
 
 	// ---- combat, hits, damage
 	void DrawHitMarker(const FVector2D& Center);
+	void DrawParrySwipe(const FVector2D& Center);
 	void DrawDamageFlash(float HealthFraction);
 	void DrawHomingBrackets(const APressureCharacter& Me);
 	void DrawEnemyBar(const APressureCharacter& Me);
@@ -166,8 +174,10 @@ private:
 		int32 Count = 0;
 		float Time = 0.f;   // HUD Time of the last bump
 		bool bTrick = false;
+		float OutTime = 0.f; // HUD Time it fell off the bottom (FeedOut only)
 	};
 	TArray<FFeedLine> Feed; // newest first
+	TArray<FFeedLine> FeedOut; // rows sliding off the bottom, fading
 	bool bFeedEnded = false;
 	bool bWasInCombo = false;
 	float FeedEndTime = 0.f;
@@ -184,12 +194,16 @@ private:
 	float NextCueTime = 0.f;
 	TWeakObjectPtr<const AActor> EnemyShown;
 	float EnemyTrail = 0.f;
+	float EnemyLastHealth = 0.f;
+	float EnemyHoldUntil = 0.f;
 
 	// Hits and health
 	float HitMarkerTime = -10.f;
+	float ParrySwipeTime = -10.f;
+	float ShownLeft = 1.f; // the combo time bar as drawn: smoothed so it drains evenly
 	bool bHitMarkerKill = false;
 	float LastHealth = -1.f;
-	float HealthTrail = -1.f;    // lags behind health after a hit (the pale chunk on the bar)
+	float HealthTrail = -1.f;    // lags behind health after a hit (the dark red chunk on the bar)
 	float DamageFlashTime = -10.f;
 	float HealFrom = 0.f;
 	float HealTime = -10.f;

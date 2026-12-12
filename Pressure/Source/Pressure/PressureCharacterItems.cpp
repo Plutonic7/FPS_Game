@@ -73,7 +73,6 @@ void APressureCharacter::BeginPlayItems()
 	}
 
 	CameraRestRelative = GetFirstPersonCameraComponent()->GetRelativeTransform();
-	BeginPlayWeapons();
 	if (IsLocallyControlled())
 	{
 		RefreshItemMeshes();

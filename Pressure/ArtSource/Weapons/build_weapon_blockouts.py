@@ -1,0 +1,256 @@
+"""
+Builds a really rough, recognisable blockout of every weapon that has no Blender file yet, one .blend each.
+
+  blender -b --factory-startup --python Pressure/ArtSource/Weapons/build_weapon_blockouts.py
+
+Writes next to this script:
+  <Name>/<Name>.blend   one object named after the weapon, made of basic shapes; two flat materials (body, trim), no image textures
+  <Name>/<Name>.png     a small workbench render, just to tell them apart
+
+Also writes <Name>/SM_<Name>_Rough.fbx, which Scripts/import_weapon_blockouts.py brings into the game as the held placeholder. Units are metres; the origin is the grip / attach point and +X is forward
+(the barrel or blade points along +X, +Z is up). The Grapple and the retired Yoyo have their own files (build_weapons.py).
+"""
+import math
+import os
+
+import bpy
+from mathutils import Euler, Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+COLOURS = {"body": (0.09, 0.10, 0.11, 1.0), "trim": (0.85, 0.36, 0.08, 1.0)}  # gunmetal and worn orange, as in build_weapons.py
+
+
+def material(slot):
+    mat = bpy.data.materials.get(slot) or bpy.data.materials.new(slot)
+    mat.diffuse_color = COLOURS[slot]
+    return mat
+
+
+class Weapon:
+    """Collects primitive parts; join() fuses them into one object with two material slots."""
+
+    def __init__(self, name):
+        self.name = name
+        self.parts = []
+
+    def _add(self, kind, loc, size, rot, slot):
+        loc = Vector(loc)
+        if kind == "box":
+            bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
+            scale = size
+        elif kind == "cyl":  # along X, length size[0], radius size[1]
+            bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=1.0, depth=1.0, location=loc)
+            scale = (size[1], size[1], size[0])
+            rot = (rot[0], rot[1] + 90.0, rot[2])
+        elif kind == "cylz":  # along Z, length size[0], radius size[1]
+            bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=1.0, depth=1.0, location=loc)
+            scale = (size[1], size[1], size[0])
+        elif kind == "cyly":  # along Y (a disc), length size[0], radius size[1]
+            bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=1.0, depth=1.0, location=loc)
+            scale = (size[1], size[1], size[0])
+            rot = (rot[0] + 90.0, rot[1], rot[2])
+        elif kind == "cone":  # tip toward +X, length size[0], base radius size[1]
+            bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=1.0, radius2=0.0, depth=1.0, location=loc)
+            scale = (size[1], size[1], size[0])
+            rot = (rot[0], rot[1] + 90.0, rot[2])
+        elif kind == "ball":
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=1.0, location=loc)
+            scale = size
+        else:
+            raise ValueError(kind)
+        obj = bpy.context.active_object
+        obj.scale = scale
+        obj.rotation_euler = Euler([math.radians(a) for a in rot], "XYZ")
+        obj.data.materials.append(material(slot))
+        self.parts.append(obj)
+
+    def box(self, loc, size, rot=(0, 0, 0), slot="body"): self._add("box", loc, size, rot, slot)
+    def cyl(self, loc, length, radius, rot=(0, 0, 0), slot="body"): self._add("cyl", loc, (length, radius), rot, slot)
+    def cylz(self, loc, length, radius, rot=(0, 0, 0), slot="body"): self._add("cylz", loc, (length, radius), rot, slot)
+    def disc(self, loc, thickness, radius, rot=(0, 0, 0), slot="body"): self._add("cyly", loc, (thickness, radius), rot, slot)
+    def cone(self, loc, length, radius, rot=(0, 0, 0), slot="body"): self._add("cone", loc, (length, radius), rot, slot)
+    def ball(self, loc, radius, slot="body"): self._add("ball", loc, (radius, radius, radius), (0, 0, 0), slot)
+
+    def join(self):
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in self.parts:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = self.parts[0]
+        bpy.ops.object.join()
+        obj = bpy.context.active_object
+        obj.name = self.name
+        obj.data.name = self.name
+        # Applying the scale and rotation keeps the exported shape clean; the origin stays at the grip (world origin).
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        return obj
+
+
+# ---------------------------------------------------------------- the weapons (X forward, Z up, origin at the grip)
+
+def saw(w):
+    w.disc((0.16, 0, 0), 0.02, 0.13)
+    for i in range(12):  # teeth
+        a = i * math.tau / 12
+        w.box((0.16 + 0.135 * math.cos(a), 0, 0.135 * math.sin(a)), (0.04, 0.02, 0.04), (0, -math.degrees(a), 0), "trim")
+    w.cyl((0.02, 0, 0), 0.12, 0.02)
+    w.box((0.16, 0, 0), (0.05, 0.05, 0.05), slot="trim")
+
+
+def hand_cannon(w):
+    w.cyl((0.18, 0, 0.05), 0.30, 0.035)
+    w.box((0.04, 0, 0.04), (0.14, 0.06, 0.09))
+    w.box((-0.02, 0, -0.04), (0.05, 0.05, 0.13), (0, 20, 0))
+    w.cyl((0.34, 0, 0.05), 0.03, 0.04, slot="trim")
+
+
+def shotgun(w):
+    for y in (-0.022, 0.022):
+        w.cyl((0.32, y, 0.05), 0.55, 0.02)
+    w.box((0.1, 0, 0.03), (0.2, 0.07, 0.08))
+    w.box((0.35, 0, 0.0), (0.16, 0.07, 0.05), slot="trim")  # pump
+    w.box((-0.12, 0, 0.02), (0.22, 0.05, 0.1), (0, -8, 0))  # stock
+
+
+def super_shotgun(w):
+    for z in (0.035, 0.085):
+        w.cyl((0.30, 0, z), 0.50, 0.027)
+    w.box((0.08, 0, 0.05), (0.2, 0.09, 0.14))
+    w.box((-0.14, 0, 0.03), (0.26, 0.07, 0.13), (0, -8, 0))
+    w.box((0.3, 0, 0.0), (0.12, 0.06, 0.04), slot="trim")
+
+
+def nailgun(w):
+    w.box((0.1, 0, 0.05), (0.26, 0.07, 0.11))
+    w.cyl((0.28, 0, 0.06), 0.1, 0.02)
+    w.box((0.06, 0, 0.14), (0.2, 0.05, 0.07), slot="trim")  # magazine
+    w.box((-0.02, 0, -0.04), (0.05, 0.05, 0.13), (0, 15, 0))
+    w.cone((0.34, 0, 0.06), 0.04, 0.012, slot="trim")
+
+
+def rocket_arm(w):
+    w.cyl((0.15, 0, 0), 0.35, 0.05)  # the forearm gauntlet
+    w.cyl((0.22, 0, 0.09), 0.45, 0.06, slot="trim")  # the tube on top
+    w.cone((0.5, 0, 0.09), 0.14, 0.06)  # the rocket's nose
+    w.box((0.0, 0, 0.0), (0.06, 0.12, 0.12))
+
+
+def railcannon(w):
+    w.cyl((0.55, 0, 0.06), 1.0, 0.018)
+    for y in (-0.035, 0.035):
+        w.box((0.55, y, 0.06), (0.95, 0.012, 0.03), slot="trim")  # the rails
+    w.box((0.06, 0, 0.05), (0.22, 0.08, 0.12))
+    w.box((-0.06, 0, -0.03), (0.05, 0.05, 0.12), (0, 15, 0))
+    w.ball((0.0, 0, 0.14), 0.03, "trim")
+
+
+def knives(w):
+    # Three kunai held fanned out: a leaf blade, a wrapped grip and a ring pommel each.
+    for angle in (-24.0, 0.0, 24.0):
+        a = math.radians(angle)
+
+        def at(x, z=0.0):
+            return (x * math.cos(a), x * math.sin(a), z)
+
+        w.box(at(0.125), (0.09, 0.008, 0.046), (0, 0, angle))  # the wide middle of the blade
+        w.box(at(0.075), (0.04, 0.007, 0.03), (0, 0, angle))  # narrowing toward the grip
+        w.cone(at(0.21), 0.07, 0.016, (0, 0, angle))  # the point
+        w.cyl(at(0.01), 0.1, 0.009, (0, 0, angle), "trim")  # the grip
+        w.disc(at(-0.055), 0.006, 0.022, (0, 0, angle), "trim")  # the ring
+
+
+def chain_whip(w):
+    w.cyl((0.0, 0, 0), 0.16, 0.022, slot="trim")  # the handle
+    for i in range(10):  # the chain beads arc up and out in front
+        t = i / 9.0
+        w.ball((0.12 + 0.55 * t, 0, 0.0 + 0.12 * math.sin(t * math.pi)), 0.022 + 0.01 * t)
+    w.ball((0.7, 0, 0.0), 0.05, "trim")  # the weight
+
+
+def flame_arm(w):
+    w.cyl((0.15, 0, 0), 0.35, 0.05)  # the gauntlet
+    w.cone((0.42, 0, 0), 0.14, 0.05, slot="trim")  # the nozzle (wide end flares forward)
+    w.cylz((0.12, 0, 0.1), 0.14, 0.045, slot="trim")  # the fuel tank
+    w.cyl((0.28, 0, 0.07), 0.2, 0.012)  # the feed pipe
+    w.box((0.0, 0, 0.0), (0.06, 0.12, 0.12))
+
+
+def axe(w):
+    w.cyl((0.28, 0, 0), 0.7, 0.018)  # the haft
+    w.box((0.56, 0, 0.0), (0.07, 0.04, 0.1), slot="trim")  # the head's back, on the haft
+    for x, h in ((0.57, 0.26), (0.62, 0.19), (0.67, 0.12), (0.71, 0.05)):  # the blade, stepped into a wedge
+        w.box((x, 0, 0.0), (0.05, 0.012, h))
+    w.ball((-0.07, 0, 0), 0.03, "trim")
+
+
+def coin(w):
+    w.disc((0.0, 0, 0), 0.008, 0.04, slot="trim")
+    w.disc((0.0, 0, 0), 0.012, 0.026)
+
+
+def greatsword(w):
+    w.box((0.62, 0, 0), (1.0, 0.014, 0.1))  # the blade
+    w.cone((1.12, 0, 0), 0.1, 0.05)  # the point (read as a taper)
+    w.box((0.09, 0, 0), (0.025, 0.2, 0.03), slot="trim")  # the crossguard
+    w.cyl((0.0, 0, 0), 0.15, 0.018)  # the grip
+    w.ball((-0.09, 0, 0), 0.03, "trim")  # the pommel
+
+
+def shoto(w):
+    w.box((0.28, 0, 0), (0.5, 0.01, 0.04))
+    w.cone((0.55, 0, 0), 0.06, 0.02)
+    w.box((0.03, 0, 0), (0.02, 0.07, 0.02), slot="trim")
+    w.cyl((-0.04, 0, 0), 0.12, 0.014)
+
+
+WEAPONS = {
+    "Saw": saw, "HandCannon": hand_cannon, "Shotgun": shotgun, "SuperShotgun": super_shotgun, "Nailgun": nailgun,
+    "RocketArm": rocket_arm, "Railcannon": railcannon, "Knives": knives, "ChainWhip": chain_whip, "FlameArm": flame_arm,
+    "Axe": axe, "Coin": coin, "Greatsword": greatsword, "Shoto": shoto,
+}
+
+
+def export_fbx(obj, path):
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={"MESH"}, use_mesh_modifiers=True, mesh_smooth_type="FACE",
+                             apply_scale_options="FBX_SCALE_UNITS", axis_forward="X", axis_up="Z", bake_space_transform=True, add_leaf_bones=False)
+
+
+def render_preview(obj, path):
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_WORKBENCH"
+    scene.render.resolution_x = scene.render.resolution_y = 384
+    scene.display.shading.color_type = "MATERIAL"
+    scene.display.shading.light = "STUDIO"
+    scene.world = bpy.data.worlds.new("w")
+    scene.world.color = (0.5, 0.5, 0.52)
+    dims = max(obj.dimensions)
+    centre = Vector([sum(c) / 8.0 for c in zip(*[obj.matrix_world @ Vector(v) for v in obj.bound_box])])
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    scene.collection.objects.link(cam)
+    cam.location = centre + Vector((0.25, -1.0, 0.45)).normalized() * max(0.8, dims * 2.4)
+    direction = centre - cam.location
+    cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    scene.camera = cam
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+
+def main():
+    for name, build in WEAPONS.items():
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        w = Weapon(name)
+        build(w)
+        obj = w.join()
+        folder = os.path.join(HERE, name)
+        os.makedirs(folder, exist_ok=True)
+        render_preview(obj, os.path.join(folder, name + ".png"))
+        for image in list(bpy.data.images):  # the render leaves a "Render Result" image behind: not a texture
+            bpy.data.images.remove(image)
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, name + ".blend"))
+        export_fbx(obj, os.path.join(folder, "SM_%s_Rough.fbx" % name))
+        print("BLOCKOUT", name, "tris", sum(len(p.vertices) - 2 for p in obj.data.polygons), "dims", tuple(round(d, 3) for d in obj.dimensions))
+
+
+main()

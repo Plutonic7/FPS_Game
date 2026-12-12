@@ -5,6 +5,9 @@
 #include "CoreMinimal.h"
 #include "Styling/SlateBrush.h"
 #include "Styling/SlateTypes.h"
+#include "Sound/SlateSound.h"
+#include "Sound/SoundBase.h"
+#include "UObject/UObjectGlobals.h"
 
 namespace PressureMenuStyle
 {
@@ -34,6 +37,14 @@ namespace PressureMenuStyle
 		return B;
 	}
 
+	/** Quiet menu sounds (2026-12-11): a soft tick on hover, a firmer click on press. Empty if the asset is missing. */
+	inline FSlateSound UiSound(bool bClick)
+	{
+		FSlateSound Sound;
+		Sound.SetResourceObject(LoadObject<USoundBase>(nullptr, bClick ? TEXT("/Game/Pressure/Audio/S_UiClick") : TEXT("/Game/Pressure/Audio/S_UiHover")));
+		return Sound;
+	}
+
 	/** A blocky button: black with a faint outline, red on hover. bActive = the selected tab. */
 	inline FButtonStyle Button(bool bActive = false)
 	{
@@ -42,6 +53,8 @@ namespace PressureMenuStyle
 			.SetHovered(Box(bActive ? Red : FLinearColor(0.55f, 0.02f, 0.015f, 0.95f), FLinearColor::White, 2.f))
 			.SetPressed(Box(RedDark, FLinearColor::White, 2.f))
 			.SetDisabled(Box(FLinearColor(0.f, 0.f, 0.f, 0.5f), FLinearColor(1.f, 1.f, 1.f, 0.1f), 2.f))
+			.SetHoveredSound(UiSound(false))
+			.SetPressedSound(UiSound(true))
 			.SetNormalPadding(FMargin(0.f))
 			.SetPressedPadding(FMargin(0.f));
 		return S;

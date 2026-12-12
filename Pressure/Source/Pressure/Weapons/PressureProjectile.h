@@ -67,6 +67,8 @@ private:
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USphereComponent> Sphere;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Mesh;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Trail; // the glowing streak behind it
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> TrailPaint;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UProjectileMovementComponent> Movement;
 
 	UPROPERTY(ReplicatedUsing=OnRep_Look) EPressureWeapon Weapon = EPressureWeapon::Nailgun;

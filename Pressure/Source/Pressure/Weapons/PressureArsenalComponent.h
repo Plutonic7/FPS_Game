@@ -19,6 +19,9 @@ class PRESSURE_API UPressureArsenalComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	/** Seconds since this player heard their own perfect-parry cue (the rank-up sound ducks under it). */
+	float SecondsSincePerfectCue() const { return GetWorld() ? GetWorld()->GetTimeSeconds() - PerfectCueAt : 100.f; }
+
 	UPressureArsenalComponent();
 
 	EPressureWeapon GetCurrent() const { return Switch.Weapon; }
@@ -42,6 +45,8 @@ public:
 	void FireReleased() { bTriggerHeld = false; }
 	/** V: parry, else smack the axe, else parry the coin, else swing. */
 	void ShotoPressed();
+	/** The green swipe shown when V parries, smacks an axe or splits the coin (no punch). */
+	void ParrySwipe() const;
 
 	// ---- server
 	void ServerSetSlots(const EPressureWeapon (&In)[FPressureArsenalRules::NumSlots]);
@@ -73,6 +78,8 @@ private:
 	void Shoot(EPressureWeapon W);
 	void ServerHitscan(const FVector& Origin, const FVector& Dir, EPressureWeapon W, int32 Seed);
 	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
+	/** The greatsword: a fast dash along the aim that cuts everything on the way (like a swift strike). */
+	void ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
 	APressureProjectile* Launch(EPressureWeapon W, const FVector& Origin, const FVector& Dir, float Speed);
 	void ServerNail();
 	void ShowWeapon();
@@ -88,6 +95,12 @@ private:
 	void ClientHit(bool bKill);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastFired(EPressureWeapon W);
+	/** Bullet tracers: one streak per pellet from the weapon to where it ended. Cosmetic. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastTracers(EPressureWeapon W, const TArray<FVector_NetQuantize>& Ends);
+	/** The parry cue: heard flat by the parrier (rising with a chain of perfect ones), from the shot by everyone else. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastParried(bool bPerfect, int32 Chain, FVector_NetQuantize Where);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastBlood(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, float Damage, bool bKill);
 
@@ -95,6 +108,9 @@ private:
 	UPROPERTY(ReplicatedUsing=OnRep_Charges) TArray<uint8> RepCharges;
 	UPROPERTY(ReplicatedUsing=OnRep_Slots) TArray<EPressureWeapon> RepSlots;
 
+	float PerfectCueAt = -100.f; // this machine: when the parrier last heard a perfect-parry cue
+	int32 ParryChain = -1;       // server: perfect parries in a row (-1 = none yet)
+	float LastPerfectTime = -100.f; // server
 	FPressureSwitchState Switch;
 	FPressureCharges Charges;   // the server's is the truth; the owner mirrors it
 	float NextShot[static_cast<int32>(EPressureWeapon::Count)] = {};       // owner
@@ -111,10 +127,13 @@ private:
 	int32 NailRank = 0;
 	FRandomStream NailRandom;
 	FTimerHandle NailTimer;
+	FTimerHandle DashTimer;
 
 	TWeakObjectPtr<APressureProjectile> OutAxe; // server only
 
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ViewBlock;   // first person placeholder
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BodyBlock;   // what opponents see
+	FVector BlockScale = FVector::OneVector;                           // 1 for a rough model, the block size for the cube
+	float FireSwingStart = -10.f; // when the last shot was fired, for the firing motion
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> BodyModule; // the art plan's module, once it exists
 };

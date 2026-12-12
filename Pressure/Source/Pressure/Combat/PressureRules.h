@@ -3,11 +3,13 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Combat/PressureSWordData.h"
 #include "Weapons/PressureArsenal.h"
 #include "Weapons/PressureLoadout.h"
 
 enum class EPressureTrick : uint8 { PerfectParry, Rocket, Greatsword, Parry, AxeSmack, Coin, Count };
-enum class EPressureMoveKind : uint8 { WallRun, Slide, Grapple, Count };
+/** WallRun, Slide and Grapple are held (points per second); DoubleJump to SlideHop and JumpPad are one-off bursts; Momentum is paid by speed. */
+enum class EPressureMoveKind : uint8 { WallRun, Slide, Grapple, DoubleJump, Dash, Mantle, WallBounce, SlideHop, Momentum, JumpPad, Count };
 
 struct FPressureRules
 {
@@ -24,7 +26,33 @@ struct FPressureRules
 	static constexpr float GrappleStepRange = 1500.f;
 	static constexpr float GrappleAimDegrees = 15.f;
 	static constexpr float PerfectParry = 0.1f;
-	static constexpr float ParryPrompt = 0.8f;
+	static constexpr float ParryPrompt = 0.5f; // 0.8 -> 0.5 (2026-12-11, user)
+	/** Enemy shots slow to ShotSlowSpeed once within ShotSlowRange of you (see APressureProjectile::SlowNearTargets). */
+	static constexpr float ShotSlowRange = 600.f;
+	static constexpr float ShotSlowSpeed = 700.f;
+	/** Seconds until a shot at Distance (centre to centre) reaches you, counting the slow-down that is coming. It only ever falls. */
+	static float SecondsToReach(float Distance, float Speed)
+	{
+		const float Left = FMath::Max(0.f, Distance - 60.f);
+		if (Speed <= ShotSlowSpeed)
+		{
+			return Left / FMath::Max(Speed, 1.f);
+		}
+		const float Fast = FMath::Min(Left, FMath::Max(0.f, Distance - ShotSlowRange));
+		return Fast / Speed + (Left - Fast) / ShotSlowSpeed;
+	}
+	/** Perfect parries in a row: a normal parry breaks the chain (-1), so does 6 s of quiet (back to step 0). Each step raises the chime one note of a major scale, up to 5 steps. */
+	static constexpr int32 MaxParryChain = 5;
+	static constexpr float ParryChainGap = 6.f;
+	static int32 NextParryChain(bool bPerfect, int32 Chain, float SecondsSinceLast)
+	{
+		return !bPerfect ? -1 : (Chain >= 0 && SecondsSinceLast <= ParryChainGap) ? FMath::Min(Chain + 1, MaxParryChain) : 0;
+	}
+	static float ParryChainPitch(int32 Chain)
+	{
+		static const int32 Semitones[] = { 0, 2, 4, 5, 7, 9 };
+		return FMath::Pow(2.f, Semitones[FMath::Clamp(Chain, 0, MaxParryChain)] / 12.f);
+	}
 	static constexpr int32 PicksEvery = 5; // S combos per intermediate pick
 	// Sizes the design leaves open (proposals, tune in playtests).
 	static constexpr float BigHeal = 150.f;
@@ -82,6 +110,32 @@ struct FPressureRules
 
 	static float AttackRepeat(int32 TimesUsed) { return FMath::Max(0.5f, 1.f / (1 + TimesUsed)); }
 	static float MoveRepeat(int32 TimesUsed) { return TimesUsed <= 0 ? 1.f : TimesUsed == 1 ? 0.5f : 0.25f; }
+	/** Skill moves pay more than basic ones (2026-12-11): seconds of wall-run value per burst. Held moves and Momentum pay per second instead. */
+	static constexpr int32 NumHeldMoves = 3;
+	static float BurstSeconds(EPressureMoveKind Kind)
+	{
+		switch (Kind)
+		{
+		case EPressureMoveKind::DoubleJump: return 0.5f;
+		case EPressureMoveKind::Dash:
+		case EPressureMoveKind::JumpPad:
+		case EPressureMoveKind::Mantle:     return 1.f;
+		case EPressureMoveKind::WallBounce: return 1.5f;
+		case EPressureMoveKind::SlideHop:   return 2.f;
+		default:                            return 0.f;
+		}
+	}
+	static const TCHAR* MoveWord(EPressureMoveKind Kind)
+	{
+		static const TCHAR* Words[] = { TEXT("WALL RUN"), TEXT("SLIDE"), TEXT("GRAPPLE"), TEXT("DOUBLE JUMP"), TEXT("DASH"), TEXT("MANTLE"), TEXT("WALL BOUNCE"), TEXT("SLIDE HOP"), TEXT("MOMENTUM"), TEXT("JUMP PAD") };
+		return Words[static_cast<int32>(Kind)];
+	}
+	/** Speed pays from 1000 (nothing) up to 1600 (the full wall-run rate); only horizontal speed counts. */
+	static constexpr float MomentumStart = 1000.f;
+	static constexpr float MomentumFull = 1600.f;
+	static float MomentumFraction(float Speed2D) { return FMath::Clamp((Speed2D - MomentumStart) / (MomentumFull - MomentumStart), 0.f, 1.f); }
+	/** Movement words and points are for D and C only: from B up, only the weapons talk. */
+	static bool ShowsMoveWords(int32 Rank) { return Rank <= 1; }
 	static float TrickRepeat(int32 TimesUsed) { return FMath::Pow(0.5f, static_cast<float>(TimesUsed)); }
 
 	/** Extra score for the share of a blast or burst that landed: +50% at C, +25% at B, +12.5% at A. */
@@ -114,14 +168,38 @@ struct FPressureRules
 		return W < EPressureWeapon::Count ? Words[static_cast<int32>(W)] : TEXT("RUPTURE");
 	}
 
+	// ---- the S words tree (Combat/PressureSWordData.h, from the user's tree of 2026-12-11)
+	/** 0 Basic, 1 Intermediate, 2 Advanced, 3 Shoto / Grapple: how a weapon counts in the tree. */
+	static int32 SGroup(EPressureWeapon W)
+	{
+		return W == EPressureWeapon::Shoto || W == EPressureWeapon::Grapple ? 3 : Tier(W) == 2 ? 1 : Tier(W) == 6 ? 2 : 0;
+	}
+	/** The 2nd group's parent finisher for an opening hit (null if either weapon is not set). */
+	static const TCHAR* ParentWord(EPressureWeapon Opening, EPressureWeapon Second)
+	{
+		return Opening < EPressureWeapon::Count && Second < EPressureWeapon::Count ? PressureSWordData::Parents[static_cast<int32>(Opening)][SGroup(Second)] : nullptr;
+	}
+	/** One of the 240 S words (null if any weapon is not set). The 3rd group's variation also adds bleed / armour break / mark / heal. */
+	static const TCHAR* TreeWord(EPressureWeapon Opening, EPressureWeapon Second, EPressureWeapon Third)
+	{
+		return Opening < EPressureWeapon::Count && Second < EPressureWeapon::Count && Third < EPressureWeapon::Count
+			? PressureSWordData::Words[static_cast<int32>(Opening)][SGroup(Second)][SGroup(Third)] : nullptr;
+	}
+
+	/** The word spelled as the A bar fills: the parent finisher; a Railcannon or Greatsword A hit keeps its own word from any path. */
 	static FString UltimateWord(EPressureWeapon Element, EPressureWeapon Shape)
 	{
 		if (Shape == EPressureWeapon::Railcannon) { return TEXT("LANCE"); }
 		if (Shape == EPressureWeapon::Greatsword) { return TEXT("CLEAVE"); }
-		return ElementWord(Element);
+		const TCHAR* Parent = ParentWord(Element, Shape);
+		return Parent ? FString(Parent) : FString(ElementWord(Element));
 	}
 
-	/** What the S hit names the finisher. bCyclone: a smacked axe made it. */
+	/**
+	 *  What the S hit names the finisher. bCyclone: a smacked axe made it. A Railcannon, Greatsword, Shoto or Grapple S hit
+	 *  keeps its own word from any path (the tree's SVG lists them as "special S hits"), so the tree's mark / heal variations
+	 *  are shadowed by them for now; a Basic or Intermediate S hit gives the tree word.
+	 */
 	static FString FinisherWord(EPressureWeapon Element, EPressureWeapon Shape, EPressureWeapon Payoff, bool bCyclone)
 	{
 		if (bCyclone) { return TEXT("CYCLONE"); }
@@ -131,8 +209,62 @@ struct FPressureRules
 		case EPressureWeapon::Grapple: return TEXT("SURGE");
 		case EPressureWeapon::Railcannon: return TEXT("SMITE");
 		case EPressureWeapon::Greatsword: return TEXT("GUILLOTINE");
-		default: return UltimateWord(Element, Shape);
+		default:
+			{
+				const TCHAR* Word = TreeWord(Element, Shape, Payoff);
+				return Word ? FString(Word) : UltimateWord(Element, Shape);
+			}
 		}
+	}
+
+	/**
+	 *  The sound of a finisher is layered from its choices, so each of the 240 words sounds different without 240 files:
+	 *  Theme (the opening hit's weapon, 0-14) + Shape (the parent's group, 0-3) + Effect (the variation's group, 0-3), or one of
+	 *  the five special words (0 SMITE, 1 GUILLOTINE, 2 RENEWAL, 3 SURGE, 4 CYCLONE). All -1: no layers (a weak finisher).
+	 */
+	struct FFinisherSound
+	{
+		int32 Theme = -1;
+		int32 Shape = -1;
+		int32 Effect = -1;
+		int32 Special = -1;
+		bool IsNone() const { return Theme < 0 && Special < 0; }
+	};
+	static FFinisherSound FinisherSoundFor(EPressureWeapon Element, EPressureWeapon Shape, EPressureWeapon Payoff, bool bCyclone)
+	{
+		FFinisherSound Sound;
+		if (bCyclone) { Sound.Special = 4; return Sound; }
+		switch (Payoff)
+		{
+		case EPressureWeapon::Greatsword: Sound.Special = 1; return Sound;
+		case EPressureWeapon::Railcannon: Sound.Special = 0; return Sound;
+		case EPressureWeapon::Shoto: Sound.Special = 2; return Sound;
+		case EPressureWeapon::Grapple: Sound.Special = 3; return Sound;
+		default: break;
+		}
+		if (Element < EPressureWeapon::Count)
+		{
+			Sound.Theme = static_cast<int32>(Element);
+			Sound.Shape = Shape < EPressureWeapon::Count ? SGroup(Shape) : 0;
+			Sound.Effect = Payoff < EPressureWeapon::Count ? SGroup(Payoff) : 0;
+		}
+		return Sound;
+	}
+	/** The sound assets to play together for a finisher (under /Game/Pressure/Audio). */
+	static TArray<FString> FinisherSoundNames(const FFinisherSound& Sound)
+	{
+		TArray<FString> Names;
+		if (Sound.Special >= 0)
+		{
+			Names.Add(FString::Printf(TEXT("S_FinSpecial_%d"), Sound.Special));
+		}
+		else if (Sound.Theme >= 0)
+		{
+			Names.Add(FString::Printf(TEXT("S_FinTheme_%d"), Sound.Theme));
+			Names.Add(FString::Printf(TEXT("S_FinShape_%d"), Sound.Shape));
+			Names.Add(FString::Printf(TEXT("S_FinEffect_%d"), Sound.Effect));
+		}
+		return Names;
 	}
 
 	/** The short path description under the title as it builds. */

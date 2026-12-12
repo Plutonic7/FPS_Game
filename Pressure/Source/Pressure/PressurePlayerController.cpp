@@ -3,6 +3,7 @@
 #include "PressurePlayerController.h"
 #include "Combat/PressurePlayerState.h"
 #include "PressureMatchSubsystem.h"
+#include "Weapons/PressureTarget.h"
 #include "PressureShip.h"
 #include "PressureShipHUD.h"
 #include "PressureHUD.h"
@@ -357,6 +358,18 @@ void APressurePlayerController::Interact()
 		{
 			HUD->ToggleStorage(); // looking only: nothing for the server to do
 		}
+	}
+	else if (APressureTarget* Dummy = APressureTarget::FindInReach(GetPawn()))
+	{
+		ServerToggleDummy(Dummy);
+	}
+}
+
+void APressurePlayerController::ServerToggleDummy_Implementation(APressureTarget* Dummy)
+{
+	if (Dummy && APressureTarget::FindInReach(GetPawn()) == Dummy)
+	{
+		Dummy->ServerToggleShooting();
 	}
 }
 

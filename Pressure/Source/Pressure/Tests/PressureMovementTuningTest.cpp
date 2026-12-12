@@ -150,4 +150,25 @@ bool FWallRunNoRegrabAfterKick::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBunnyHopOnSlope, "Pressure.Movement.Hop.SlopeDoesNotTrap", TuningFlags)
+bool FBunnyHopOnSlope::RunTest(const FString&)
+{
+	// Flat ground: horizontal speed is carried over exactly, Z is the jump.
+	const FVector Flat = UPressureMovementComponent::HopVelocity(FVector(800.f, 100.f, -300.f), FVector::UpVector, 600.f);
+	TestEqual(TEXT("flat: X kept"), static_cast<double>(Flat.X), 800.0);
+	TestEqual(TEXT("flat: Y kept"), static_cast<double>(Flat.Y), 100.0);
+	TestEqual(TEXT("flat: Z is the jump"), static_cast<double>(Flat.Z), 600.0);
+
+	// A 40 degree slope rising in +X, hit at speed. The old hop (just Z = JumpZ) still pointed into the slope, which re-landed every sweep.
+	const float Angle = FMath::DegreesToRadians(40.f);
+	const FVector Normal(-FMath::Sin(Angle), 0.f, FMath::Cos(Angle));
+	const FVector Old(800.f, 0.f, 600.f);
+	TestTrue(TEXT("the old hop points into the slope"), FVector::DotProduct(Old, Normal) < 0.f);
+	const FVector Hop = UPressureMovementComponent::HopVelocity(FVector(800.f, 0.f, -300.f), Normal, 600.f);
+	TestTrue(TEXT("the new hop never points into the slope"), FVector::DotProduct(Hop, Normal) >= -0.01f);
+	TestTrue(TEXT("and it keeps going up the slope, not stalled"), Hop.X > 0.f && Hop.Z > 0.f);
+	TestTrue(TEXT("no speed is added"), Hop.Size() <= Old.Size() + 0.01f);
+	return true;
+}
+
 #endif

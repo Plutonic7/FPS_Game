@@ -51,6 +51,7 @@ private:
 	UHorizontalBox* BuildFrame(const FText& Label);
 
 	UFUNCTION() void HandleSlider(float Value);
+	UFUNCTION() void HandleSliderGrab();
 	UFUNCTION() void HandleCheck(bool bIsChecked);
 	UFUNCTION() void HandleCombo(FString SelectedItem, ESelectInfo::Type SelectionType);
 	UFUNCTION() void HandleKey(FInputChord SelectedKey);

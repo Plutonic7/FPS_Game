@@ -99,6 +99,7 @@ void UPressureSettingRow::InitSlider(const FText& Label, FName InProperty, float
 	Slider->SetSliderBarColor(FLinearColor::White);
 	Slider->SetSliderHandleColor(FLinearColor::White);
 	Slider->OnValueChanged.AddDynamic(this, &UPressureSettingRow::HandleSlider);
+	Slider->OnMouseCaptureBegin.AddDynamic(this, &UPressureSettingRow::HandleSliderGrab);
 	SliderBox->AddChild(Slider);
 	Row->AddChildToHorizontalBox(SliderBox)->SetVerticalAlignment(VAlign_Center);
 
@@ -127,7 +128,10 @@ void UPressureSettingRow::InitCheck(const FText& Label, FName InProperty)
 		.SetUncheckedPressedImage(Box(RedDark, FLinearColor::White, 2.f, CheckSize))
 		.SetCheckedImage(Box(Red, FLinearColor::White, 2.f, CheckSize))
 		.SetCheckedHoveredImage(Box(FLinearColor(1.f, 0.2f, 0.12f), FLinearColor::White, 2.f, CheckSize))
-		.SetCheckedPressedImage(Box(RedDark, FLinearColor::White, 2.f, CheckSize));
+		.SetCheckedPressedImage(Box(RedDark, FLinearColor::White, 2.f, CheckSize))
+		.SetHoveredSound(UiSound(false))
+		.SetCheckedSound(UiSound(true))
+		.SetUncheckedSound(UiSound(true));
 	Check->SetWidgetStyle(CheckStyle);
 	Check->OnCheckStateChanged.AddDynamic(this, &UPressureSettingRow::HandleCheck);
 	UHorizontalBoxSlot* CheckSlot = Row->AddChildToHorizontalBox(Check);
@@ -244,6 +248,14 @@ void UPressureSettingRow::UpdateValueText(float Value)
 	if (ValueText)
 	{
 		ValueText->SetText(FText::AsNumber(Value, &FNumberFormattingOptions().SetMinimumFractionalDigits(Decimals).SetMaximumFractionalDigits(Decimals)));
+	}
+}
+
+void UPressureSettingRow::HandleSliderGrab()
+{
+	if (FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().PlaySound(UiSound(true));
 	}
 }
 

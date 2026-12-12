@@ -19,6 +19,12 @@ class PRESSURE_API APressureTarget : public AActor
 public:
 	APressureTarget();
 
+	/** The dummy you are looking at within reach, for the E key (2026-12-11). */
+	static APressureTarget* FindInReach(const APawn* Pawn);
+	bool IsShooting() const { return bShooting; }
+	/** Server: blades on or off. They start off. */
+	void ServerToggleShooting();
+
 	float GetHealth() const { return Health; }
 	bool IsDown() const { return Health <= 0.f; }
 
@@ -32,10 +38,13 @@ private:
 	void OnRep_Hits();
 	UFUNCTION()
 	void OnRep_Health();
+	UFUNCTION()
+	void OnRep_Shooting();
 	void ServerShoot();
 
 	UPROPERTY(ReplicatedUsing=OnRep_Health) float Health = 350.f;
 
+	UPROPERTY(ReplicatedUsing=OnRep_Shooting) bool bShooting = false;
 	UPROPERTY(Replicated) float LastDamage = 0.f;
 	UPROPERTY(ReplicatedUsing=OnRep_Hits) int32 Hits = 0;
 	float SinceHit = 100.f;
@@ -44,6 +53,7 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Head;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> Number;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> StateLabel;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Calm;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Flash;
 };

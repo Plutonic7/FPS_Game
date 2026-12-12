@@ -180,17 +180,45 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 	}
 	const UPressureMovementComponent* Move = Me->GetPressureMovement();
 
-	// ---- movement fills D to C
+	// ---- movement fills D to C, and shows a word for each move at D and C only
 	const bool bNow[] = { Move->IsWallRunning(), Move->IsSliding(), Move->IsGrappling() };
 	const bool bLatched = bNow[2] && !bWasMoving[2];
-	for (int32 i = 0; i < static_cast<int32>(EPressureMoveKind::Count); ++i)
+	for (int32 i = 0; i < FPressureRules::NumHeldMoves; ++i)
 	{
 		if (bNow[i])
 		{
-			State.Move(static_cast<EPressureMoveKind>(i), DeltaTime, !bWasMoving[i]);
+			const EPressureMoveKind Kind = static_cast<EPressureMoveKind>(i);
+			State.Move(Kind, DeltaTime, !bWasMoving[i]);
+			if (!bWasMoving[i] && FPressureRules::ShowsMoveWords(State.Rank))
+			{
+				ClientFeed(EPressureWeapon::Shoto, 1, false, FPressureRules::MoveWord(Kind));
+			}
 		}
 		bWasMoving[i] = bNow[i];
 	}
+	const bool bDashNow = Move->IsDashing();
+	if (bDashNow && !bWasDashing)
+	{
+		OnMoveEvent(EPressureMoveKind::Dash);
+	}
+	bWasDashing = bDashNow;
+	const bool bMantling = Move->IsMantling();
+	if (bMantling && !bWasMantling)
+	{
+		OnMoveEvent(EPressureMoveKind::Mantle);
+	}
+	bWasMantling = bMantling;
+	// Speed pays too: nothing under 1000, the full wall-run rate at 1600.
+	const float Fast = FPressureRules::MomentumFraction(Move->Velocity.Size2D());
+	if (Fast > 0.f)
+	{
+		State.Move(EPressureMoveKind::Momentum, DeltaTime * Fast, false);
+	}
+	if (Fast > 0.f && !bWasFast && FPressureRules::ShowsMoveWords(State.Rank))
+	{
+		ClientFeed(EPressureWeapon::Shoto, 1, false, FPressureRules::MoveWord(EPressureMoveKind::Momentum));
+	}
+	bWasFast = Fast > 0.f;
 
 	// ---- grapple step: latching near the last enemy you hurt counts as a hit, with no damage
 	AActor* Victim = LastVictim.Get();
@@ -219,6 +247,7 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 		State.Reset();
 		if (Ended >= 2)
 		{
+			ClientComboFailed();
 			RestoreCooldowns();
 		}
 		else
@@ -445,6 +474,7 @@ void UPressureComboComponent::Finisher(const FPressureStrike& Strike)
 	const bool bParryS = Strike.Trick == EPressureTrick::Parry || Strike.Trick == EPressureTrick::PerfectParry;
 	const EPressureWeapon Payoff = bParryS ? EPressureWeapon::Count : State.Payoff;
 	const FString Word = FPressureRules::FinisherWord(State.Element, State.Shape, Payoff, Strike.bSmacked);
+	const FPressureRules::FFinisherSound Sound = FPressureRules::FinisherSoundFor(State.Element, State.Shape, Payoff, Strike.bSmacked);
 	const bool bHadBoost = bBoost;
 	bBoost = false;
 
@@ -479,7 +509,7 @@ void UPressureComboComponent::Finisher(const FPressureStrike& Strike)
 	}
 	State.Reset();
 	RestoreCooldowns();
-	ClientFinisher(Word, false);
+	ClientFinisher(Word, false, Sound.Theme, Sound.Shape, Sound.Effect, Sound.Special);
 }
 
 void UPressureComboComponent::WeakFinisher(int32 Rank)
@@ -499,7 +529,9 @@ void UPressureComboComponent::WeakFinisher(int32 Rank)
 			Damage(Victim, Dealt, Victim->GetActorLocation(), FVector::UpVector);
 		}
 	}
-	ClientFinisher(FString::Printf(TEXT("WEAK %s"), FPressureRules::ElementWord(State.Element)), true);
+	// Failing at A: the S word it was building, weakened (WEAK TOXIN); at B only the opening weapon is known.
+	const FString Name = Rank == 3 ? FPressureRules::UltimateWord(State.Element, State.Shape) : FString(FPressureRules::ElementWord(State.Element));
+	ClientFinisher(FString::Printf(TEXT("WEAK %s"), *Name), true, -1, -1, -1, -1);
 }
 
 void UPressureComboComponent::Heal(float Amount)
@@ -552,11 +584,24 @@ void UPressureComboComponent::ClientFeed_Implementation(EPressureWeapon Attack, 
 	}
 }
 
-void UPressureComboComponent::ClientFinisher_Implementation(const FString& Word, bool bShatter)
+void UPressureComboComponent::ClientFinisher_Implementation(const FString& Word, bool bShatter, int32 Theme, int32 Shape, int32 Effect, int32 Special)
 {
 	if (APressureHUD* HUD = HudOf(Character()))
 	{
-		HUD->ShowFinisher(Word, bShatter);
+		FPressureRules::FFinisherSound Sound;
+		Sound.Theme = Theme;
+		Sound.Shape = Shape;
+		Sound.Effect = Effect;
+		Sound.Special = Special;
+		HUD->ShowFinisher(Word, bShatter, Sound);
+	}
+}
+
+void UPressureComboComponent::ClientComboFailed_Implementation()
+{
+	if (APressureHUD* HUD = HudOf(Character()))
+	{
+		HUD->PlayCombatSound(TEXT("Combat/S_ComboFail"));
 	}
 }
 
@@ -600,4 +645,29 @@ void UPressureComboComponent::MulticastCyclone_Implementation(AActor* Target)
 	}
 	OrbitTarget = Target;
 	OrbitLeft = FPressureRules::UltimateWindUp;
+}
+
+void UPressureComboComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	const APressureCharacter* Me = Character();
+	if (GetOwner()->HasAuthority() && Me && Me->GetPressureMovement())
+	{
+		Me->GetPressureMovement()->OnMoveEvent.AddUObject(this, &UPressureComboComponent::OnMoveEvent);
+	}
+}
+
+void UPressureComboComponent::OnMoveEvent(EPressureMoveKind Kind)
+{
+	const APressureCharacter* Me = Character();
+	if (!Me || Me->IsDead())
+	{
+		return;
+	}
+	State.Move(Kind, FPressureRules::BurstSeconds(Kind), true);
+	if (FPressureRules::ShowsMoveWords(State.Rank))
+	{
+		ClientFeed(EPressureWeapon::Shoto, 1, false, FPressureRules::MoveWord(Kind));
+	}
+	Publish();
 }

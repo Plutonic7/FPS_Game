@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Combat/PressureRules.h"
 #include "PressureMovementComponent.generated.h"
 
 /** PRESSURE's custom movement modes (used with MOVE_Custom). */
@@ -51,12 +52,17 @@ enum class EPressureMovementMode : uint8
  *  bits are used: hop, slide, dash, grapple). Timed state is saved in each move and restored on
  *  replay; see FSavedMove_Pressure in the .cpp. Slide/wall-run approach adapted from delgoodie/Zippy (MIT).
  */
+/** Server only: a jump or hop worth combo points (a double jump, a wall bounce, a slide-hop). */
+DECLARE_MULTICAST_DELEGATE_OneParam(FPressureMoveEvent, EPressureMoveKind);
+
 UCLASS()
 class PRESSURE_API UPressureMovementComponent : public UCharacterMovementComponent
 {
 	GENERATED_BODY()
 
 public:
+	FPressureMoveEvent OnMoveEvent;
+
 	UPressureMovementComponent();
 
 	// ---------------------------------------------------------------- air / jump
@@ -377,6 +383,25 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Pressure") bool IsSliding() const;
 	UFUNCTION(BlueprintPure, Category="Pressure") bool IsWallRunning() const;
+	/**
+	 *  The HUD cue: you are in the air, fast enough and high enough, and a runnable wall is close on one side
+	 *  (up to PromptReachScale x the latch distance). Steering is not needed. OutFraction: 0 at the far edge, 1 at latch distance.
+	 */
+	bool CouldWallRunSoon(bool& bOutRight, float& OutFraction) const;
+	/**
+	 *  The velocity of a bunny hop off a surface with this normal: straight up at JumpZ, keeping horizontal speed exactly on flat ground.
+	 *  On a slope it also drops any part that still points into the slope. The engine counts any hit on walkable ground as a landing,
+	 *  even while rising, so a hop that pointed into the slope landed again every sweep and held you on it while jump was held.
+	 */
+	static FVector HopVelocity(const FVector& Velocity, const FVector& SurfaceNormal, float JumpZ)
+	{
+		FVector Out = Velocity;
+		Out.Z = JumpZ;
+		const float Into = FVector::DotProduct(Out, SurfaceNormal);
+		return Into < 0.f ? Out - SurfaceNormal * Into : Out;
+	}
+	static constexpr float PromptReachScale = 3.f;
+	static float WallPromptFraction(float Distance, float LatchReach, float PromptReach) { return FMath::Clamp((PromptReach - Distance) / FMath::Max(PromptReach - LatchReach, 1.f), 0.f, 1.f); }
 	UFUNCTION(BlueprintPure, Category="Pressure") bool IsMantling() const;
 	UFUNCTION(BlueprintPure, Category="Pressure") bool IsOnMonkeyBar() const;
 	/** True while wall running on a wall to the right (for camera tilt). */

@@ -131,4 +131,53 @@ bool FArsenalRocketSelf::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalPullout, "Pressure.Arsenal.Pullout", ArsenalFlags)
+bool FArsenalPullout::RunTest(const FString&)
+{
+	using R = FPressureArsenalRules;
+	TestEqual(TEXT("firing opens on the switch time"), R::SwitchTime, 0.2f);
+	TestTrue(TEXT("the flourish outlasts the switch"), R::PulloutTime > R::SwitchTime);
+	const int32 Count = static_cast<int32>(EPressureWeapon::Count);
+	for (int32 i = 0; i < Count; ++i)
+	{
+		const EPressureWeapon W = static_cast<EPressureWeapon>(i);
+		const R::FPulloutPose Start = R::PulloutPose(W, 0.f);
+		const R::FPulloutPose End = R::PulloutPose(W, 1.f);
+		TestTrue(TEXT("every weapon starts displaced"), !Start.Offset.IsNearlyZero());
+		TestTrue(TEXT("every weapon ends at rest"), End.Offset.IsNearlyZero(0.01f) && End.Rotation.IsNearlyZero(0.01f));
+		// Each weapon's draw is its own: no two share a pose a tenth of the way in.
+		for (int32 j = i + 1; j < Count; ++j)
+		{
+			const R::FPulloutPose Other = R::PulloutPose(static_cast<EPressureWeapon>(j), 0.1f);
+			const R::FPulloutPose Mine = R::PulloutPose(W, 0.1f);
+			TestTrue(TEXT("draws differ"), !Mine.Offset.Equals(Other.Offset, 1.f) || !Mine.Rotation.Equals(Other.Rotation, 1.f));
+		}
+	}
+	// Firing motions: every weapon returns to rest, and the whip really swings.
+	for (int32 i = 0; i < Count; ++i)
+	{
+		const EPressureWeapon Fired = static_cast<EPressureWeapon>(i);
+		TestTrue(TEXT("a shot starts at rest"), R::FireSwingPose(Fired, 0.f).Offset.IsNearlyZero(0.01f));
+		TestTrue(TEXT("a shot ends at rest"), R::FireSwingPose(Fired, 1.f).Offset.IsNearlyZero(0.01f) && R::FireSwingPose(Fired, 1.f).Rotation.IsNearlyZero(0.01f));
+		TestTrue(TEXT("a shot takes some time"), R::FireSwingTime(Fired) > 0.05f);
+	}
+	TestTrue(TEXT("the whip swings wide"), R::FireSwingPose(EPressureWeapon::ChainWhip, 0.45f).Offset.Size() > 30.f && FMath::Abs(R::FireSwingPose(EPressureWeapon::ChainWhip, 0.65f).Rotation.Yaw) > 50.f);
+	TestTrue(TEXT("a gun only kicks"), R::FireSwingPose(EPressureWeapon::Shotgun, 0.25f).Offset.Size() < 10.f);
+	TestTrue(TEXT("knives flick twice"), FMath::Abs(R::PulloutPose(EPressureWeapon::Knives, 0.f).Rotation.Roll) >= 720.f);
+	TestTrue(TEXT("coin tosses over twice"), FMath::Abs(R::PulloutPose(EPressureWeapon::Coin, 0.f).Rotation.Pitch) >= 720.f);
+	// Eases out with a small overshoot, never wildly past rest.
+	for (int32 i = 0; i < Count; ++i)
+	{
+		const float Over = R::PulloutStyle(static_cast<EPressureWeapon>(i)).Overshoot;
+		TestTrue(TEXT("eased out"), R::PulloutEase(0.5f, Over) > 0.7f);
+		float Peak = 0.f;
+		for (int32 s = 0; s <= 20; ++s)
+		{
+			Peak = FMath::Max(Peak, R::PulloutEase(s / 20.f, Over));
+		}
+		TestTrue(TEXT("overshoot stays small"), Peak < 1.25f);
+	}
+	return true;
+}
+
 #endif

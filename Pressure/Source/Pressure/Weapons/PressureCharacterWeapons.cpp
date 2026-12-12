@@ -37,18 +37,6 @@ namespace
 	constexpr float LoadoutRequestWindow = 10.f; // seconds after spawn the server accepts a carried loadout
 }
 
-void APressureCharacter::BeginPlayWeapons()
-{
-	auto LoadIfPresent = [](const TCHAR* Package) -> UAnimSequenceBase*
-	{
-		return FPackageName::DoesPackageExist(Package) ? LoadObject<UAnimSequenceBase>(nullptr, Package) : nullptr;
-	};
-	LoadedPunches = {
-		LoadIfPresent(TEXT("/Game/Pressure/Animations/A_Punch")),
-		LoadIfPresent(TEXT("/Game/Pressure/Animations/A_PunchLeft")),
-		LoadIfPresent(TEXT("/Game/Pressure/Animations/A_PunchOverhead")) };
-}
-
 void APressureCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
@@ -244,7 +232,10 @@ void APressureCharacter::ServerLaunch(const FVector& Velocity)
 	if (IsLocallyControlled() || !GetController())
 	{
 		GetPressureMovement()->StopReel();
-		LaunchCharacter(Velocity, true, true);
+		{
+			TGuardValue<bool> Own(bOwnLaunch, true); // ours, not a jump pad's
+			LaunchCharacter(Velocity, true, true);
+		}
 		return;
 	}
 	PendingLaunch = FVector(FVector_NetQuantize(Velocity));
@@ -254,7 +245,10 @@ void APressureCharacter::ServerLaunch(const FVector& Velocity)
 void APressureCharacter::ClientLaunch_Implementation(FVector_NetQuantize Velocity)
 {
 	GetPressureMovement()->StopReel();
-	LaunchCharacter(Velocity, true, true);
+	{
+		TGuardValue<bool> Own(bOwnLaunch, true); // ours, not a jump pad's
+		LaunchCharacter(Velocity, true, true);
+	}
 	ServerLaunched();
 }
 
@@ -263,7 +257,10 @@ void APressureCharacter::ServerLaunched_Implementation()
 	if (PendingLaunch.IsSet())
 	{
 		GetPressureMovement()->StopReel(); // here, not earlier, so the reel ends on the same move as on their side
-		LaunchCharacter(PendingLaunch.GetValue(), true, true);
+		{
+			TGuardValue<bool> Own(bOwnLaunch, true); // ours, not a jump pad's
+			LaunchCharacter(PendingLaunch.GetValue(), true, true);
+		}
 		PendingLaunch.Reset();
 	}
 }
@@ -411,26 +408,3 @@ void APressureCharacter::MeleePressed()
 	Arsenal->ShotoPressed();
 }
 
-void APressureCharacter::PlaySwing()
-{
-	if (!bAttacking)
-	{
-		PlayPunch();
-	}
-}
-
-void APressureCharacter::PlayPunch()
-{
-	const float Now = GetWorld()->GetTimeSeconds();
-	const int32 Punch = FPressureLoadoutRules::NextPunch(LastPunch, Now - PunchEndTime);
-	if (!LoadedPunches.IsValidIndex(Punch) || !LoadedPunches[Punch])
-	{
-		return;
-	}
-	constexpr float Rate = 1.f; // the standard punch (classes are gone)
-	if (PlayArmClip(LoadedPunches[Punch], Rate, true))
-	{
-		LastPunch = Punch;
-		PunchEndTime = Now + LoadedPunches[Punch]->GetPlayLength() / Rate;
-	}
-}

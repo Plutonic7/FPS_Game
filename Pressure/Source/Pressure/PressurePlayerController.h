@@ -115,5 +115,7 @@ private:
 	void ServerRequestForceStart(bool bNeedReach);
 	UFUNCTION(Server, Reliable)
 	void ServerUseStation(APressureStation* Station);
+	UFUNCTION(Server, Reliable)
+	void ServerToggleDummy(class APressureTarget* Dummy);
 	void OpenMenu();
 };

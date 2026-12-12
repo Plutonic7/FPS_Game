@@ -87,12 +87,15 @@ public:
 	UFUNCTION(Client, Unreliable)
 	void ClientNote(const FString& Text);
 
+	virtual void BeginPlay() override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
 	APressureCharacter* Character() const;
 	void ServerTick(float DeltaTime);
+	/** Server: a movement burst (double jump, dash, mantle, wall bounce, slide-hop) fills D to C and shows its word. */
+	void OnMoveEvent(EPressureMoveKind Kind);
 	void Finisher(const FPressureStrike& Strike);
 	void WeakFinisher(int32 Rank);
 	void Heal(float Amount);
@@ -103,7 +106,10 @@ private:
 	UFUNCTION(Client, Reliable)
 	void ClientFeed(EPressureWeapon Attack, int32 Count, bool bTrick, const FString& Label);
 	UFUNCTION(Client, Reliable)
-	void ClientFinisher(const FString& Word, bool bShatter);
+	void ClientFinisher(const FString& Word, bool bShatter, int32 Theme, int32 Shape, int32 Effect, int32 Special);
+	/** Owner: the combo ran out before reaching the full S word. */
+	UFUNCTION(Client, Unreliable)
+	void ClientComboFailed();
 	UFUNCTION(Client, Reliable)
 	void ClientWarn(float Seconds, const FString& Word);
 	UFUNCTION(Client, Reliable)
@@ -121,6 +127,9 @@ private:
 	uint32 PrevLit = ~0u;
 	float LitChanged = -10.f;
 	bool bWasMoving[static_cast<int32>(EPressureMoveKind::Count)] = {};
+	bool bWasDashing = false;
+	bool bWasMantling = false;
+	bool bWasFast = false;
 
 	struct FVolleyRecord { int32 Fired = 1; int32 Landed = 0; float Extra = 0.f; };
 	TMap<int32, FVolleyRecord> Volleys;

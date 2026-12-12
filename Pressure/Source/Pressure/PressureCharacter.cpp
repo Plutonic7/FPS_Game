@@ -15,6 +15,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Pressure.h"
 #include "PressureGameUserSettings.h"
+#include "PressureAirPuff.h"
 #include "PressureMovementComponent.h"
 #include "PressurePlayerController.h"
 #include "PressureHUD.h"
@@ -242,6 +243,7 @@ const TCHAR* APressureCharacter::SfxAssetName(ESfx Sfx)
 	case ESfx::GrappleRelease: return TEXT("S_GrappleRelease");
 	case ESfx::WallRunLoop:    return TEXT("S_WallRunLoop");
 	case ESfx::BarGrab:        return TEXT("S_BarGrab");
+	case ESfx::JumpPad:        return TEXT("Movement/S_JumpPad");
 	default:                   return TEXT("");
 	}
 }
@@ -275,6 +277,28 @@ void APressureCharacter::OnJumped_Implementation()
 {
 	Super::OnJumped_Implementation();
 	PlaySfx(ESfx::Jump, 0.7f, FMath::FRandRange(0.95f, 1.05f)); // the effort grunt was removed (2026-12-11)
+	if (JumpCurrentCount >= 2) // a double jump (a wall bounce or a hop counts as the first)
+	{
+		const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+		const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+		if (IsLocallyControlled())
+		{
+			APressureAirPuff::Spawn(GetWorld(), Feet, Settings && Settings->bReduceMotion);
+		}
+		if (HasAuthority())
+		{
+			MulticastAirPuff(Feet);
+		}
+	}
+}
+
+void APressureCharacter::MulticastAirPuff_Implementation(FVector_NetQuantize Feet)
+{
+	const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+	if (!IsLocallyControlled())
+	{
+		APressureAirPuff::Spawn(GetWorld(), Feet, Settings && Settings->bReduceMotion);
+	}
 }
 
 bool APressureCharacter::CanJumpWhileFalling() const
@@ -841,4 +865,22 @@ void APressureCharacter::DoJumpEnd()
 
 	// pass StopJumping to the character
 	StopJumping();
+}
+
+void APressureCharacter::LaunchCharacter(FVector LaunchVelocity, bool bXYOverride, bool bZOverride)
+{
+	Super::LaunchCharacter(LaunchVelocity, bXYOverride, bZOverride);
+	if (bOwnLaunch)
+	{
+		return;
+	}
+	// A jump pad: the sound on every machine that sees it, the combo points (D only) on the server.
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		PlaySfx(ESfx::JumpPad, 0.8f);
+	}
+	if (HasAuthority() && GetPressureMovement())
+	{
+		GetPressureMovement()->OnMoveEvent.Broadcast(EPressureMoveKind::JumpPad);
+	}
 }

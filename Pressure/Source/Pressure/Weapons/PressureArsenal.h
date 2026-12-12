@@ -17,7 +17,7 @@ enum class EPressureWeapon : uint8
 	Count UMETA(Hidden)
 };
 
-enum class EPressureFireMode : uint8 { Melee, Hitscan, Projectile, Burst, Axe, Coin, Harpoon, None };
+enum class EPressureFireMode : uint8 { Melee, Hitscan, Projectile, Burst, Axe, Coin, Harpoon, Dash, None };
 
 struct FPressureWeaponSpec
 {
@@ -40,6 +40,105 @@ struct FPressureWeaponSpec
 struct PRESSURE_API FPressureArsenalRules
 {
 	static constexpr float SwitchTime = 0.2f;
+	/**
+	 * The pullout: each weapon has its own draw motion, like a knife flick or a heavy drop, easing out with a small overshoot.
+	 * It plays over PulloutTime (longer than SwitchTime, so the flourish reads); firing is allowed from FireAllowedAfter as before.
+	 */
+	static constexpr float PulloutTime = 0.45f;
+	/** Where the weapon starts relative to rest (From, cm), how it is turned (Tilt, degrees), how many extra turns it spins on
+	 *  its long axis (Roll) and end over end (Flip), and how springy it settles (Overshoot, ~0.8 slow to ~2.2 snappy). */
+	struct FPulloutStyle { FVector From; FRotator Tilt; float RollTurns; float FlipTurns; float Overshoot; };
+	struct FPulloutPose { FVector Offset; FRotator Rotation; };
+	static FPulloutStyle PulloutStyle(EPressureWeapon W)
+	{
+		static const FPulloutStyle Styles[] = {
+			{ {-10, 10, -60}, {0, 0, 0}, 0.f, 1.f, 1.2f },       // Saw: spins end over end like a thrown disc
+			{ {-20, 20, -45}, {-60, 0, 15}, 0.f, 1.f, 1.5f },    // HandCannon: a gunslinger twirl
+			{ {-25, 15, -55}, {-80, 0, 0}, 0.f, 0.f, 2.2f },     // Shotgun: cocked up with a kick
+			{ {-30, 25, -60}, {-90, 10, 0}, 0.f, 0.f, 2.2f },    // SuperShotgun: heavier cock and kick
+			{ {-15, 30, -40}, {-30, -40, 30}, 0.f, 0.f, 1.5f },  // Nailgun: swung in from the right
+			{ {-10, 0, 60}, {60, 0, 0}, 0.f, 0.f, 2.2f },        // RocketArm: dropped from above, bounces
+			{ {-40, 0, -20}, {0, -50, 0}, 0.f, 0.f, 0.8f },      // Railcannon: a slow, smooth slide in
+			{ {-10, 15, -55}, {-30, 0, 0}, 2.f, 0.f, 1.5f },     // Knives: two quick flicks
+			{ {-10, 60, -20}, {0, -90, 0}, 0.f, 0.f, 2.0f },     // ChainWhip: whipped in from the side
+			{ {-10, 10, 50}, {50, 0, -30}, 0.f, 0.f, 1.5f },     // FlameArm: swung down from above
+			{ {-20, 30, -30}, {0, 0, 0}, 0.f, 0.5f, 1.8f },      // Axe: half flip up into the hand
+			{ {0, 10, -60}, {0, 0, 0}, 0.f, 2.f, 1.0f },         // Coin: tossed up, spinning
+			{ {-40, 50, -50}, {-20, -70, 40}, 0.25f, 0.f, 1.5f },// Greatsword: a wide sweep
+			{ {-10, 15, -50}, {0, -30, 0}, 1.f, 0.f, 1.5f },     // Shoto: a quick flick
+			{ {0, 40, -30}, {0, -60, 0}, 0.5f, 0.f, 1.8f },      // Grapple: thrown in with a half turn
+		};
+		static_assert(UE_ARRAY_COUNT(Styles) == static_cast<int32>(EPressureWeapon::Count), "one style per attack");
+		return Styles[FMath::Min<int32>(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1)];
+	}
+	/** 0 at the start of the draw, 1 once settled; overshoots a little past 1 on the way. Alpha 0..1. */
+	static float PulloutEase(float Alpha, float Overshoot)
+	{
+		const float T = FMath::Clamp(Alpha, 0.f, 1.f) - 1.f;
+		return 1.f + (Overshoot + 1.f) * T * T * T + Overshoot * T * T;
+	}
+	/** The weapon's offset and rotation (relative to its rest pose) Alpha of the way through its pullout. Zero at Alpha 1. */
+	static FPulloutPose PulloutPose(EPressureWeapon W, float Alpha)
+	{
+		const FPulloutStyle S = PulloutStyle(W);
+		const float Left = 1.f - PulloutEase(Alpha, S.Overshoot);
+		return { S.From * Left, FRotator(S.Tilt.Pitch * Left - 360.f * S.FlipTurns * Left, S.Tilt.Yaw * Left, S.Tilt.Roll * Left + 360.f * S.RollTurns * Left) };
+	}
+	/** One point on a firing swing: at T (0..1) the weapon is Off cm and Rot degrees from its rest pose. */
+	struct FFireKey { float T; FVector Off; FRotator Rot; };
+	static TArrayView<const FFireKey> FireKeys(EPressureWeapon W)
+	{
+		static const FFireKey Whip[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.22f, {-15, 45, 30}, {25, -60, 35}}, {0.45f, {50, -10, 5}, {-10, 25, -35}},
+			{0.65f, {65, -50, -10}, {0, 70, -50}}, {1.f, {0, 0, 0}, {0, 0, 0}} };                    // a flail: wound up high, cracked out, swept across
+		static const FFireKey Slash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {-10, 35, 15}, {10, -45, 25}}, {0.5f, {40, -30, -5}, {-5, 60, -40}},
+			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Shoto: a cross-body cut
+		static const FFireKey Lunge[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {-30, 0, 0}, {15, 0, 0}}, {0.5f, {80, 0, 0}, {-8, 0, 0}},
+			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Greatsword: drawn back, thrust through
+		static const FFireKey Chop[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-10, 10, 45}, {60, 0, 0}}, {0.55f, {40, 0, -25}, {-55, 0, 0}},
+			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Axe: raised, then brought down
+		static const FFireKey Flick[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-8, 10, -5}, {5, 0, 30}}, {0.55f, {25, 0, 5}, {-3, 0, -30}},
+			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Knives: a wrist flick
+		static const FFireKey Recoil[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {-6, 0, 1}, {4, 0, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		switch (W)
+		{
+		case EPressureWeapon::ChainWhip:   return Whip;
+		case EPressureWeapon::Shoto:       return Slash;
+		case EPressureWeapon::Greatsword:  return Lunge;
+		case EPressureWeapon::Axe:         return Chop;
+		case EPressureWeapon::Knives:      return Flick;
+		default:                           return Recoil;
+		}
+	}
+	/** Seconds the firing motion takes. */
+	static float FireSwingTime(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::ChainWhip:   return 0.6f;
+		case EPressureWeapon::Axe:         return 0.5f;
+		case EPressureWeapon::Shoto:       return 0.32f;
+		case EPressureWeapon::Greatsword:  return 0.28f;
+		case EPressureWeapon::Knives:      return 0.22f;
+		default:                           return 0.14f;
+		}
+	}
+	/** Where the weapon is Alpha (0..1) of the way through its firing motion, relative to rest. Zero at 0 and at 1. */
+	static FPulloutPose FireSwingPose(EPressureWeapon W, float Alpha)
+	{
+		const TArrayView<const FFireKey> Keys = FireKeys(W);
+		const float A = FMath::Clamp(Alpha, 0.f, 1.f);
+		for (int32 i = 0; i + 1 < Keys.Num(); ++i)
+		{
+			if (A <= Keys[i + 1].T)
+			{
+				const float F = FMath::SmoothStep(0.f, 1.f, (A - Keys[i].T) / FMath::Max(Keys[i + 1].T - Keys[i].T, KINDA_SMALL_NUMBER));
+				return { FMath::Lerp(Keys[i].Off, Keys[i + 1].Off, F),
+					FRotator(FMath::Lerp(Keys[i].Rot.Pitch, Keys[i + 1].Rot.Pitch, F), FMath::Lerp(Keys[i].Rot.Yaw, Keys[i + 1].Rot.Yaw, F),
+						FMath::Lerp(Keys[i].Rot.Roll, Keys[i + 1].Rot.Roll, F)) };
+			}
+		}
+		return { FVector::ZeroVector, FRotator::ZeroRotator };
+	}
 	static constexpr float FireAllowedAfter = 0.12f;
 	static constexpr float DamagePerCharge = 100.f;
 	/** A charge comes back this often, so empty weapons recover even without landing damage. */
