@@ -470,6 +470,7 @@ void UPressureMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaS
 	}
 	UpdateGrapple(DeltaSeconds);
 	UpdateReel();
+	UpdateDashChase(DeltaSeconds);
 
 	// In the air: a bar at your head comes first, then a ledge in front (mantle), then a wall beside
 	// you (wall run).
@@ -1220,8 +1221,41 @@ FVector UPressureMovementComponent::ComputeDashHorizontalVelocity(const FVector&
 	return DashDir * Speed;
 }
 
+void UPressureMovementComponent::UpdateDashChase(float DeltaSeconds)
+{
+	const AActor* Target = DashChase.Get();
+	if (!Target)
+	{
+		return;
+	}
+	// Fly straight at the target's feet (where my feet would land), re-aiming every tick; on arrival bounce off, away and up, at a fraction of the grapple's.
+	const FVector Loc = UpdatedComponent->GetComponentLocation();
+	FVector Origin, Extent;
+	Target->GetActorBounds(true, Origin, Extent);
+	const FVector Aim(Origin.X, Origin.Y, Origin.Z - Extent.Z + CapsuleHalfHeight());
+	const FVector To = Aim - Loc;
+	DashChaseTime -= DeltaSeconds;
+	if (To.Size() < GrappleReleaseDistance || DashChaseTime <= 0.f || !PressureCombat::IsAlive(Target))
+	{
+		if (To.Size() < GrappleReleaseDistance)
+		{
+			FVector Away = -To.GetSafeNormal2D();
+			if (Away.IsNearlyZero()) { Away = -UpdatedComponent->GetForwardVector().GetSafeNormal2D(); }
+			Velocity = Away * GrappleBounceAway * HomingBounceScale + FVector::UpVector * GrappleBounceUp * HomingBounceScale;
+			SetMovementMode(MOVE_Falling);
+			DashTimeRemaining = 0.f;
+		}
+		DashChase = nullptr;
+		return;
+	}
+	Velocity = To.GetSafeNormal() * HomingDashSpeed;
+	DashTimeRemaining = FMath::Max(DashTimeRemaining, 0.05f);
+	if (IsMovingOnGround() && Velocity.Z > 0.f) { SetMovementMode(MOVE_Falling); }
+}
+
 void UPressureMovementComponent::PerformDash()
 {
+	DashChase = nullptr;
 	// Replays after a server correction re-run the dash but mustn't spend another charge.
 	if (!CharacterOwner->bClientUpdating)
 	{
@@ -1242,6 +1276,7 @@ void UPressureMovementComponent::PerformDash()
 		const FVector Look = (Controller ? Controller->GetControlRotation() : Me->GetActorRotation()).Vector();
 		if (const AActor* Target = PressureCombat::AimedEnemy(Me, Eye, Look, bHoming ? HomingDegrees : DashAssistDegrees, DashAssistRange))
 		{
+			if (bHoming) { DashChase = Target; DashChaseTime = 0.8f; }
 			const FVector To = (Target->GetActorLocation() - UpdatedComponent->GetComponentLocation()).GetSafeNormal2D();
 			if (!To.IsNearlyZero()) { DashDir = To; }
 		}
@@ -1251,9 +1286,12 @@ void UPressureMovementComponent::PerformDash()
 
 	// Horizontal only: vertical speed is left exactly as it was (no hop on the ground, no
 	// change to your arc in the air).
-	const FVector Horizontal = ComputeDashHorizontalVelocity(DashDir);
-	Velocity.X = Horizontal.X;
-	Velocity.Y = Horizontal.Y;
+	if (!DashChase.IsValid())
+	{
+		const FVector Horizontal = ComputeDashHorizontalVelocity(DashDir);
+		Velocity.X = Horizontal.X;
+		Velocity.Y = Horizontal.Y;
+	}
 	DashTimeRemaining = DashDuration;
 
 	// Dashing off a wall leaves the wall run (the wall run would otherwise flatten the dash

@@ -245,6 +245,16 @@ public:
 	void ClearHoming() { HomingUntil = 0.f; }
 	bool HomingActive() const { return GetWorld() && GetWorld()->GetTimeSeconds() < HomingUntil; }
 	float HomingUntil = 0.f;
+	float HomingRemaining() const { return GetWorld() ? FMath::Max(0.f, HomingUntil - GetWorld()->GetTimeSeconds()) : 0.f; }
+
+	/** A homing dash flies at the target's feet at this speed, then bounces off with this fraction of the grapple's bounce. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="CentimetersPerSecond"))
+	float HomingDashSpeed = 2600.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash")
+	float HomingBounceScale = 0.5f;
+	TWeakObjectPtr<const AActor> DashChase;
+	float DashChaseTime = 0.f;
+	void UpdateDashChase(float DeltaSeconds);
 	/** Dash burst speed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="CentimetersPerSecond"))
 	float DashSpeed = 750.f;

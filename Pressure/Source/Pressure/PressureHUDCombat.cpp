@@ -735,7 +735,10 @@ void APressureHUD::DrawDashHoming(const APressureCharacter& Me)
 		}
 		if (bBest)
 		{
-			Text(TEXT("HOMING"), P.X, P.Y + R + S(6.f), S(11.f), Ink, 1);
+			// Three quick pulses in the last second before it expires.
+			const float Left = Move->HomingRemaining();
+			const float Beat = Left < 1.f ? FMath::Pow(FMath::Abs(FMath::Sin(Left * UE_PI * 3.f)), 2.f) : 0.f;
+			Text(TEXT("DASH"), P.X, P.Y + R + S(6.f), S(11.f + 5.f * Beat), HudWithAlpha(HudParryGreen, Alpha * (0.7f + 0.3f * Beat)), 1);
 		}
 	};
 	if (bActive)
@@ -979,7 +982,7 @@ void APressureHUD::DrawVitals()
 		if (bCurrent)
 		{
 			// The held weapon: a green line under its name. Just picked: a flash across the slot and its frame pops outward once.
-			const FVector2D L0 = P(290.f + dx, 238.f), L1 = P(414.f + dx, 238.f);
+			const FVector2D L0 = P(290.f + dx, 274.f), L1 = P(414.f + dx, 274.f);
 			DrawLine(L0.X, L0.Y, L1.X, L1.Y, HudWithAlpha(HudParryGreen, 0.25f), FMath::Max(5.f, S(6.f)));
 			DrawLine(L0.X, L0.Y, L1.X, L1.Y, HudParryGreen, FMath::Max(2.f, S(2.5f)));
 			const float Age = Arsenal->GetSwitchAge() / FPressureArsenalRules::PulloutTime;
