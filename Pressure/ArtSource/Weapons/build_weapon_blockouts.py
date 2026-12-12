@@ -53,6 +53,28 @@ class Weapon:
             bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=1.0, radius2=0.0, depth=1.0, location=loc)
             scale = (size[1], size[1], size[0])
             rot = (rot[0], rot[1] + 90.0, rot[2])
+        elif kind == "torus":  # a chain link: lies in the XY plane, major radius size[0], stretched along X by size[1]
+            bpy.ops.mesh.primitive_torus_add(major_radius=1.0, minor_radius=0.2, major_segments=14, minor_segments=6, location=loc)
+            scale = (size[0] * size[1], size[0], size[0])
+        elif kind == "poly":  # a flat outline in the XZ plane (size[0] = [(x, z), ...]) given thickness size[1] along Y
+            import bmesh
+            mesh = bpy.data.meshes.new("poly")
+            obj = bpy.data.objects.new("poly", mesh)
+            bpy.context.collection.objects.link(obj)
+            bm = bmesh.new()
+            face = bm.faces.new([bm.verts.new((x, -size[1] / 2.0, z)) for x, z in size[0]])
+            out = bmesh.ops.extrude_face_region(bm, geom=[face])
+            for v in [g for g in out["geom"] if isinstance(g, bmesh.types.BMVert)]:
+                v.co.y += size[1]
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            bm.to_mesh(mesh)
+            bm.free()
+            for o in bpy.context.selected_objects:
+                o.select_set(False)
+            obj.select_set(True)
+            bpy.context.view_layer.objects.active = obj
+            scale = (1.0, 1.0, 1.0)
+            rot = (0, 0, 0)
         elif kind == "ball":
             bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=1.0, location=loc)
             scale = size
@@ -69,6 +91,8 @@ class Weapon:
     def cylz(self, loc, length, radius, rot=(0, 0, 0), slot="body"): self._add("cylz", loc, (length, radius), rot, slot)
     def disc(self, loc, thickness, radius, rot=(0, 0, 0), slot="body"): self._add("cyly", loc, (thickness, radius), rot, slot)
     def cone(self, loc, length, radius, rot=(0, 0, 0), slot="body"): self._add("cone", loc, (length, radius), rot, slot)
+    def link(self, loc, radius, stretch, rot=(0, 0, 0), slot="body"): self._add("torus", loc, (radius, stretch), rot, slot)
+    def poly(self, points, thickness, slot="body"): self._add("poly", (0, 0, 0), (points, thickness), (0, 0, 0), slot)
     def ball(self, loc, radius, slot="body"): self._add("ball", loc, (radius, radius, radius), (0, 0, 0), slot)
 
     def join(self):
@@ -159,30 +183,35 @@ def knives(w):
 
 
 def chain_whip(w):
-    # A kusarigama (2026-12-12, after the "Magpie kusarigama" reference): a thick black handle, a big crescent sickle on a round head,
-    # a gold pommel ring, a long chain from it and a heavy round iron weight. "body" = metal black, "trim" = gold accents.
+    # A kusarigama (2026-12-12, after the "Magpie kusarigama" reference): a thick black handle, a broad crescent sickle on a round head,
+    # a gold pommel ring, a long chain of round links hanging in a loop, and a heavy round iron weight. "body" = metal black, "trim" = gold accents.
     w.cyl((0.06, 0, 0), 0.34, 0.026)  # the handle
-    w.cyl((-0.02, 0, 0), 0.03, 0.03, slot="trim")  # a gold band near the pommel
-    w.cyl((0.2, 0, 0), 0.026, 0.03, slot="trim")  # and one under the head
-    w.ball((0.235, 0, 0.0), 0.038)  # the round head
-    w.disc((-0.115, 0, 0), 0.008, 0.034, slot="trim")  # the pommel ring
-    x, z, theta = 0.235, 0.03, 72.0  # the sickle: a broad crescent that rises from the head and hooks back over the handle
-    for i in range(11):
-        seg = 0.036
-        a = math.radians(theta)
-        cx, cz = x + math.cos(a) * seg * 0.5, z + math.sin(a) * seg * 0.5
-        width = 0.052 - 0.0042 * i
-        w.box((cx, 0, cz), (seg * 1.08, 0.01, width), rot=(0, -theta, 0))
-        w.box((cx, 0, cz), (seg * 1.08, 0.0108, 0.006), rot=(0, -theta, 0), slot="trim")  # a thin gold line down the blade's spine
-        x, z = x + math.cos(a) * seg, z + math.sin(a) * seg
-        theta += 13.0
-    w.cone((x - 0.012, 0, z - 0.004), 0.04, 0.011, rot=(0, -theta, 0))  # the point
-    for i in range(18):  # the chain, in a loose hanging loop from the pommel; links overlap, flat then edge-on, all black
-        t = i / 17.0
-        w.box((-0.125 + 0.7 * t, 0, -0.01 - 0.18 * math.sin(t * math.pi * 0.85)), (0.05, 0.02, 0.02) if i % 2 == 0 else (0.05, 0.02, 0.026),
-              (0, 0, 0) if i % 2 == 0 else (90, 0, 0))
-    w.ball((0.58, 0, -0.17), 0.058)  # the weight, a heavy black ball
-    w.disc((0.58, 0, -0.17), 0.012, 0.059, slot="trim")  # with a gold band round its middle
+    w.cyl((-0.025, 0, 0), 0.028, 0.0295, slot="trim")  # a gold band near the pommel
+    w.cyl((0.2, 0, 0), 0.03, 0.031, slot="trim")  # the gold collar under the head
+    w.ball((0.235, 0, 0.0), 0.04)  # the round head the blade grows from
+    w.disc((-0.12, 0, 0), 0.01, 0.032, slot="trim")  # the pommel ring
+    # the sickle: one solid crescent that rises from the head and hooks back over the handle; wide at the root, narrowing to a point
+    cx, cz, Ro, sweep = 0.085, 0.03, 0.15, 150.0
+    outer, inner, spine_o, spine_i = [], [], [], []
+    for i in range(17):
+        t = i / 16.0
+        a = math.radians(sweep * t)
+        ri = Ro - 0.062 * (1.0 - t) ** 0.8
+        outer.append((cx + Ro * math.cos(a), cz + Ro * math.sin(a)))
+        inner.append((cx + ri * math.cos(a), cz + ri * math.sin(a)))
+        if t < 0.8:
+            spine_o.append((cx + Ro * math.cos(a), cz + Ro * math.sin(a)))
+            spine_i.append((cx + (Ro - 0.008) * math.cos(a), cz + (Ro - 0.008) * math.sin(a)))
+    w.poly(outer + inner[::-1], 0.012)
+    w.poly(spine_o + spine_i[::-1], 0.0135, "trim")  # a thin gold line along the blade's back
+    for i in range(30):  # the chain: round links, alternately flat and edge-on, hanging in a loose loop from the pommel
+        t = i / 29.0
+        x = -0.135 + 0.72 * t
+        z = -0.012 - 0.16 * math.sin(t * math.pi * 0.9)
+        slope = math.degrees(math.atan2(-0.16 * math.pi * 0.9 * math.cos(t * math.pi * 0.9), 0.72))
+        w.link((x, 0, z), 0.0145, 1.45, (90.0 if i % 2 else 0.0, -slope, 0.0))
+    w.ball((0.6, 0, -0.105), 0.06)  # the weight, a heavy black ball
+    w.disc((0.6, 0, -0.105), 0.012, 0.061, slot="trim")  # with a gold band round its middle
 
 
 def flame_arm(w):
