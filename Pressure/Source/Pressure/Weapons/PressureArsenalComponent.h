@@ -154,6 +154,7 @@ private:
 	TWeakObjectPtr<APressureProjectile> OutAxe; // server only
 
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ViewBlock;   // first person placeholder
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BackSword;    // the sheathed Shoto, until it is pinned to the spine
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BodyBlock;   // what opponents see
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> SickleView;  // the kusarigama's sickle, thrown out on its chain
 	UPROPERTY(Transient) TObjectPtr<class UInstancedStaticMeshComponent> ChainView; // the chain from your hand to the sickle: a row of black links

@@ -175,8 +175,8 @@ void UPressureArsenalComponent::BeginPlay()
 		Sheathed->SetCastShadow(false);
 		Sheathed->SetOwnerNoSee(true);
 		Sheathed->SetupAttachment(Owner->GetRootComponent());
-		Sheathed->SetRelativeLocationAndRotation(FVector(-16.f, 14.f, 48.f), FRotationMatrix::MakeFromX(FVector(-0.12f, -0.5f, -0.85f)).Rotator());
 		Sheathed->RegisterComponent();
+		BackSword = Sheathed; // pinned to the spine once the skeleton has a pose (see TickComponent)
 	}
 	// The kusarigama's throw: the sickle (its own mesh) and a chain to it, both hidden until the weapon is used.
 	{
@@ -634,6 +634,23 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	if (!Owner)
 	{
 		return;
+	}
+	if (BackSword)
+	{
+		USkeletalMeshComponent* Body = Owner->GetMesh();
+		const FName Bone = Body->GetBoneIndex(TEXT("spine_05")) != INDEX_NONE ? FName(TEXT("spine_05")) : FName(TEXT("spine_03"));
+		if (Body->GetNumComponentSpaceTransforms() > 4 && Body->GetBoneIndex(Bone) != INDEX_NONE)
+		{
+			// Handle behind the right shoulder, blade across the back to the left hip, measured from where the spine really is.
+			const FTransform Frame = Owner->GetActorTransform();
+			const FVector Spine = Frame.InverseTransformPosition(Body->GetBoneLocation(Bone));
+			UE_LOG(LogTemp, Display, TEXT("BackSword: %s at %s (actor space), head %s, upperarm_r %s"), *Bone.ToString(), *Spine.ToString(),
+				*Frame.InverseTransformPosition(Body->GetBoneLocation(TEXT("head"))).ToString(), *Frame.InverseTransformPosition(Body->GetBoneLocation(TEXT("upperarm_r"))).ToString());
+			BackSword->AttachToComponent(Body, FAttachmentTransformRules::KeepWorldTransform, Bone);
+			BackSword->SetWorldLocationAndRotation(Frame.TransformPosition(Spine + FVector(-12.f, 10.f, 14.f)),
+				Frame.TransformRotation(FRotationMatrix::MakeFromX(FVector(-0.12f, -0.5f, -0.85f)).ToQuat()));
+			BackSword = nullptr;
+		}
 	}
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (Owner->HasAuthority() && Now >= RegenAt)
