@@ -166,6 +166,18 @@ void UPressureArsenalComponent::BeginPlay()
 	ShotoHand->SetHiddenInGame(true);
 	if (UStaticMesh* Glove = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/LeftHand/SM_LeftHand_Rough"))) { ShotoHand->SetStaticMesh(Glove); }
 	else { ShotoHand->SetVisibility(false); }
+	// Every character carries the Shoto on the back, handle over the right shoulder, point to the left hip. Others see it; you don't.
+	if (UStaticMesh* Katana = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/Shoto/SM_Shoto_Rough")))
+	{
+		UStaticMeshComponent* Sheathed = NewObject<UStaticMeshComponent>(Owner);
+		Sheathed->SetStaticMesh(Katana);
+		Sheathed->SetCollisionProfileName(TEXT("NoCollision"));
+		Sheathed->SetCastShadow(false);
+		Sheathed->SetOwnerNoSee(true);
+		Sheathed->SetupAttachment(Owner->GetRootComponent());
+		Sheathed->SetRelativeLocationAndRotation(FVector(-16.f, 14.f, 48.f), FRotationMatrix::MakeFromX(FVector(-0.12f, -0.5f, -0.85f)).Rotator());
+		Sheathed->RegisterComponent();
+	}
 	// The kusarigama's throw: the sickle (its own mesh) and a chain to it, both hidden until the weapon is used.
 	{
 		SickleView = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
