@@ -22,6 +22,7 @@ region[350:490, 170:640] = True
 mask = ndimage.binary_dilation(glyphs & region, iterations=4)
 chrome = src.copy()
 chrome[mask] = 0
+chrome[414:466, 474:524] = 0  # the little slash between the number and its maximum: the game draws its own
 
 # Additive art: subtract the backdrop so only the frames and glow remain.
 chrome = np.clip((chrome - 45.0) * (255.0 / 210.0), 0, 255)

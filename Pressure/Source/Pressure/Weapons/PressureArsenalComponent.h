@@ -29,6 +29,8 @@ public:
 	void GetSlots(EPressureWeapon (&Out)[FPressureArsenalRules::NumSlots]) const;
 	/** 0..1 through the arm transformation. */
 	float GetSwitchAlpha() const;
+	/** Seconds since the last weapon pick (the HUD's selection flash). */
+	float GetSwitchAge() const { return GetWorld() ? GetWorld()->GetTimeSeconds() - Switch.StartTime : 99.f; }
 	/** Owner and server: 1, or less while the whip winds up or recovers. */
 	float GetSwingSpeedScale() const;
 	const FPressureCharges& GetCharges() const { return Charges; }

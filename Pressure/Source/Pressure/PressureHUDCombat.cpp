@@ -815,7 +815,30 @@ void APressureHUD::DrawVitals()
 	auto CapTop = [](float CapCentre, float Size) { return CapCentre - 0.76f * Size; };
 	const float Thin = FMath::Max(1.f, S(1.5f));
 	Art(HudGlass, false);
-	Art(HudChrome, true);
+	if (bCalm || !HudChrome || !HudChrome->GetResource())
+	{
+		Art(HudChrome, true);
+	}
+	else
+	{
+		// The gold shines: a bright band sweeps across the frames every few seconds, and the glow breathes. Strips of the art, each lit by how near the band is.
+		constexpr int32 Strips = 54;
+		const float Phase = FMath::Fmod(Time, 4.5f) / 1.5f;
+		const float Band = Phase <= 1.f ? FMath::Lerp(-0.12f, 1.12f, Phase) : -2.f;
+		const float Breathe = 0.92f + 0.08f * FMath::Sin(Time * 2.f);
+		for (int32 i = 0; i < Strips; ++i)
+		{
+			const float u0 = static_cast<float>(i) / Strips, u1 = static_cast<float>(i + 1) / Strips;
+			const float d = 0.5f * (u0 + u1) - Band;
+			const float Shine = FMath::Exp(-d * d / (2.f * 0.045f * 0.045f));
+			FCanvasTileItem Tile(Origin + FVector2D(u0 * ImgW * K, 0.f), HudChrome->GetResource(), FVector2D(ImgW * K / Strips + 0.75f, ImgH * K),
+				FLinearColor(Breathe + Shine * 1.4f, Breathe + Shine * 1.1f, Breathe + Shine * 0.7f, 1.f));
+			Tile.UV0 = FVector2D(u0, 0.f);
+			Tile.UV1 = FVector2D(u1, 1.f);
+			Tile.BlendMode = SE_BLEND_Additive;
+			Canvas->DrawItem(Tile);
+		}
+	}
 
 	// ---- seven weapon slots
 	const float Aura = Combo.bTree ? FMath::Clamp(Combo.TimeLeft / FPressureRules::ComboTime, 0.15f, 1.f) : 0.f;
@@ -836,6 +859,19 @@ void APressureHUD::DrawVitals()
 		if (bCurrent)
 		{
 			Quad(TL, TR, BR, BL, HudWithAlpha(FLinearColor(0.75f, 0.06f, 0.03f), 0.4f));
+			// Just picked: a flash across the slot and its frame pops outward once.
+			const float Age = Arsenal->GetSwitchAge() / FPressureArsenalRules::PulloutTime;
+			if (Age >= 0.f && Age < 1.f)
+			{
+				const float Fade = FMath::Square(1.f - Age);
+				const FLinearColor Flash(1.f, 0.78f, 0.35f);
+				Quad(TL, TR, BR, BL, HudWithAlpha(Flash, 0.38f * Fade), true);
+				const FVector2D Centre = (TL + TR + BR + BL) * 0.25f;
+				const float Grow = 1.f + 0.14f * FMath::Sqrt(Age);
+				Outline({ Centre + (TL - Centre) * Grow, Centre + (TR - Centre) * Grow, Centre + (BR - Centre) * Grow, Centre + (BL - Centre) * Grow },
+					HudWithAlpha(Flash, Fade), FMath::Max(2.f, S(2.5f)));
+				Outline({ TL, TR, BR, BL }, HudWithAlpha(FLinearColor(1.f, 0.95f, 0.8f), Fade), FMath::Max(2.f, S(2.f)));
+			}
 		}
 		if (bLit)
 		{
@@ -870,10 +906,10 @@ void APressureHUD::DrawVitals()
 
 	// ---- health: the number in its cell, and the eight red blocks (each an eighth of the maximum): covers where spent, a pale trail, a green heal
 	const float Pulse = bLow ? (bCalm ? 1.f : 0.5f + 0.5f * FMath::Sin(Time * 2.f * PI * 1.5f)) : 0.f;
-	const FVector2D Big = P(325.f, 418.f);
-	Text(FString::FromInt(FMath::CeilToInt(Health)), Big.X, CapTop(Big.Y, 150.f * K), 150.f * K, bLow ? FMath::Lerp(HudRed, HudWhite, Pulse) : HudWhite, 1, true);
-	const FVector2D Small = P(618.f, 447.f);
-	Text(FString::Printf(TEXT("/ %d"), FMath::CeilToInt(MaxHealth)), Small.X, CapTop(Small.Y, 56.f * K), 56.f * K, HudWhite, 2);
+	const FVector2D Big = P(452.f, 416.f); // the number ends before the slash and the maximum, so they never touch
+	Text(FString::FromInt(FMath::CeilToInt(Health)), Big.X, CapTop(Big.Y, 132.f * K), 132.f * K, bLow ? FMath::Lerp(HudRed, HudWhite, Pulse) : HudWhite, 2, true);
+	const FVector2D Small = P(482.f, 447.f);
+	Text(FString::Printf(TEXT("/%d"), FMath::CeilToInt(MaxHealth)), Small.X, CapTop(Small.Y, 52.f * K), 52.f * K, HudWhite, 0);
 	constexpr int32 Blocks = 8;
 	const float BlockHealth = MaxHealth / Blocks;
 	const bool bHealing = Time - HealTime < 0.7f;
@@ -901,9 +937,22 @@ void APressureHUD::DrawVitals()
 	{
 		const float x0 = DashFrom + i * (DashW + DashGap);
 		const float Fill = FMath::Clamp(Charges - i, 0.f, 1.f);
-		const FLinearColor Spent = HudWithAlpha(FLinearColor(0.02f, 0.f, 0.05f), 0.94f);
-		if (Fill < 1.f) { Part(503.f, 554.f, x0, DashW, 37.f, Fill, 1.f, Spent); }
-		if (Fill > 0.f && Fill < 1.f) { Part(503.f, 554.f, x0, DashW, 37.f, 0.f, Fill, HudWithAlpha(FLinearColor::Black, 0.45f)); } // part-charged: dimmed
+		const FLinearColor Spent = HudWithAlpha(FLinearColor(0.05f, 0.f, 0.1f), 0.95f);
+		if (Fill < 1.f)
+		{
+			// A spent charge is a dark slot; the one recharging fills left to right in bright purple with a white front and a pulsing edge.
+			Part(503.f, 554.f, x0, DashW, 37.f, 0.f, 1.f, Spent);
+			if (Fill > 0.f)
+			{
+				Part(503.f, 554.f, x0, DashW, 37.f, 0.f, Fill, HudWithAlpha(FLinearColor(0.7f, 0.25f, 1.f), 0.95f));
+				Part(503.f, 554.f, x0, DashW, 37.f, FMath::Max(0.f, Fill - 0.012f), Fill, FLinearColor(0.95f, 0.85f, 1.f));
+			}
+			if (i == FMath::FloorToInt(Charges))
+			{
+				const float Beat = bCalm ? 1.f : 0.55f + 0.45f * FMath::Sin(Time * 2.f * PI * 1.5f);
+				Outline({ P(x0, 503.f), P(x0 + DashW, 503.f), P(x0 + DashW - 37.f, 554.f), P(x0 - 37.f, 554.f) }, HudWithAlpha(FLinearColor(0.8f, 0.45f, 1.f), Beat), FMath::Max(2.f, S(2.f)));
+			}
+		}
 	}
 	const float Remaining = Move->GetGrappleCooldownRemaining();
 	const float Ready = Move->GrappleCooldown > 0.f ? 1.f - FMath::Clamp(Remaining / Move->GrappleCooldown, 0.f, 1.f) : 1.f;
