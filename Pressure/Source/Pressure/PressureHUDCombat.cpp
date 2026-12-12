@@ -800,38 +800,38 @@ void APressureHUD::DrawVitals()
 	// The whole block is turned a couple of degrees about its bottom left corner so it sits in the scene instead of looking pasted on.
 	constexpr float TiltDegrees = -2.f;
 	const FVector2D Pivot = Origin + FVector2D(45.f, 600.f) * K;
-	// A little shake: a faint idle tremble, a kick when you are hurt, and a small bump when you pick a weapon. None with Reduce motion.
+	// Only the health row shakes: a kick when you are hurt, and a steady rattle at A and S. Nothing else on the block moves. None with Reduce motion.
 	if (VitalsLastHealth >= 0.f && Health < VitalsLastHealth - 0.5f)
 	{
 		VitalsShakeStart = Time;
 		VitalsShakeAmp = FMath::Clamp((VitalsLastHealth - Health) / 40.f, 0.35f, 1.f);
 	}
 	VitalsLastHealth = Health;
-	FVector2D Shake = FVector2D::ZeroVector;
+	FVector2D HealthShake = FVector2D::ZeroVector;
 	if (!bCalm)
 	{
 		const float Hurt = FMath::Square(FMath::Clamp(1.f - (Time - VitalsShakeStart) / 0.35f, 0.f, 1.f)) * VitalsShakeAmp;
-		const float Pick = FMath::Square(FMath::Clamp(1.f - Arsenal->GetSwitchAge() / 0.2f, 0.f, 1.f));
-		const float Heat = Combo.bTree && Combo.Rank >= 3 ? (Combo.Rank >= 4 ? 1.f : 0.6f) : 0.f; // A and S: the whole block runs hot
-		const float Amp = S(0.7f) + S(6.f) * Hurt + S(2.f) * Pick + S(1.3f) * Heat;
-		Shake = FVector2D(Amp * (FMath::Sin(Time * 47.f) + 0.6f * FMath::Sin(Time * 83.f + 1.f)), Amp * (FMath::Sin(Time * 59.f + 2.f) + 0.6f * FMath::Sin(Time * 71.f)));
+		const float Heat = Combo.bTree && Combo.Rank >= 3 ? (Combo.Rank >= 4 ? 3.f : 1.6f) : 0.f;
+		const float Amp = S(6.f) * Hurt + S(1.f) * Heat;
+		HealthShake = FVector2D(Amp * (FMath::Sin(Time * 47.f) + 0.6f * FMath::Sin(Time * 83.f + 1.f)), Amp * (FMath::Sin(Time * 59.f + 2.f) + 0.6f * FMath::Sin(Time * 71.f)));
 	}
+	FVector2D PartOffset = FVector2D::ZeroVector; // the red blocks' covers follow the shaking row
 	const float Cs = FMath::Cos(FMath::DegreesToRadians(TiltDegrees)), Sn = FMath::Sin(FMath::DegreesToRadians(TiltDegrees));
 	auto P = [&](float x, float y)
 	{
 		const FVector2D d = Origin + FVector2D(x, y) * K - Pivot;
-		return Pivot + Shake + FVector2D(d.X * Cs - d.Y * Sn, d.X * Sn + d.Y * Cs);
+		return Pivot + FVector2D(d.X * Cs - d.Y * Sn, d.X * Sn + d.Y * Cs);
 	};
-	// A vertical slice of a texture (u0..u1 of the picture), tilted like everything else.
-	auto Strip = [&](UTexture2D* Tex, float u0, float u1, const FLinearColor& Tint, bool bAdditive)
+	// A rectangular slice of a texture (u0..u1 across, v0..v1 down, as fractions of the picture), tilted like everything else and moved by Offset.
+	auto Strip = [&](UTexture2D* Tex, float u0, float u1, float v0, float v1, const FLinearColor& Tint, bool bAdditive, const FVector2D& Offset)
 	{
 		if (!Tex || !Tex->GetResource())
 		{
 			return;
 		}
-		const FVector2D A = P(u0 * ImgW, 0.f), B = P(u1 * ImgW, 0.f), C = P(u1 * ImgW, ImgH), D = P(u0 * ImgW, ImgH);
-		FCanvasTriangleItem One(A, B, C, FVector2D(u0, 0.f), FVector2D(u1, 0.f), FVector2D(u1, 1.f), Tex->GetResource());
-		FCanvasTriangleItem Two(A, C, D, FVector2D(u0, 0.f), FVector2D(u1, 1.f), FVector2D(u0, 1.f), Tex->GetResource());
+		const FVector2D A = P(u0 * ImgW, v0 * ImgH) + Offset, B = P(u1 * ImgW, v0 * ImgH) + Offset, C = P(u1 * ImgW, v1 * ImgH) + Offset, D = P(u0 * ImgW, v1 * ImgH) + Offset;
+		FCanvasTriangleItem One(A, B, C, FVector2D(u0, v0), FVector2D(u1, v0), FVector2D(u1, v1), Tex->GetResource());
+		FCanvasTriangleItem Two(A, C, D, FVector2D(u0, v0), FVector2D(u1, v1), FVector2D(u0, v1), Tex->GetResource());
 		for (FCanvasTriangleItem* Half : { &One, &Two })
 		{
 			Half->SetColor(Tint);
@@ -839,32 +839,32 @@ void APressureHUD::DrawVitals()
 			Canvas->DrawItem(*Half);
 		}
 	};
-	auto Art = [&](UTexture2D* Tex, bool bAdditive) { Strip(Tex, 0.f, 1.f, FLinearColor::White, bAdditive); };
+	auto Art = [&](UTexture2D* Tex, bool bAdditive) { Strip(Tex, 0.f, 1.f, 0.f, 1.f, FLinearColor::White, bAdditive, FVector2D::ZeroVector); };
 	// The part of a slanted bar between two fractions of its width (the bar's top edge starts at x0 and is w wide; the bottom edge leans back by lean).
 	auto Part = [&](float y0, float y1, float x0, float w, float lean, float f0, float f1, const FLinearColor& Color)
 	{
-		Quad(P(x0 + w * f0, y0), P(x0 + w * f1, y0), P(x0 + w * f1 - lean, y1), P(x0 + w * f0 - lean, y1), Color);
+		Quad(P(x0 + w * f0, y0) + PartOffset, P(x0 + w * f1, y0) + PartOffset, P(x0 + w * f1 - lean, y1) + PartOffset, P(x0 + w * f0 - lean, y1) + PartOffset, Color);
 	};
 	auto CapTop = [](float CapCentre, float Size) { return CapCentre - 0.76f * Size; };
 	const float Thin = FMath::Max(1.f, S(1.5f));
 	Art(HudGlass, false);
-	if (bCalm || !HudChrome || !HudChrome->GetResource())
+	// The chrome is drawn in three bands so the health row (the middle one) can shake on its own.
+	struct FBand { float V0, V1; bool bShakes; };
+	const FBand Bands[] = { {0.f, 315.f / ImgH, false}, {315.f / ImgH, 470.f / ImgH, true}, {470.f / ImgH, 1.f, false} };
+	// The gold shines: a bright band sweeps across the frames every few seconds, and the glow breathes. Strips of the art, each lit by how near the band is.
+	constexpr int32 Strips = 54;
+	const float Phase = FMath::Fmod(Time, 4.5f) / 1.5f;
+	const float Band = !bCalm && Phase <= 1.f ? FMath::Lerp(-0.12f, 1.12f, Phase) : -2.f;
+	const float Breathe = bCalm ? 1.f : 0.92f + 0.08f * FMath::Sin(Time * 2.f);
+	for (int32 i = 0; i < Strips; ++i)
 	{
-		Art(HudChrome, true);
-	}
-	else
-	{
-		// The gold shines: a bright band sweeps across the frames every few seconds, and the glow breathes. Strips of the art, each lit by how near the band is.
-		constexpr int32 Strips = 54;
-		const float Phase = FMath::Fmod(Time, 4.5f) / 1.5f;
-		const float Band = Phase <= 1.f ? FMath::Lerp(-0.12f, 1.12f, Phase) : -2.f;
-		const float Breathe = 0.92f + 0.08f * FMath::Sin(Time * 2.f);
-		for (int32 i = 0; i < Strips; ++i)
+		const float u0 = static_cast<float>(i) / Strips, u1 = static_cast<float>(i + 1) / Strips;
+		const float d = 0.5f * (u0 + u1) - Band;
+		const float Shine = FMath::Exp(-d * d / (2.f * 0.045f * 0.045f));
+		const FLinearColor Tint(Breathe + Shine * 1.4f, Breathe + Shine * 1.1f, Breathe + Shine * 0.7f, 1.f);
+		for (const FBand& B : Bands)
 		{
-			const float u0 = static_cast<float>(i) / Strips, u1 = static_cast<float>(i + 1) / Strips;
-			const float d = 0.5f * (u0 + u1) - Band;
-			const float Shine = FMath::Exp(-d * d / (2.f * 0.045f * 0.045f));
-			Strip(HudChrome, u0, FMath::Min(1.f, u1 + 0.002f), FLinearColor(Breathe + Shine * 1.4f, Breathe + Shine * 1.1f, Breathe + Shine * 0.7f, 1.f), true);
+			Strip(HudChrome, u0, FMath::Min(1.f, u1 + 0.002f), B.V0, B.V1, Tint, true, B.bShakes ? HealthShake : FVector2D::ZeroVector);
 		}
 	}
 
@@ -933,21 +933,15 @@ void APressureHUD::DrawVitals()
 	}
 
 	// ---- health: the number in its cell, and the eight red blocks (each an eighth of the maximum): covers where spent, a pale trail, a green heal
-	// At A and S the health itself shakes on top of the block: the number rattles harder the higher the rank.
-	FVector2D Rattle = FVector2D::ZeroVector;
-	if (!bCalm && Combo.bTree && Combo.Rank >= 3)
-	{
-		const float Amp = S(Combo.Rank >= 4 ? 3.2f : 1.8f);
-		Rattle = FVector2D(Amp * FMath::Sin(Time * 91.f), Amp * FMath::Sin(Time * 77.f + 1.f));
-	}
 	const float Pulse = bLow ? (bCalm ? 1.f : 0.5f + 0.5f * FMath::Sin(Time * 2.f * PI * 1.5f)) : 0.f;
-	const FVector2D Big = P(452.f, 416.f) + Rattle; // the number ends before the slash and the maximum, so they never touch
+	const FVector2D Big = P(452.f, 416.f) + HealthShake; // the number ends before the slash and the maximum, so they never touch
 	Text(FString::FromInt(FMath::CeilToInt(Health)), Big.X, CapTop(Big.Y, 132.f * K), 132.f * K, bLow ? FMath::Lerp(HudRed, HudWhite, Pulse) : HudWhite, 2, true);
-	const FVector2D Small = P(482.f, 447.f) + Rattle;
+	const FVector2D Small = P(482.f, 447.f) + HealthShake;
 	Text(FString::Printf(TEXT("/%d"), FMath::CeilToInt(MaxHealth)), Small.X, CapTop(Small.Y, 52.f * K), 52.f * K, HudWhite, 0);
 	constexpr int32 Blocks = 8;
 	const float BlockHealth = MaxHealth / Blocks;
 	const bool bHealing = Time - HealTime < 0.7f;
+	PartOffset = HealthShake;
 	for (int32 i = 0; i < Blocks; ++i)
 	{
 		const float x0 = 728.f + 163.f * i, w = i == Blocks - 1 ? 176.f : 129.f;
@@ -958,6 +952,8 @@ void APressureHUD::DrawVitals()
 		if (tf > f) { Part(366.f, 438.f, x0, w, 42.f, f, tf, TrailColor); }
 		if (bHealing && f > hf) { Part(366.f, 438.f, x0, w, 42.f, hf, f, FLinearColor(0.2f, 0.9f, 0.3f)); }
 	}
+
+	PartOffset = FVector2D::ZeroVector;
 
 	// ---- the dash charges in the purple bars, then the grapple recharge on a thin bar under the panel
 	if (!Move)
