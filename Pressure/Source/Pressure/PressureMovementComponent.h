@@ -269,6 +269,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
 	float GrappleReleaseDistance = 150.f;
 
+	/** Hooking an enemy or a dummy bounces you off them: this much away, and this much straight up. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
+	float GrappleBounceAway = 450.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
+	float GrappleBounceUp = 1350.f;
+
 	/** Recharge time after the hook is used. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple", meta=(Units="Seconds"))
 	float GrappleCooldown = 6.f;
@@ -352,6 +358,7 @@ public:
 		FVector Anchor = FVector::ZeroVector;
 		float TimeRemaining = 0.f;
 		float CooldownRemaining = 0.f;
+		bool bEnemy = false; // the hook is in an enemy or a dummy: letting go bounces you
 	};
 	const FGrappleState& GetGrappleState() const { return Grapple; }
 	void SetGrappleState(const FGrappleState& In) { Grapple = In; }
@@ -419,7 +426,7 @@ public:
 	UFUNCTION(BlueprintPure, Category="Pressure") FVector GetGrappleAnchor() const { return Grapple.Anchor; }
 	UFUNCTION(BlueprintPure, Category="Pressure") float GetGrappleCooldownRemaining() const { return Grapple.CooldownRemaining; }
 	/** Traces where the hook would land from the current view. Used by the movement and the HUD. */
-	bool FindGrappleTarget(FHitResult& OutHit) const;
+	bool FindGrappleTarget(FHitResult& OutHit, bool* bOutEnemy = nullptr) const;
 
 	// ---------------------------------------------------------------- CMC overrides
 

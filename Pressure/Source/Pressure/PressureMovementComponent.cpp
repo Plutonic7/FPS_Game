@@ -4,6 +4,7 @@
 #include "PressureMovementComponent.h"
 #include "Weapons/PressureHarpoon.h"
 #include "PressureCharacter.h"
+#include "Combat/PressureComboComponent.h"
 #include "Weapons/PressureArsenalComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
@@ -1414,8 +1415,9 @@ void UPressureMovementComponent::RequestGrapple()
 	}
 }
 
-bool UPressureMovementComponent::FindGrappleTarget(FHitResult& OutHit) const
+bool UPressureMovementComponent::FindGrappleTarget(FHitResult& OutHit, bool* bOutEnemy) const
 {
+	if (bOutEnemy) { *bOutEnemy = false; }
 	if (!CharacterOwner || !UpdatedComponent || !GetWorld())
 	{
 		return false;
@@ -1425,7 +1427,19 @@ bool UPressureMovementComponent::FindGrappleTarget(FHitResult& OutHit) const
 	const FVector Start = UpdatedComponent->GetComponentLocation() + FVector(0.f, 0.f, CharacterOwner->BaseEyeHeight);
 	const AController* Controller = CharacterOwner->GetController();
 	const FVector Dir = (Controller ? Controller->GetControlRotation() : CharacterOwner->GetActorRotation()).Vector();
-	return GetWorld()->LineTraceSingleByObjectType(OutHit, Start, Start + Dir * GrappleRange, WorldGeometry, IgnoreOwnerParams());
+	const bool bWorld = GetWorld()->LineTraceSingleByObjectType(OutHit, Start, Start + Dir * GrappleRange, WorldGeometry, IgnoreOwnerParams());
+	// An enemy or a training dummy in front of the wall takes the hook too.
+	FHitResult Body;
+	const FVector End = bWorld ? FVector(OutHit.ImpactPoint) : Start + Dir * GrappleRange;
+	if (GetWorld()->SweepSingleByObjectType(Body, Start, End, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(40.f), IgnoreOwnerParams())
+		&& PressureCombat::IsEnemy(CharacterOwner, Body.GetActor()) && PressureCombat::IsAlive(Body.GetActor()))
+	{
+		OutHit = Body;
+		OutHit.ImpactPoint = Body.GetActor()->GetActorLocation();
+		if (bOutEnemy) { *bOutEnemy = true; }
+		return true;
+	}
+	return bWorld;
 }
 
 void UPressureMovementComponent::ReleaseGrapple()
@@ -1433,6 +1447,7 @@ void UPressureMovementComponent::ReleaseGrapple()
 	if (Grapple.bAttached)
 	{
 		Grapple.bAttached = false;
+		Grapple.bEnemy = false;
 		Grapple.TimeRemaining = 0.f;
 		Grapple.CooldownRemaining = GrappleCooldown;
 	}
@@ -1453,9 +1468,11 @@ void UPressureMovementComponent::UpdateGrapple(float DeltaSeconds)
 		else if (Grapple.CooldownRemaining <= 0.f && !IsMantling() && HasGrappleItem())
 		{
 			FHitResult Hit;
-			if (FindGrappleTarget(Hit))
+			bool bEnemy = false;
+			if (FindGrappleTarget(Hit, &bEnemy))
 			{
 				Grapple.bAttached = true;
+				Grapple.bEnemy = bEnemy;
 				Grapple.Anchor = Hit.ImpactPoint;
 				Grapple.TimeRemaining = GrappleMaxDuration;
 				ReleaseMonkeyBar(); // the hook pulls you off a bar
@@ -1475,6 +1492,12 @@ void UPressureMovementComponent::UpdateGrapple(float DeltaSeconds)
 	const float Distance = ToAnchor.Size();
 	if (CharacterOwner->bPressedJump || Grapple.TimeRemaining <= 0.f || Distance < GrappleReleaseDistance)
 	{
+		if (Grapple.bEnemy && Distance < GrappleReleaseDistance)
+		{
+			// You reached them: bounce off, away and mostly up.
+			Velocity = -ToAnchor.GetSafeNormal2D() * GrappleBounceAway + FVector::UpVector * GrappleBounceUp;
+			SetMovementMode(MOVE_Falling);
+		}
 		ReleaseGrapple();
 		return;
 	}

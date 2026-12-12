@@ -103,6 +103,9 @@ private:
 	void Damage(AActor* Victim, float Amount, const FVector& Point, const FVector& Dir);
 	void Publish();
 
+	/** One live MOMENTUM line: the number follows your speed past 1000 and the line locks at its peak when you slow down. */
+	UFUNCTION(Client, Unreliable)
+	void ClientMomentum(int32 Past, bool bEnded);
 	UFUNCTION(Client, Reliable)
 	void ClientFeed(EPressureWeapon Attack, int32 Count, bool bTrick, const FString& Label);
 	UFUNCTION(Client, Reliable)
@@ -131,6 +134,7 @@ private:
 	bool bWasMantling = false;
 	bool bWasFast = false;
 	float MomentumShown = 0.f; // the "past 1000" figure last put in the feed
+	float MomentumPeak = 0.f;
 
 	struct FVolleyRecord { int32 Fired = 1; int32 Landed = 0; float Extra = 0.f; };
 	TMap<int32, FVolleyRecord> Volleys;

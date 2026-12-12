@@ -141,6 +141,21 @@ void APressureHUD::AddFeed(const FString& Label, int32 Count, bool bTrick)
 	}
 }
 
+void APressureHUD::SetMomentum(int32 Past, bool bEnded)
+{
+	const FString Label = FString::Printf(TEXT("MOMENTUM (+%d)"), Past);
+	const int32 At = bFeedEnded ? INDEX_NONE : Feed.IndexOfByPredicate([](const FFeedLine& L) { return L.Name.StartsWith(TEXT("MOMENTUM")) && L.Count == 0; });
+	if (At == INDEX_NONE)
+	{
+		if (!bEnded) { AddFeed(Label, 0, true); } // Count 0 marks it live
+		return;
+	}
+	FFeedLine& Line = Feed[At];
+	Line.Name = bEnded ? Label + TEXT(" ·  RACKED UP") : Label;
+	Line.Count = bEnded ? 1 : 0; // 1 = finished, no longer updated
+	if (bEnded) { Line.Time = Time; } // pops once more as it locks
+}
+
 void APressureHUD::ShowFinisher(const FString& Word, bool bShatter, const FPressureRules::FFinisherSound& Sound)
 {
 	FinisherText = Word;

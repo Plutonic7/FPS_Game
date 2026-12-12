@@ -46,6 +46,8 @@ public:
 	void PlayCombatSound(const TCHAR* Name, float Volume = 1.f);
 	/** A line in the combo feed; the same label again ticks its counter. */
 	void AddFeed(const FString& Label, int32 Count, bool bTrick);
+	/** The one MOMENTUM feed line: updates its number in place; bEnded locks it as the final score. */
+	void SetMomentum(int32 Past, bool bEnded);
 	/** The finisher word crashes into the title spot. bShatter: the weak one, breaking up the unfinished letters. */
 	void ShowFinisher(const FString& Word, bool bShatter, const FPressureRules::FFinisherSound& Sound);
 	/** Someone's ultimate is winding up on you. */

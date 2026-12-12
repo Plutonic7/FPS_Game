@@ -214,11 +214,19 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 		State.Move(EPressureMoveKind::Momentum, DeltaTime * Fast, false);
 	}
 	const float Past = FMath::Max(0.f, Move->Velocity.Size2D() - FPressureRules::MomentumStart);
-	if (Fast <= 0.f) { MomentumShown = 0.f; }
-	if (Fast > 0.f && FPressureRules::ShowsMoveWords(State.Rank) && (!bWasFast || Past >= MomentumShown + 150.f))
+	if (Fast > 0.f && FPressureRules::ShowsMoveWords(State.Rank))
 	{
-		MomentumShown = Past;
-		ClientFeed(EPressureWeapon::Shoto, 1, false, FString::Printf(TEXT("MOMENTUM (+%d)"), FMath::RoundToInt(Past)));
+		MomentumPeak = FMath::Max(MomentumPeak, Past);
+		if (MomentumShown <= 0.f || FMath::Abs(Past - MomentumShown) >= 20.f)
+		{
+			MomentumShown = FMath::Max(Past, 1.f);
+			ClientMomentum(FMath::RoundToInt(Past), false);
+		}
+	}
+	else if (MomentumShown > 0.f)
+	{
+		ClientMomentum(FMath::RoundToInt(MomentumPeak), true); // speed lost: the line locks in its final number
+		MomentumShown = MomentumPeak = 0.f;
 	}
 	bWasFast = Fast > 0.f;
 
@@ -582,6 +590,14 @@ void UPressureComboComponent::ClientNote_Implementation(const FString& Text)
 	if (APressureHUD* HUD = HudOf(Character()))
 	{
 		HUD->ShowNotice(Text);
+	}
+}
+
+void UPressureComboComponent::ClientMomentum_Implementation(int32 Past, bool bEnded)
+{
+	if (APressureHUD* HUD = HudOf(Character()))
+	{
+		HUD->SetMomentum(Past, bEnded);
 	}
 }
 
