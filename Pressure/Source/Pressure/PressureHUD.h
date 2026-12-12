@@ -155,7 +155,7 @@ private:
 	void Frame(float X, float Y, float W, float H, const FLinearColor& Color, float Thickness);
 
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudChrome; // the vitals' frames and glow (ArtSource/UI/HudReference.png)
-	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGold;   // just the gold parts of it, the only part that shines
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGoldArt;   // just the gold parts of it, the only part that shines
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGlass;  // a dark backing under them
 	float VitalsLastHealth = -1.f;   // the vitals shake when this drops
 	float VitalsShakeStart = -10.f;

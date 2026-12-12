@@ -789,7 +789,7 @@ void APressureHUD::DrawVitals()
 	const bool bCalm = Calm();
 	DrawDamageFlash(Health / MaxHealth);
 	if (!HudChrome) { HudChrome = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudChrome.T_HudChrome")); }
-	if (!HudGold) { HudGold = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudGold.T_HudGold")); }
+	if (!HudGoldArt) { HudGoldArt = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudGold.T_HudGold")); }
 	if (!HudGlass) { HudGlass = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudGlass.T_HudGlass")); }
 
 	// The look is the reference render itself (2172 x 724): a glass backing, then the frames and lettering added over it. The live parts are
@@ -868,7 +868,7 @@ void APressureHUD::DrawVitals()
 			const float v0 = FMath::Lerp(B.V0, B.V1, static_cast<float>(k) / Slices), v1 = FMath::Lerp(B.V0, B.V1, static_cast<float>(k + 1) / Slices);
 			const float d = 0.5f * (v0 + v1) - Band;
 			const float Shine = FMath::Exp(-d * d / (2.f * 0.05f * 0.05f));
-			Strip(HudGold, 0.f, 1.f, v0, FMath::Min(1.f, v1 + 0.002f), FLinearColor(Breathe + Shine * 1.4f, Breathe + Shine * 1.1f, Breathe + Shine * 0.7f, 1.f), true,
+			Strip(HudGoldArt, 0.f, 1.f, v0, FMath::Min(1.f, v1 + 0.002f), FLinearColor(Breathe + Shine * 1.4f, Breathe + Shine * 1.1f, Breathe + Shine * 0.7f, 1.f), true,
 				B.bShakes ? HealthShake : FVector2D::ZeroVector);
 		}
 	}
