@@ -176,6 +176,16 @@ void UPressureArsenalComponent::BeginPlay()
 		Sheathed->SetOwnerNoSee(true);
 		Sheathed->SetupAttachment(Owner->GetRootComponent());
 		Sheathed->RegisterComponent();
+		if (UStaticMesh* Case = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/ShotoSheath/SM_ShotoSheath_Rough")))
+		{
+			BackSheath = NewObject<UStaticMeshComponent>(Owner);
+			BackSheath->SetStaticMesh(Case);
+			BackSheath->SetCollisionProfileName(TEXT("NoCollision"));
+			BackSheath->SetCastShadow(false);
+			BackSheath->SetOwnerNoSee(true);
+			BackSheath->SetupAttachment(Owner->GetRootComponent());
+			BackSheath->RegisterComponent();
+		}
 		BackSword = Sheathed; // pinned to the spine once the skeleton has a pose (see TickComponent)
 	}
 	// The kusarigama's throw: the sickle (its own mesh) and a chain to it, both hidden until the weapon is used.
@@ -654,6 +664,11 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 				Frame.TransformRotation(FRotationMatrix::MakeFromX(FVector(0.f, -1.f, -0.15f)).ToQuat()));
 			BackSword->SetWorldScale3D(FVector(1.f));
 			BackRelative = BackSword->GetRelativeTransform();
+			if (BackSheath)
+			{
+				BackSheath->AttachToComponent(Body, FAttachmentTransformRules::KeepWorldTransform, Bone);
+				BackSheath->SetWorldTransform(BackSword->GetComponentTransform());
+			}
 			bBackPinned = true;
 		}
 	}

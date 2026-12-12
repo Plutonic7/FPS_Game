@@ -291,6 +291,14 @@ def shoto(w):
     w.box((-0.14, 0, 0), (0.022, 0.04, 0.04), slot="trim")  # the pommel
 
 
+def shoto_sheath(w):
+    # The Shoto's scabbard, in the Shoto's own frame (origin at the tsuba) so it lines up with the blade: a black lacquered case with a gold mouth and tip.
+    w.box((0.40, 0, 0), (0.64, 0.018, 0.05))                 # the case
+    w.box((0.09, 0, 0), (0.03, 0.022, 0.058), slot="trim")    # the mouth
+    w.box((0.735, 0, 0), (0.03, 0.02, 0.054), slot="trim")    # the tip cap
+    w.box((0.30, 0, 0), (0.012, 0.022, 0.056), slot="trim")   # a binding band
+
+
 def left_hand(w):
     # The Shoto's drawing hand (first person): a fist at the origin gripping along X, the forearm trailing back along -X.
     w.box((0.0, 0, 0), (0.1, 0.085, 0.09))  # the fist
@@ -304,7 +312,7 @@ def left_hand(w):
 WEAPONS = {
     "Saw": saw, "HandCannon": hand_cannon, "Shotgun": shotgun, "SuperShotgun": super_shotgun, "Nailgun": nailgun,
     "RocketArm": rocket_arm, "Railcannon": railcannon, "Knives": knives, "ChainWhip": chain_whip, "KusaHandle": kusa_handle, "KusaSickle": kusa_sickle, "KusaLink": kusa_link, "KusaLinkGold": kusa_link_gold, "FlameArm": flame_arm,
-    "Axe": axe, "Coin": coin, "Greatsword": greatsword, "Shoto": shoto, "LeftHand": left_hand,
+    "Axe": axe, "Coin": coin, "Greatsword": greatsword, "Shoto": shoto, "ShotoSheath": shoto_sheath, "LeftHand": left_hand,
 }
 
 

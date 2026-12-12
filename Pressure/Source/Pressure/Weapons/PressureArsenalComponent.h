@@ -155,6 +155,7 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ViewBlock;   // first person placeholder
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BackSword;    // the sheathed Shoto, on the back (pinned to the spine once there is a pose)
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BackSheath;   // its scabbard: stays on the back while the blade is out
 	bool bBackPinned = false;
 	FTransform BackRelative;   // where it rests, relative to its bone
 	float BodyDrawStart = -10.f; // when the body last began drawing it

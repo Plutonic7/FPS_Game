@@ -361,7 +361,7 @@ void APressureCharacter::PressureThirdPerson()
 	TInlineComponentArray<UStaticMeshComponent*> Parts(this);
 	for (UStaticMeshComponent* Part : Parts)
 	{
-		if (!Part->bOnlyOwnerSee && Part->GetStaticMesh() && Part->GetStaticMesh()->GetName() == TEXT("SM_Shoto_Rough")) { Part->SetOwnerNoSee(!bThirdPerson); }
+		if (!Part->bOnlyOwnerSee && Part->GetStaticMesh() && Part->GetStaticMesh()->GetName().StartsWith(TEXT("SM_Shoto"))) { Part->SetOwnerNoSee(!bThirdPerson); }
 	}
 }
 

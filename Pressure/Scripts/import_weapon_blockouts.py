@@ -13,7 +13,7 @@ import unreal
 ART = os.path.join(unreal.Paths.project_dir(), "ArtSource", "Weapons")
 DEST_ROOT = "/Game/Pressure/Arsenal"
 NAMES = ("Saw", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "RocketArm", "Railcannon", "Knives", "ChainWhip",
-         "FlameArm", "Axe", "Coin", "Greatsword", "Shoto", "LeftHand", "KusaHandle", "KusaSickle", "KusaLink", "KusaLinkGold")
+         "FlameArm", "Axe", "Coin", "Greatsword", "Shoto", "ShotoSheath", "LeftHand", "KusaHandle", "KusaSickle", "KusaLink", "KusaLinkGold")
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 eal = unreal.EditorAssetLibrary
