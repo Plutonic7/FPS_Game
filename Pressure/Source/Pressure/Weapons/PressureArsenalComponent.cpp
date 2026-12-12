@@ -729,7 +729,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			const FVector Bulge = (FireVariant == 0 ? FVector(0.f, 70.f, 0.f) : FireVariant == 1 ? FVector(0.f, -70.f, 0.f) : FVector(0.f, 0.f, 70.f)) * FMath::Sin(E * PI);
 			const FVector Pos = Hand + FVector(FMath::Max(60.f, ThrowDist) * E, 0.f, 0.f) + Bulge;
 			SickleView->SetRelativeLocationAndRotation(Pos, FRotator(0.f, 0.f, A * 720.f));
-			SickleView->SetRelativeScale3D(FVector(0.55f)); // the sickle never changes size: it travels out on the chain
+			SickleView->SetRelativeScale3D(FVector(1.f)); // a constant size (never grows with distance), big enough to follow across 5 m
 			// The chain is a row of links from your hand to the sickle, each turned a quarter-turn from the last.
 			const FVector Reach = Pos - Hand;
 			const FVector Along = Reach.GetSafeNormal();
