@@ -990,6 +990,12 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 
 void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale)
 {
+	// The Shoto only hurts and scores in tandem: with a coin in the air, or just after a parry. Alone it does nothing.
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (W == EPressureWeapon::Shoto && Now > ServerCoinEnd && Now - ServerParryTime > ShotoTandemWindow)
+	{
+		return;
+	}
 	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
 	APressureCharacter* Owner = Character();
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureSwing), false, GetOwner());
@@ -1040,9 +1046,6 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 	GetWorld()->SweepMultiByObjectType(Hits, Origin, End, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
 		FCollisionShape::MakeSphere(DashRadius), Params);
 	const int32 Rank = Owner->GetCombo()->GetRank();
-	// The Shoto only hurts and scores in tandem: with a coin in the air, or just after a parry. Alone it only moves you.
-	const float Now = GetWorld()->GetTimeSeconds();
-	const bool bTandem = W != EPressureWeapon::Shoto || Now <= ServerCoinEnd || Now - ServerParryTime <= ShotoTandemWindow;
 	TArray<AActor*, TInlineAllocator<4>> Seen;
 	float FirstHitAt = -1.f; // how far along the dash the first enemy is: the blade sticks there
 	for (const FHitResult& Hit : Hits)
@@ -1052,7 +1055,6 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 		{
 			Seen.Add(Victim);
 			if (FirstHitAt < 0.f) { FirstHitAt = Hit.Distance; }
-			if (!bTandem) { continue; }
 			FPressureStrike Strike;
 			Strike.Victim = Victim;
 			Strike.Attack = W;
