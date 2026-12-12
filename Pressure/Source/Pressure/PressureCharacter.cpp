@@ -902,6 +902,7 @@ void APressureCharacter::DoJumpEnd()
 void APressureCharacter::LaunchCharacter(FVector LaunchVelocity, bool bXYOverride, bool bZOverride)
 {
 	Super::LaunchCharacter(LaunchVelocity, bXYOverride, bZOverride);
+	if (HasAuthority() && GetCombo()) { GetCombo()->NoteLaunched(); }
 	if (bOwnLaunch)
 	{
 		return;

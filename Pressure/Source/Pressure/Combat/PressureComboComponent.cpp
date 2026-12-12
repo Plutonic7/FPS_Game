@@ -208,7 +208,9 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 	}
 	bWasMantling = bMantling;
 	// Speed pays too: nothing under 1000, the full wall-run rate at 1600.
-	const float Fast = FPressureRules::MomentumFraction(Move->Velocity.Size2D());
+	// Only your own legs and the grapple earn it: a weapon launch (jump pad, dash, rocket, harpoon) mutes it until you slow below 1000.
+	if (bWeaponLaunched && Move->Velocity.Size2D() <= FPressureRules::MomentumStart) { bWeaponLaunched = false; }
+	const float Fast = bWeaponLaunched ? 0.f : FPressureRules::MomentumFraction(Move->Velocity.Size2D());
 	if (Fast > 0.f)
 	{
 		State.Move(EPressureMoveKind::Momentum, DeltaTime * Fast, false);
