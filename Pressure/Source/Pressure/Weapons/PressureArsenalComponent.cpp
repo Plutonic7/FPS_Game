@@ -638,18 +638,15 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	if (BackSword)
 	{
 		USkeletalMeshComponent* Body = Owner->GetMesh();
-		const FName Bone = Body->GetBoneIndex(TEXT("spine_05")) != INDEX_NONE ? FName(TEXT("spine_05")) : FName(TEXT("spine_03"));
+		const FName Bone = Body->GetBoneIndex(TEXT("spine_02")) != INDEX_NONE ? FName(TEXT("spine_02")) : FName(TEXT("spine_05"));
 		if (Body->GetNumComponentSpaceTransforms() > 4 && Body->GetBoneIndex(Bone) != INDEX_NONE)
 		{
-			// Handle above the right shoulder, blade slung across the back to past the left hip (Genji's), measured from where the spine really is.
+			// Genji's short blade: flat across the lower back, handle out past the left hip, point toward the right hip.
 			const FTransform Frame = Owner->GetActorTransform();
-			const FVector Spine = Frame.InverseTransformPosition(Body->GetBoneLocation(Bone));
-			UE_LOG(LogTemp, Display, TEXT("BackSword: %s at %s (actor space), head %s, upperarm_r %s"), *Bone.ToString(), *Spine.ToString(),
-				*Frame.InverseTransformPosition(Body->GetBoneLocation(TEXT("head"))).ToString(), *Frame.InverseTransformPosition(Body->GetBoneLocation(TEXT("upperarm_r"))).ToString());
 			BackSword->AttachToComponent(Body, FAttachmentTransformRules::KeepWorldTransform, Bone);
-			BackSword->SetWorldLocationAndRotation(Frame.TransformPosition(Spine + FVector(-14.f, 14.f, 25.f)),
-				Frame.TransformRotation(FRotationMatrix::MakeFromX(FVector(-0.1f, -0.57f, -0.82f)).ToQuat()));
-			BackSword->SetWorldScale3D(FVector(1.4f)); // Genji's runs from above the right shoulder to past the left hip
+			BackSword->SetWorldLocationAndRotation(Frame.TransformPosition(FVector(-24.f, -31.f, 12.f)),
+				Frame.TransformRotation(FRotationMatrix::MakeFromX(FVector(0.f, 1.f, -0.1f)).ToQuat()));
+			BackSword->SetWorldScale3D(FVector(1.f));
 			BackSword = nullptr;
 		}
 	}
