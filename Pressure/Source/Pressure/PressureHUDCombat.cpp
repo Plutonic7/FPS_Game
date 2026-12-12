@@ -85,7 +85,7 @@ void APressureHUD::DrawBladeTrail(const FVector2D& Center)
 		return;
 	}
 	const EPressureWeapon W = Character->GetArsenal()->GetTrailWeapon();
-	const FLinearColor Color = W == EPressureWeapon::ChainWhip ? FLinearColor(0.02f, 0.02f, 0.025f) : // the kusarigama's trail is black, edged in gold
+	const FLinearColor Color = W == EPressureWeapon::ChainWhip ? FLinearColor(1.f, 0.62f, 0.08f) : // the kusarigama's trail is gold, edged in black (the model is the reverse)
 		 W == EPressureWeapon::Greatsword ? HudRed : W == EPressureWeapon::Axe ? HudCyan : HudParryGreen;
 	const float Life = W == EPressureWeapon::Greatsword ? 0.5f : 0.35f;
 	const float Now = GetWorld()->GetTimeSeconds();
@@ -115,12 +115,11 @@ void APressureHUD::DrawBladeTrail(const FVector2D& Center)
 			}
 			if (Pass == 2)
 			{
-				if (W == EPressureWeapon::ChainWhip) { continue; } // the kusarigama has no white line
-				DrawLine(P1.X, P1.Y, P2.X, P2.Y, HudWithAlpha(HudWhite, Alpha), FMath::Max(2.f, S(5.f)));
+				DrawLine(P1.X, P1.Y, P2.X, P2.Y, HudWithAlpha(W == EPressureWeapon::ChainWhip ? FLinearColor(0.02f, 0.02f, 0.025f) : HudWhite, Alpha), FMath::Max(2.f, S(5.f))); // the kusarigama's edge is black
 			}
 			else
 			{
-				Quad(P0, P1, P2, P3, HudWithAlpha(Pass == 0 ? (W == EPressureWeapon::ChainWhip ? FLinearColor(1.f, 0.62f, 0.08f) : HudRed) : Color, Alpha * (Pass == 0 ? (W == EPressureWeapon::ChainWhip ? 0.18f : 0.35f) : 0.9f)));
+				Quad(P0, P1, P2, P3, HudWithAlpha(Pass == 0 ? (W == EPressureWeapon::ChainWhip ? FLinearColor(0.02f, 0.02f, 0.025f) : HudRed) : Color, Alpha * (Pass == 0 ? (W == EPressureWeapon::ChainWhip ? 0.45f : 0.35f) : 0.9f)));
 			}
 		}
 	}
