@@ -1020,11 +1020,12 @@ void APressureHUD::DrawVitals()
 			}
 		}
 		const FLinearColor Ink = Max > 0 && Left <= 0 ? HudWithAlpha(HudLabel, 0.35f) : HudWhite; // dim only when out of charges
-		const FVector2D Mid = P(352.f + dx, 215.f);
+		const FVector2D Mid = P(336.f + dx, 215.f); // the slot's visual centre, not the box's
 		Text(FPressureArsenalRules::Spec(Weapon).Short, Mid.X, CapTop(Mid.Y, S(14.f)), S(14.f), Ink, 1);
 		for (int32 t = 0; t < (Tier >= 6 ? 3 : Tier); ++t) // tier as marks too, not just colour
 		{
-			DrawRect(TierColor(Tier), P(306.f + dx + t * 12.f, 148.f).X, P(0.f, 148.f).Y, S(4.f), S(4.f));
+			const FVector2D Dot = P(306.f + dx + t * 12.f, 152.f); // the number is baked into the art, so this is measured
+			DrawRect(TierColor(Tier), Dot.X, Dot.Y, S(4.f), S(4.f));
 		}
 		// Charges: a small stack in the gap left of the name, bottom one first.
 		const float PipW = 20.f, PipH = 7.f, PipGap = 4.f;
