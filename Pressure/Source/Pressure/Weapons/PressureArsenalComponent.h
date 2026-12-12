@@ -51,6 +51,10 @@ public:
 	void FireReleased() { bTriggerHeld = false; }
 	/** V: parry, else smack the axe, else parry the coin, else swing. */
 	void ShotoPressed();
+	/** Where the blade (base and tip, in camera space) has been over the last moments of a melee swing: the HUD draws the trail from this. */
+	struct FBladeSample { FVector Base; FVector Tip; float Time; };
+	const TArray<FBladeSample>& GetBladeTrail() const { return BladeTrail; }
+	EPressureWeapon GetTrailWeapon() const { return TrailWeapon; }
 	void DebugShotoAt(float Seconds) { ShotoFreeze = Seconds; if (Seconds >= 0.f) { ShotoSwipeStart = GetWorld()->GetTimeSeconds(); } }
 	/** The green swipe shown when V parries, smacks an axe or splits the coin (no punch). */
 	void ParrySwipe() const;
@@ -155,6 +159,10 @@ private:
 	FVector ShotoScale = FVector::OneVector;
 	mutable float ShotoSwipeStart = -10.f;
 	bool bShotoWasShown = false;
+	/** Where the blade (base and tip, in camera space) has been over the last moments of a melee swing: the HUD draws the trail from this. */
+	TArray<FBladeSample> BladeTrail;
+	EPressureWeapon TrailWeapon = EPressureWeapon::Shoto;
+	void SampleBlade(const UStaticMeshComponent* Mesh, EPressureWeapon W, float Now);
 	float ShotoFreeze = -1.f; // debug: hold the sequence at this second
 	FVector BlockScale = FVector::OneVector;                           // 1 for a rough model, the block size for the cube
 	float FireSwingStart = -10.f; // when the last shot was fired, for the firing motion

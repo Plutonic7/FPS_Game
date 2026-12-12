@@ -226,13 +226,6 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 			{TEXT("S_Rail"), 1.f}, {TEXT("S_Throw"), 1.2f}, {TEXT("S_Whip"), 1.f}, {TEXT("S_Flame"), 1.f}, {TEXT("S_Throw"), 0.7f}, {TEXT("S_Throw"), 1.6f}, {TEXT("S_Heavy"), 1.f} };
 		const int32 I = static_cast<int32>(W);
 		const APressureCharacter* Shooter = Character();
-		if (Shooter && Shooter->IsLocallyControlled() && (W == EPressureWeapon::ChainWhip || W == EPressureWeapon::Greatsword))
-		{
-			if (const APlayerController* PC = Cast<APlayerController>(Shooter->GetController()))
-			{
-				if (APressureHUD* HUD = PC->GetHUD<APressureHUD>()) { HUD->ShowParrySwipe(0.f, W); } // the melee trail on screen
-			}
-		}
 		if (I < UE_ARRAY_COUNT(Sounds) && Shooter && GetWorld() && GetNetMode() != NM_DedicatedServer) // the Shoto has its own (ParrySwipe)
 		{
 			if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, *(FString(TEXT("/Game/Pressure/Audio/Weapons/")) + Sounds[I].Name)))
@@ -523,11 +516,6 @@ void UPressureArsenalComponent::ParrySwipe() const
 	{
 		if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/Weapons/S_Shing"))) { UGameplayStatics::PlaySound2D(this, Sound, 0.9f); }
 	}
-	const APlayerController* PC = Owner ? Cast<APlayerController>(Owner->GetController()) : nullptr;
-	if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
-	{
-		HUD->ShowParrySwipe(FPressureArsenalRules::ShotoDrawTime); // the green slash lands with the cut, after the draw
-	}
 }
 
 void UPressureArsenalComponent::ShotoPressed()
@@ -647,6 +635,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			}
 			ShotoView->SetRelativeLocationAndRotation(Loc, Rot);
 			ShotoView->SetRelativeScale3D(ShotoScale);
+			if (t >= R::ShotoDrawTime && t < R::ShotoDrawTime + R::ShotoSwipeTime) { SampleBlade(ShotoView, EPressureWeapon::Shoto, Now); }
 				}
 	}
 	if (ViewBlock && Switch.Weapon < EPressureWeapon::Count)
@@ -663,13 +652,25 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		const int32 Hand = FPressureArsenalRules::Hand(Switch.Weapon);
 		const float Side = Hand < 0 ? -1.f : 1.f;
 		const FPressureArsenalRules::FPulloutPose Held = FPressureArsenalRules::HeldPose(Switch.Weapon);
-		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset) + FVector(-4.f, 12.f, -34.f) * Stow;
+		// Melee swings are blown up, anime style: the weapon travels far and fast.
+		const float Big = Switch.Weapon == EPressureWeapon::ChainWhip || Switch.Weapon == EPressureWeapon::Axe ? 1.6f : Switch.Weapon == EPressureWeapon::Greatsword ? 1.3f : 1.f;
+		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset * Big) + FVector(-4.f, 12.f, -34.f) * Stow;
 		ViewBlock->SetRelativeLocation(FVector(55.f, Hand == 0 ? 4.f : 24.f * Side, Hand == 0 ? -26.f : -22.f) + FVector(Moved.X, Moved.Y * Side, Moved.Z));
 		ViewBlock->SetRelativeRotation(FRotator(Held.Rotation.Pitch - 28.f * Stow, Held.Rotation.Yaw * Side, Held.Rotation.Roll * Side)
-			+ (bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch, (Pose.Rotation.Yaw + Swing.Rotation.Yaw) * Side, (Pose.Rotation.Roll + Swing.Rotation.Roll) * Side)));
+			+ (bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch * Big, (Pose.Rotation.Yaw + Swing.Rotation.Yaw * Big) * Side, (Pose.Rotation.Roll + Swing.Rotation.Roll * Big) * Side)));
 		ViewBlock->SetRelativeScale3D(bCalm ? Full * Alpha : Full);
 		BodyBlock->SetWorldScale3D(Full * Alpha);
 		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->IsLocallyControlled());
+		const float SwingAge = Now - FireSwingStart;
+		const bool bBladeWeapon = Switch.Weapon == EPressureWeapon::ChainWhip || Switch.Weapon == EPressureWeapon::Greatsword || Switch.Weapon == EPressureWeapon::Axe;
+		if (bBladeWeapon && Owner->IsLocallyControlled() && SwingAge >= 0.f && SwingAge < FPressureArsenalRules::FireSwingTime(Switch.Weapon))
+		{
+			SampleBlade(ViewBlock, Switch.Weapon, Now);
+		}
+	}
+	for (int32 i = BladeTrail.Num() - 1; i >= 0; --i)
+	{
+		if (Now - BladeTrail[i].Time > 0.5f) { BladeTrail.RemoveAt(0, i + 1); break; }
 	}
 	if (!Owner->IsLocallyControlled() || Owner->IsDead())
 	{
@@ -1120,4 +1121,29 @@ void UPressureArsenalComponent::ClientHit_Implementation(bool bKill)
 	{
 		HUD->ShowHitMarker(bKill);
 	}
+}
+
+void UPressureArsenalComponent::SampleBlade(const UStaticMeshComponent* Mesh, EPressureWeapon W, float Now)
+{
+	const APressureCharacter* Owner = Character();
+	const UStaticMesh* Asset = Mesh ? Mesh->GetStaticMesh() : nullptr;
+	if (!Owner || !Owner->GetFirstPersonCameraComponent() || !Asset)
+	{
+		return;
+	}
+	if (TrailWeapon != W) { BladeTrail.Reset(); TrailWeapon = W; }
+	// The blade runs along the mesh's longest axis; the tip is the end farther from the pivot (the hand). The ribbon covers the outer part of it.
+	const FBoxSphereBounds B = Asset->GetBounds();
+	const FVector E = B.BoxExtent;
+	const FVector Axis = E.X >= E.Y && E.X >= E.Z ? FVector::XAxisVector : E.Y >= E.Z ? FVector::YAxisVector : FVector::ZAxisVector;
+	const float Len = FMath::Max3(E.X, E.Y, E.Z);
+	FVector LocalTip = B.Origin + Axis * Len;
+	FVector LocalOther = B.Origin - Axis * Len;
+	if (LocalOther.SizeSquared() > LocalTip.SizeSquared()) { Swap(LocalTip, LocalOther); }
+	const float Cover = W == EPressureWeapon::ChainWhip || W == EPressureWeapon::Axe ? 0.2f : 0.5f;
+	const FTransform ToCamera = Owner->GetFirstPersonCameraComponent()->GetComponentTransform();
+	const FTransform World = Mesh->GetComponentTransform();
+	const FVector Tip = ToCamera.InverseTransformPosition(World.TransformPosition(LocalTip));
+	const FVector Base = ToCamera.InverseTransformPosition(World.TransformPosition(FMath::Lerp(LocalTip, LocalOther, Cover)));
+	BladeTrail.Add({ Base, Tip, Now });
 }

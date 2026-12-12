@@ -4,6 +4,7 @@
 #include "PressureHUD.h"
 #include "PressureHUDStyle.h"
 #include "CanvasTypes.h"
+#include "Camera/CameraComponent.h"
 #include "Combat/PressureComboComponent.h"
 #include "Combat/PressurePlayerState.h"
 #include "Engine/Canvas.h"
@@ -70,82 +71,55 @@ void APressureHUD::ShowHitMarker(bool bKill)
 	if (bKill) { PlayCombatSound(TEXT("Weapons/S_Gore"), 0.9f); } // gore is always on
 }
 
-void APressureHUD::ShowParrySwipe(float Delay, EPressureWeapon Weapon)
+// The trail of a melee blade: it comes strictly off the weapon, ribbon by ribbon, from where the blade's base and tip have been.
+void APressureHUD::DrawBladeTrail(const FVector2D& Center)
 {
-	ParrySwipeTime = Time + Delay;
-	SwipeWeapon = Weapon;
-}
-
-void APressureHUD::DrawParrySwipe(const FVector2D& Center)
-{
-	// One bright green stroke that sweeps from the lower right up to the upper left across the crosshair, then fades.
-	// Each melee weapon cuts its own trail: the Shoto a quick green backhand, the whip a long orange lash across the view, the greatsword a huge red overhead.
-	struct FSlash { FVector2D From, To, Bow; FLinearColor Color; float Width, Duration; };
-	const FSlash Slash = SwipeWeapon == EPressureWeapon::ChainWhip ? FSlash{ FVector2D(-380.f, 70.f), FVector2D(400.f, -20.f), FVector2D(0.f, -130.f), HudHeatOrange, 44.f, 0.34f }
-		: SwipeWeapon == EPressureWeapon::Greatsword ? FSlash{ FVector2D(320.f, -300.f), FVector2D(-300.f, 230.f), FVector2D(-80.f, -50.f), HudRed, 120.f, 0.5f }
-		: FSlash{ FVector2D(340.f, 150.f), FVector2D(-340.f, -190.f), FVector2D(40.f, -55.f), HudParryGreen, 56.f, FPressureArsenalRules::ShotoSwipeTime };
-	const float Duration = Slash.Duration;
-	const float Age = Time - ParrySwipeTime;
-	if (Age < 0.f || Age > Duration)
+	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
+	if (!Character || !Character->GetArsenal() || !Character->GetFirstPersonCameraComponent() || !GetWorld())
 	{
 		return;
 	}
-	const float T = Age / Duration;
-	const float Head = 1.f - FMath::Square(1.f - FMath::Min(T * 2.2f, 1.f)); // the stroke races out...
-	const float Tail = FMath::Clamp((T - 0.25f) / 0.75f, 0.f, 1.f);          // ...and its tail catches up
-	const float Fade = 1.f - T * T;
-	const FVector2D From = Center + FVector2D(S(Slash.From.X), S(Slash.From.Y));
-	const FVector2D To = Center + FVector2D(S(Slash.To.X), S(Slash.To.Y));
-	auto Arc = [&](float Along)
+	const TArray<UPressureArsenalComponent::FBladeSample>& Trail = Character->GetArsenal()->GetBladeTrail();
+	if (Trail.Num() < 2)
 	{
-		const FVector2D Straight = FMath::Lerp(From, To, Along);
-		return Straight + FVector2D(S(Slash.Bow.X), S(Slash.Bow.Y)) * FMath::Sin(Along * PI); // bowed like a blade's swing
-	};
-	// A wide crescent: thin at both ends, fat in the middle, a hot white core inside the green, a red afterimage behind.
-	constexpr int32 Segments = 20;
-	auto Strip = [&](float Back, float Width, const FLinearColor& Color, const FVector2D& Shift)
-	{
-		FVector2D PrevL, PrevR;
-		for (int32 i = 0; i <= Segments; ++i)
-		{
-			const float U = i / static_cast<float>(Segments);
-			const float Along = FMath::Lerp(Back, Head, U);
-			const FVector2D P = Arc(Along) + Shift;
-			FVector2D Tangent = Arc(FMath::Min(1.f, Along + 0.02f)) - Arc(FMath::Max(0.f, Along - 0.02f));
-			Tangent = Tangent.GetSafeNormal();
-			const FVector2D Normal(-Tangent.Y, Tangent.X);
-			const float Half = 0.5f * Width * FMath::Sin(U * PI) * (0.35f + 0.65f * U);
-			const FVector2D L = P + Normal * Half;
-			const FVector2D R = P - Normal * Half;
-			if (i > 0)
-			{
-				Quad(PrevL, L, R, PrevR, Color);
-			}
-			PrevL = L;
-			PrevR = R;
-		}
-	};
-	// Deep and rich: ghost copies lagging behind (each wider, fainter, drifting), then the red afterimage, the body, and a white-hot core.
-	for (int32 g = 3; g >= 1; --g)
-	{
-		Strip(Tail * (1.f - 0.3f * g) * 0.5f, S(Slash.Width * (1.f + 0.3f * g)), HudWithAlpha(Slash.Color, Fade * 0.16f), FVector2D(S(6.f), S(9.f)) * g);
+		return;
 	}
-	Strip(Tail * 0.4f, S(Slash.Width * 1.3f), HudWithAlpha(HudRed, Fade * 0.55f), FVector2D(S(8.f), S(10.f)));
-	Strip(Tail, S(Slash.Width), HudWithAlpha(Slash.Color, Fade), FVector2D::ZeroVector);
-	Strip(Tail, S(Slash.Width * 0.32f), HudWithAlpha(HudWhite, Fade), FVector2D::ZeroVector);
-	// Where the cut ends: a flash, and streak sparks thrown out of it.
-	const float Hit = FMath::Clamp((T - 0.4f) / 0.6f, 0.f, 1.f);
-	if (Head >= 0.99f && Hit < 1.f)
+	const EPressureWeapon W = Character->GetArsenal()->GetTrailWeapon();
+	const FLinearColor Color = W == EPressureWeapon::ChainWhip ? HudHeatOrange : W == EPressureWeapon::Greatsword ? HudRed : W == EPressureWeapon::Axe ? HudCyan : HudParryGreen;
+	const float Life = W == EPressureWeapon::Greatsword ? 0.5f : 0.35f;
+	const float Now = GetWorld()->GetTimeSeconds();
+	const float Focal = Canvas->ClipX * 0.5f / FMath::Tan(FMath::DegreesToRadians(Character->GetFirstPersonCameraComponent()->FirstPersonFieldOfView * 0.5f));
+	auto Project = [&](const FVector& P, FVector2D& Out)
 	{
-		const FVector2D Spot = Arc(1.f);
-		const float Glare = (1.f - Hit) * (1.f - Hit);
-		Diamond(Spot, S(30.f) * Glare + S(4.f), HudWithAlpha(HudWhite, Glare), FLinearColor(0.f, 0.f, 0.f, 0.f));
-		for (int32 k = 0; k < 9; ++k)
+		if (P.X < 20.f) { return false; }
+		Out = Center + FVector2D(P.Y, -P.Z) / P.X * Focal;
+		return true;
+	};
+	// Three passes: a wide faint ghost, the coloured body, and a white-hot edge along the tip.
+	for (int32 Pass = 0; Pass < 3; ++Pass)
+	{
+		for (int32 i = 0; i + 1 < Trail.Num(); ++i)
 		{
-			const float Angle = (k * 40.f + 17.f) * PI / 180.f;
-			const FVector2D Dir(FMath::Cos(Angle), FMath::Sin(Angle));
-			const float Len = S(26.f + 14.f * (k % 3)) * (0.3f + Hit);
-			DrawLine(Spot.X + Dir.X * Len * 0.4f, Spot.Y + Dir.Y * Len * 0.4f, Spot.X + Dir.X * Len, Spot.Y + Dir.Y * Len, HudWithAlpha(HudWhite, Glare), FMath::Max(1.f, S(2.f)));
+			const auto& A = Trail[i];
+			const auto& B = Trail[i + 1];
+			const float Age = FMath::Clamp((Now - 0.5f * (A.Time + B.Time)) / Life, 0.f, 1.f);
+			const float Alpha = FMath::Square(1.f - Age);
+			if (Alpha <= 0.01f) { continue; }
+			const float Grow = Pass == 0 ? 0.45f : 0.f; // the ghost reaches past the blade on both sides
+			FVector2D P0, P1, P2, P3;
+			const FVector DA = (A.Tip - A.Base) * Grow, DB = (B.Tip - B.Base) * Grow;
+			if (!Project(A.Base - DA, P0) || !Project(A.Tip + DA, P1) || !Project(B.Tip + DB, P2) || !Project(B.Base - DB, P3))
+			{
+				continue;
+			}
+			if (Pass == 2)
+			{
+				DrawLine(P1.X, P1.Y, P2.X, P2.Y, HudWithAlpha(HudWhite, Alpha), FMath::Max(2.f, S(5.f)));
+			}
+			else
+			{
+				Quad(P0, P1, P2, P3, HudWithAlpha(Pass == 0 ? HudRed : Color, Alpha * (Pass == 0 ? 0.35f : 0.9f)));
+			}
 		}
 	}
 }
@@ -594,7 +568,7 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 	const FPressureComboNet& Combo = Character->GetCombo()->Get();
 	using S_ = UPressureGameUserSettings;
 
-	DrawParrySwipe(Center);
+	DrawBladeTrail(Center);
 	DrawHomingBrackets(*Character);
 	DrawEnemyBar(*Character);
 

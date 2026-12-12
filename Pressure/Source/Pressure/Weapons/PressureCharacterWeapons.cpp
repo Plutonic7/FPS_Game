@@ -428,12 +428,13 @@ void APressureCharacter::PressureShotoShots()
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC) { return; }
 	PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw, 0.f)); // look level, like a player
-	// Hold the sequence still at each moment (a screenshot makes the game hitch, so real time would smear it), then shoot.
-	const float Moments[] = { 0.05f, 0.1f, 0.15f, 0.2f, 0.26f, 0.32f, 0.38f, 0.46f };
-	for (int32 i = 0; i < UE_ARRAY_COUNT(Moments); ++i)
+	// Whip twice, then the Shoto twice; each swing is photographed a moment after it starts, so the trail has had time to grow.
+	const float Delays[] = { 0.25f, 0.4f, 0.2f, 0.3f };
+	for (int32 i = 0; i < 4; ++i)
 	{
-		FTimerHandle Hold, Shoot;
-		GetWorldTimerManager().SetTimer(Hold, FTimerDelegate::CreateWeakLambda(this, [this, i, Moments] { Arsenal->DebugShotoAt(Moments[i]); }), 1.5f * (i + 1), false);
-		GetWorldTimerManager().SetTimer(Shoot, FTimerDelegate::CreateWeakLambda(this, [PC, i] { if (APressureHUD* HUD = PC->GetHUD<APressureHUD>()) { HUD->ShowParrySwipe(-0.06f - 0.04f * (i % 4), i < 4 ? EPressureWeapon::ChainWhip : EPressureWeapon::Greatsword); } PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1280x720 filename=shoto_%d"), i)); }), 1.5f * (i + 1) + 0.6f, false);
+		FTimerHandle Fire, Shoot;
+		const float At = 2.f * (i + 1);
+		GetWorldTimerManager().SetTimer(Fire, FTimerDelegate::CreateWeakLambda(this, [this, i] { if (i < 2) { Arsenal->FirePressed(); Arsenal->FireReleased(); } else { Arsenal->ShotoPressed(); } }), At, false);
+		GetWorldTimerManager().SetTimer(Shoot, FTimerDelegate::CreateWeakLambda(this, [PC, i] { PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1280x720 filename=shoto_%d"), i)); }), At + Delays[i], false);
 	}
 }
