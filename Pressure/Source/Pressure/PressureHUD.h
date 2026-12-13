@@ -92,8 +92,6 @@ protected:
 	void DrawMeterOrnament(float X, float BarY, float W, float H, float FillW, float Live, const FLinearColor& Color, int32 Rank, bool bCalm);
 	/** Red brushstrokes behind the rank title: more of them as the rank climbs, drying out as the combo timer runs down. */
 	void DrawBrushStrokes(float TitleX, float TitleY, float W, int32 Rank, bool bCalm);
-	/** Rank framing at the screen edges (A: corners, S: edges). Shallow, with the middle of the screen always clear. */
-	void DrawRankFraming(int32 Rank, bool bCalm);
 	/** Lit weapons, parry prompt, enemy bar, homing brackets, warnings, weapon choice. */
 	void DrawCombatOverlay(const FVector2D& Center);
 	void DrawPrompts(const FVector2D& Center);
@@ -143,7 +141,7 @@ private:
 
 	// ---- more drawing helpers
 	/** Text drawn around its anchor at a scale (for pops), with a hard offset shadow. */
-	void BigText(const FString& InText, float X, float Y, float Size, const FLinearColor& Color, int32 Align, float Scale, float ShadowOffset);
+	void BigText(const FString& InText, float X, float Y, float Size, const FLinearColor& Color, int32 Align, float Scale, float ShadowOffset, bool bSolid = false);
 	void Arc(const FVector2D& Center, float Radius, float StartDeg, float EndDeg, const FLinearColor& Color, float Thickness);
 	void Tri(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FLinearColor& Color, bool bAdditive = false);
 	void Quad(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FVector2D& D, const FLinearColor& Color, bool bAdditive = false);
@@ -216,7 +214,6 @@ private:
 	float HitMarkerTime = -10.f;
 	float ShownLeft = 1.f; // the combo time bar as drawn: smoothed so it drains evenly
 	float StrokeShown[8] = {}; // 0..1 per brushstroke: wipes in on rank-up, dries out when the rank or the time drops
-	float FrameShown = 0.f;    // 0..1 edge framing strength
 	bool bHitMarkerKill = false;
 	float LastHealth = -1.f;
 	float HealthTrail = -1.f;    // lags behind health after a hit (the dark red chunk on the bar)

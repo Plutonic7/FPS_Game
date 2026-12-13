@@ -46,16 +46,16 @@ FVector2D APressureHUD::Measure(const FString& InText, float Size, bool bTitle) 
 	return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(InText, PressureFont(Size, bTitle));
 }
 
-void APressureHUD::BigText(const FString& InText, float X, float Y, float Size, const FLinearColor& Color, int32 Align, float Scale, float ShadowOffset)
+void APressureHUD::BigText(const FString& InText, float X, float Y, float Size, const FLinearColor& Color, int32 Align, float Scale, float ShadowOffset, bool bSolid)
 {
 	// Y is the text's vertical centre, so a scale pop grows evenly around it.
 	if (!Canvas || InText.IsEmpty() || Color.A <= 0.01f)
 	{
 		return;
 	}
-	const FVector2D Box = Measure(InText, Size, true) * Scale;
+	const FVector2D Box = Measure(InText, Size, !bSolid) * Scale;
 	const float Left = X - (Align == 1 ? Box.X * 0.5f : Align == 2 ? Box.X : 0.f);
-	FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(Left), FMath::RoundToFloat(Y - Box.Y * 0.5f)), FText::FromString(InText), PressureFont(Size, true), Color);
+	FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(Left), FMath::RoundToFloat(Y - Box.Y * 0.5f)), FText::FromString(InText), PressureFont(Size, !bSolid), Color);
 	Item.Scale = FVector2D(Scale, Scale);
 	if (ShadowOffset > 0.f)
 	{
