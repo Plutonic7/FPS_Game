@@ -83,7 +83,7 @@ void APressureHUD::Text(const FString& InText, float X, float Y, float Size, con
 	}
 	if (BrushLevel >= 0)
 	{
-		DrawPainted(InText, X, Y, Size * 1.05f, Color, FMath::Max(1.f, Size * 0.05f));
+		DrawPainted(InText, X, Y, Size * 1.05f, Color, FMath::Min(S(3.f), FMath::Max(1.f, Size * 0.02f))); // a big offset shadow read as blur on the huge first letters
 		return;
 	}
 	FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(X), FMath::RoundToFloat(Y)), FText::FromString(InText), PressureFont(Size, bTitle), Color);
