@@ -399,6 +399,17 @@ float UPressureArsenalComponent::GetCoinHover() const
 	return GetWorld() ? FMath::Max(0.f, CoinEnd - GetWorld()->GetTimeSeconds()) : 0.f;
 }
 
+float UPressureArsenalComponent::GetShotoArmed() const
+{
+	if (!GetWorld())
+	{
+		return 0.f;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	const float AfterParry = 1.f - (Now - OwnerParryTime) / ShotoTandemWindow;
+	return FMath::Clamp(CoinEnd > Now ? 1.f : AfterParry, 0.f, 1.f);
+}
+
 float UPressureArsenalComponent::GetCooldownLeft(EPressureWeapon W) const
 {
 	if (!GetWorld() || W >= EPressureWeapon::Count || FPressureArsenalRules::Spec(W).Interval <= 0.f)
@@ -608,16 +619,19 @@ void UPressureArsenalComponent::ShotoPressed()
 	float Seconds = 0.f;
 	if (APressureProjectile* Shot = FindParryable(Seconds))
 	{
+		OwnerParryTime = GetWorld()->GetTimeSeconds();
 		ParrySwipe();
 		ServerParry(Shot, Seconds);
 	}
 	else if (APressureProjectile* Axe = FindSmackable())
 	{
+		OwnerParryTime = GetWorld()->GetTimeSeconds();
 		ParrySwipe();
 		ServerSmack(Axe, Aim);
 	}
 	else if (GetCoinHover() > 0.f)
 	{
+		OwnerParryTime = GetWorld()->GetTimeSeconds();
 		CoinEnd = 0.f;
 		ParrySwipe();
 		ServerCoinChoose(true, Aim);

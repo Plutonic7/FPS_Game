@@ -499,7 +499,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		{
 			const float K2 = S(670.f) * (0.85f + 0.04f * Rank) / 582.f;
 			const float PlateRight = FMath::Max(Canvas->ClipX - S(244.f) + 212.f * K2, Canvas->ClipX + S(6.f)); // the title sits 212 px left of the plate edge, 100 px down
-			DrawTexture(HudGoldArt, PlateRight - 582.f * K2, TitleY - 100.f * K2, 582.f * K2, 250.f * K2, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 1.f, 1.f, 0.55f + 0.1125f * Rank), BLEND_Translucent);
+			DrawTexture(HudGoldArt, PlateRight - 582.f * K2, FMath::Min(TitleY - 100.f * K2, 0.f), 582.f * K2, 250.f * K2, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 1.f, 1.f, 0.55f + 0.1125f * Rank), BLEND_Translucent);
 		}
 	}
 	DrawBrushStrokes(TitleX, TitleY, W, Rank, bCalm);
@@ -963,12 +963,12 @@ void APressureHUD::DrawVitals()
 		if (HudEdgeR) { DrawTexture(HudEdgeR, Canvas->ClipX - 522.f * Sx, Canvas->ClipY - 281.f * Sy, 522.f * Sx, 281.f * Sy, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, BLEND_Translucent); }
 	}
 
-	constexpr float ImgW = 600.f, ImgH = 238.f;
+	constexpr float ImgW = 600.f, TexX0 = -30.f, TexH = 279.f; // the texture covers plate x -30..600, y 0..279 and runs off the screen's left and bottom edges
 	const float K = S(690.f) / ImgW;
 	const float Margin = S(24.f);
-	const FVector2D Origin(MinimapTarget ? Margin + MinimapScreenSize * UIScale + S(20.f) : Margin, Canvas->ClipY - S(36.f) - ImgH * K);
-	constexpr float TiltDegrees = -2.f; // a couple of degrees about the bottom left corner, so it sits in the scene
-	const FVector2D Pivot = Origin + FVector2D(0.f, ImgH) * K;
+	const FVector2D Origin(MinimapTarget ? Margin + MinimapScreenSize * UIScale + S(20.f) + 30.f * K : -TexX0 * K, Canvas->ClipY - TexH * K);
+	constexpr float TiltDegrees = 0.f; // the art already leans; the text was measured on it
+	const FVector2D Pivot = Origin + FVector2D(0.f, TexH) * K;
 	// Only the health row shakes: a kick when hurt, a steady rattle at A and S. None with Reduce motion.
 	if (VitalsLastHealth >= 0.f && Health < VitalsLastHealth - 0.5f)
 	{
@@ -996,7 +996,7 @@ void APressureHUD::DrawVitals()
 		{
 			return;
 		}
-		const FVector2D A = P(0.f, v0 * ImgH) + Offset, B = P(ImgW, v0 * ImgH) + Offset, C = P(ImgW, v1 * ImgH) + Offset, D = P(0.f, v1 * ImgH) + Offset;
+		const FVector2D A = P(TexX0, v0 * TexH) + Offset, B = P(ImgW, v0 * TexH) + Offset, C = P(ImgW, v1 * TexH) + Offset, D = P(TexX0, v1 * TexH) + Offset;
 		FCanvasTriangleItem One(A, B, C, FVector2D(0.f, v0), FVector2D(1.f, v0), FVector2D(1.f, v1), HudChrome->GetResource());
 		FCanvasTriangleItem Two(A, C, D, FVector2D(0.f, v0), FVector2D(1.f, v1), FVector2D(0.f, v1), HudChrome->GetResource());
 		for (FCanvasTriangleItem* Half : { &One, &Two })
@@ -1016,9 +1016,9 @@ void APressureHUD::DrawVitals()
 	const float Thin = FMath::Max(1.f, S(1.5f));
 	const FLinearColor Orange(1.f, 0.55f, 0.05f);
 	// The plate in three bands so the health row (the middle one) can shake on its own.
-	Strip(0.f, 92.f / ImgH, FVector2D::ZeroVector);
-	Strip(92.f / ImgH, 148.f / ImgH, HealthShake);
-	Strip(148.f / ImgH, 1.f, FVector2D::ZeroVector);
+	Strip(0.f, 92.f / TexH, FVector2D::ZeroVector);
+	Strip(92.f / TexH, 148.f / TexH, HealthShake);
+	Strip(148.f / TexH, 1.f, FVector2D::ZeroVector);
 
 	// ---- seven weapon slots
 	const float SlotX[] = { 110.f, 190.f, 270.f, 345.f, 418.f, 490.f, 565.f };
@@ -1143,14 +1143,14 @@ void APressureHUD::DrawVitals()
 	{
 		Part(181.f, 190.f, 316.f, 98.f, 8.f, Ready, 1.f, BarDark);
 	}
-	const int32 ShotoMax = FPressureArsenalRules::Spec(EPressureWeapon::Shoto).MaxCharges;
-	const int32 ShotoLeft = ShotoMax > 0 ? Arsenal->GetCharges().Get(EPressureWeapon::Shoto) : 1;
+	// SHOTO: it only hurts in tandem, so the bar is the tandem window (full right after a parry, smack or coin, draining over 3 s) and the count is 1 while it is open.
+	const float Armed = Arsenal->GetShotoArmed();
 	const FVector2D ShLab = P(508.f, 164.f), ShNum = P(604.f, 164.f);
-	Text(TEXT("SHOTO"), ShLab.X, CapTop(ShLab.Y, 15.f * K), 15.f * K, HudWhite, 0);
-	Text(FString::Printf(TEXT("%d/%d"), ShotoLeft, FMath::Max(1, ShotoMax)), ShNum.X, CapTop(ShNum.Y, 17.f * K), 17.f * K, HudHeatPink, 2);
-	if (ShotoMax > 0 && ShotoLeft < ShotoMax)
+	Text(TEXT("SHOTO"), ShLab.X, CapTop(ShLab.Y, 15.f * K), 15.f * K, Armed > 0.f ? HudWhite : HudWithAlpha(HudWhite, 0.7f), 0);
+	Text(Armed > 0.f ? TEXT("1/1") : TEXT("0/1"), ShNum.X, CapTop(ShNum.Y, 17.f * K), 17.f * K, Armed > 0.f ? HudHeatPink : HudWithAlpha(HudHeatPink, 0.45f), 2);
+	if (Armed < 1.f)
 	{
-		Part(177.f, 186.f, 508.f, 78.f, 8.f, static_cast<float>(ShotoLeft) / ShotoMax, 1.f, BarDark);
+		Part(177.f, 186.f, 508.f, 78.f, 8.f, Armed, 1.f, BarDark);
 	}
 	(void)Thin;
 }

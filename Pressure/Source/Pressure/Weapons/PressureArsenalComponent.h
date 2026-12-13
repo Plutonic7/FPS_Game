@@ -38,6 +38,8 @@ public:
 	float GetCoinHover() const;
 	/** Owner: how much of this weapon's cooldown is left, 1 just fired, 0 ready. */
 	float GetCooldownLeft(EPressureWeapon W) const;
+	/** 0..1: how much of the Shoto tandem window is left (a parry, smack or coin just happened). 0 = the Shoto alone, which does nothing. */
+	float GetShotoArmed() const;
 	/** Owner: seconds left to press jump for the super jump after a greatsword dash (0 = no window). */
 	float GetSuperJumpLeft() const;
 	/** Owner: jump pressed. True if it was the super jump (and so the ordinary jump should not happen). */
@@ -134,6 +136,7 @@ private:
 	float ServerNextShot[static_cast<int32>(EPressureWeapon::Count)] = {}; // server
 	float ChargeUpEnd = 0.f;
 	float CoinEnd = 0.f;        // owner
+	float OwnerParryTime = -100.f; // owner: when you last parried / smacked / redirected a coin with the Shoto
 	float ServerCoinEnd = 0.f;  // server
 	float ServerParryTime = -100.f; // server: when you last parried
 	float RegenAt = 0.f;
