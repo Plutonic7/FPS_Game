@@ -24,7 +24,7 @@ namespace
 	FPressureComboState RulesAtC()
 	{
 		FPressureComboState C;
-		C.Move(EPressureMoveKind::Slide, 3.f, true);
+		C.Move(EPressureMoveKind::Slide, 3.5f, true);
 		return C;
 	}
 }
@@ -46,7 +46,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesMovement, "Pressure.Combo.MovementToC", R
 bool FRulesMovement::RunTest(const FString&)
 {
 	FPressureComboState C = RulesAtC();
-	TestEqual(TEXT("a 3 s slide reaches C"), C.Rank, 1);
+	TestEqual(TEXT("a 3.5 s slide reaches C (bar is 15% bigger)"), C.Rank, 1);
 	C.Move(EPressureMoveKind::Slide, 60.f, true);
 	TestEqual(TEXT("movement stops at C"), C.Rank, 1);
 	TestTrue(TEXT("no timer before the opening hit"), C.Tick(1000.f) == FPressureComboState::EEnd::None);
@@ -54,11 +54,11 @@ bool FRulesMovement::RunTest(const FString&)
 	D.Hit(RulesHit(EW::Saw));
 	TestTrue(TEXT("a hit at D fills the bar"), D.Bar > 0.f && D.Rank == 0);
 	TestFalse(TEXT("but starts no tree"), D.bTree);
-	for (int32 i = 0; i < 6 && D.Rank == 0; ++i)
+	for (int32 i = 0; i < 8 && D.Rank == 0; ++i)
 	{
 		D.Hit(RulesHit(EW::Saw));
 	}
-	TestTrue(TEXT("seven hits of one weapon reach C"), D.Rank == 1 && !D.bTree);
+	TestTrue(TEXT("a few hits of one weapon reach C"), D.Rank == 1 && !D.bTree);
 	return true;
 }
 
@@ -103,7 +103,10 @@ bool FRulesAdvanced::RunTest(const FString&)
 	// After a light hit the heavy weapons are lit, and the game marks the hit lit (x1.5): that is what still ranks B to A at once.
 	FPressureHitInfo LitRail = RulesHit(EW::Railcannon);
 	LitRail.bLit = true;
-	C.Hit(LitRail);
+	for (int32 i = 0; i < 4 && C.Rank < 3; ++i)
+	{
+		C.Hit(LitRail);
+	}
 	TestEqual(TEXT("B to A"), C.Rank, 3);
 	TestTrue(TEXT("the A hit sets the shape"), C.Shape == EW::Railcannon);
 	TestTrue(TEXT("the opening hit sets the element"), C.Element == EW::Railcannon);
@@ -203,10 +206,18 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesTuning, "Pressure.Combo.Tuning", RulesFla
 bool FRulesTuning::RunTest(const FString&)
 {
 	// 2026-12-11 (Quinn): slightly harder to charge, slower to decay.
-	TestEqual(TEXT("D bar unchanged (movement)"), FPressureRules::BarSize(0), 45.f);
-	TestEqual(TEXT("C bar"), FPressureRules::BarSize(1), 60.f);
-	TestEqual(TEXT("B bar"), FPressureRules::BarSize(2), 72.f);
-	TestEqual(TEXT("A bar"), FPressureRules::BarSize(3), 90.f);
+	// 2026-12-12 (Quinn): every rank charges 15% slower; A decays 5% faster.
+	TestEqual(TEXT("D bar"), FPressureRules::BarSize(0), 51.75f);
+	TestEqual(TEXT("C bar"), FPressureRules::BarSize(1), 69.f);
+	TestEqual(TEXT("B bar"), FPressureRules::BarSize(2), 82.8f);
+	TestEqual(TEXT("A bar"), FPressureRules::BarSize(3), 103.5f);
+	{
+		FPressureComboState B = RulesAtC(), A = RulesAtC();
+		B.Rank = 2; B.bTree = true; B.TimeLeft = 1.f;
+		A.Rank = 3; A.bTree = true; A.TimeLeft = 1.f;
+		TestTrue(TEXT("B: 0.96 s of 1 s left is not out"), B.Tick(0.96f) == FPressureComboState::EEnd::None);
+		TestTrue(TEXT("A: the same 0.96 s runs out (5% faster)"), A.Tick(0.96f) == FPressureComboState::EEnd::TimedOut);
+	}
 	TestEqual(TEXT("combo timer"), FPressureRules::ComboTime, 4.5f);
 	TestEqual(TEXT("5 hits: no promise yet"), FPressureRules::MarkRank(1, 5), 0);
 	TestEqual(TEXT("B at 6"), FPressureRules::MarkRank(1, 6), 2);

@@ -14,6 +14,7 @@ enum class EPressureMoveKind : uint8 { WallRun, Slide, Grapple, DoubleJump, Dash
 struct FPressureRules
 {
 	static constexpr float MaxHealth = 350.f;
+	static constexpr float ARankDecay = 1.05f; // A drains 5% faster (Quinn 2026-12-12)
 	static constexpr float ComboTime = 4.5f; // 3.3 -> 4.5 (Quinn 2026-12-11): decays slower
 	/** Points for a hit with a lit (suggested) weapon, after the opening hit. Shoto and grapple never get it. */
 	static constexpr float LitBonus = 1.5f;
@@ -99,7 +100,8 @@ struct FPressureRules
 	static float BarSize(int32 Rank)
 	{
 		// C, B and A +20% (Quinn 2026-12-11): slightly harder to charge. D stays: D to C is movement.
-		static const float Bars[] = { 45.f, 60.f, 72.f, 90.f };
+		// Every rank another +15% (Quinn 2026-12-12): 45 / 60 / 72 / 90 x 1.15.
+		static const float Bars[] = { 51.75f, 69.f, 82.8f, 103.5f };
 		return Bars[FMath::Clamp(Rank, 0, 3)];
 	}
 
@@ -473,7 +475,7 @@ struct FPressureComboState
 		SincePenalty += DeltaTime;
 		if (bTree)
 		{
-			TimeLeft -= DeltaTime;
+			TimeLeft -= DeltaTime * (Rank == 3 ? FPressureRules::ARankDecay : 1.f);
 			return TimeLeft <= 0.f ? EEnd::TimedOut : EEnd::None;
 		}
 		if (HeadStartLeft > 0.f)
