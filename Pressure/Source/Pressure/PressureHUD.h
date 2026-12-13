@@ -158,6 +158,8 @@ private:
 	void Frame(float X, float Y, float W, float H, const FLinearColor& Color, float Thickness);
 
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudChrome; // the vitals' frames and glow (ArtSource/UI/HudReference.png)
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudIcons;     // dash / grapple / shoto icons, 3 cells
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudBarStroke; // one rough brush stroke, the combo charge bar
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudWordB;     // the painted BURSTING, cut from the mockup
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGoldArt;   // just the gold parts of it, the only part that shines
 	UPROPERTY(Transient) TArray<TObjectPtr<UTexture2D>> EdgeArt; // six edge brush strokes (T_HudEdge0..5): none at D, one more per step of rank, six at S

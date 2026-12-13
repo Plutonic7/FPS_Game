@@ -491,9 +491,9 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	const bool bCalm = Calm();
 	const int32 Rank = Combo.Rank;
 	const FLinearColor Color = HudRankColor(Rank);
-	const FLinearColor RestInks[] = { FLinearColor(0.95f, 0.08f, 0.06f), FLinearColor(0.95f, 0.08f, 0.06f), HudRed, FLinearColor(1.f, 0.8f, 0.92f), FLinearColor(1.f, 0.5f, 0.08f) }; // the word after the first letter
+	const FLinearColor RestInks[] = { Color, FLinearColor(0.95f, 0.08f, 0.06f), HudRed, FLinearColor(1.f, 0.8f, 0.92f), FLinearColor(1.f, 0.5f, 0.08f) }; // the word after the first letter
 	const FLinearColor RestInk = RestInks[FMath::Clamp(Rank, 0, 4)];
-	const FLinearColor FirstInk = HudRankColor(2); // every rank word starts with the violet letter of the painted BURSTING (Quinn 2026-12-12)
+	const FLinearColor FirstInk = Rank == 0 ? Color : HudRankColor(2); // D: no colour at all (Quinn 2026-12-12) // every rank word starts with the violet letter of the painted BURSTING (Quinn 2026-12-12)
 	const float TitleX = X + W * 0.5f;
 	const float TitleY = Y + S(40.f);
 	// The brush mass behind the title, cut from the mockup: bigger and denser as the rank climbs.
@@ -527,18 +527,25 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		const float Crash = bCalm ? 1.f : 1.f + 0.35f * FMath::Square(FMath::Clamp(1.f - Age / 0.18f, 0.f, 1.f));
 		BigText(FinisherText, TitleX, TitleY, Size, Hot, 1, Crash, S(4.f));
 	}
-	else if (Rank == 3 && Combo.bTree)
+	else if (Rank >= 3 && Combo.bTree)
 	{
+		const bool bS = Rank >= 4; // S: the A falls away and the word it built grows 8% (Quinn 2026-12-12)
 		// The finisher's name spells itself out as the A bar fills.
 		BuiltWord = FPressureRules::UltimateWord(Combo.Element, Combo.Shape);
 		// A big white "A" sits right against the word, so the rank reads at a glance.
 		const float Size = FMath::Min(S(72.f), S(72.f) * (W - S(70.f)) / FMath::Max(1.f, Measure(BuiltWord, S(72.f), true).X));
 		const float WordX = TitleX + S(32.f);
 		const float WordW = Measure(BuiltWord, Size, true).X;
-		BigText(TEXT("A"), WordX - WordW * 0.5f - S(58.f) + Shake.X, TitleY + Shake.Y, Size * 1.4f, FirstInk, 1, 1.f, S(4.f), true);
-		const int32 Count = bCalm ? BuiltWord.Len() : 1 + FMath::FloorToInt(Combo.Bar * BuiltWord.Len());
-		Letters(BuiltWord, WordX + Shake.X, TitleY + Shake.Y, Size, RestInk, Count, 0.f);
-		Text(FPressureRules::PathLine(Combo.Element, Combo.Shape), TitleX, Y + S(100.f), S(15.f), HudLabel, 1);
+		const float SAge = Time - RankUpTime;
+		const float Drop = bS ? (bCalm ? 1.f : FMath::Clamp(SAge / 0.6f, 0.f, 1.f)) : 0.f;
+		if (Drop < 1.f)
+		{
+			BigText(TEXT("A"), WordX - WordW * 0.5f - S(58.f) + Shake.X + S(20.f) * Drop, TitleY + Shake.Y + S(260.f) * Drop * Drop, Size * 1.4f, HudWithAlpha(FirstInk, 1.f - Drop), 1, 1.f, S(4.f), true);
+		}
+		const float Grow = 1.f + 0.08f * FMath::SmoothStep(0.f, 1.f, Drop);
+		const int32 Count = bCalm || bS ? BuiltWord.Len() : 1 + FMath::FloorToInt(Combo.Bar * BuiltWord.Len());
+		Letters(BuiltWord, WordX + Shake.X, TitleY + Shake.Y, Size * Grow, bS ? HudRankColor(4) : RestInk, Count, 0.f);
+		if (!bS) { Text(FPressureRules::PathLine(Combo.Element, Combo.Shape), TitleX, Y + S(100.f), S(15.f), HudLabel, 1); }
 	}
 	else
 	{
@@ -608,13 +615,22 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	const float BarX = TitleX - S(63.f), BarW = S(250.f);
 	Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(-FVector(BarX, BarY, 0.f)) * FRotationMatrix(FRotator(0.f, -8.f, 0.f)) * FTranslationMatrix(FVector(BarX, BarY, 0.f)));
 	const float Rim = FMath::Max(1.f, S(1.5f));
-	DrawRect(HudWithAlpha(FLinearColor(0.03f, 0.f, 0.f), 0.85f), BarX - Rim, BarY - Rim, BarW + 2.f * Rim, BarH + 2.f * Rim);
 	const float Charge = FMath::Clamp(Combo.Bar, 0.f, 1.f);
 	const float FillW = BarW * Charge;
-	DrawRect(BarColor, BarX, BarY, FillW, BarH);
-	DrawRect(HudWithAlpha(HudWhite, 0.3f), BarX, BarY, FillW, FMath::Max(1.f, BarH * 0.25f));
-	if (FillW > 1.f) { DrawRect(HudWithAlpha(FLinearColor(1.f, 0.95f, 0.85f), 0.95f), BarX + FillW - S(2.f), BarY - S(2.f), S(3.f), BarH + S(4.f)); }
-	if (bTimed) { DrawRect(HudWithAlpha(HudWhite, 0.85f), BarX, BarY + BarH - Rim, BarW * ShownLeft, Rim); }
+	if (!HudBarStroke) { HudBarStroke = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudBarStroke.T_HudBarStroke")); }
+	if (HudBarStroke && HudBarStroke->GetResource())
+	{
+		// The stroke's body is rows 18..78 of 96: draw it so that body covers the bar, the rough edges spill past it.
+		const float SH = BarH * 96.f / 60.f * 1.25f, SY = BarY + BarH * 0.5f - SH * 0.5f;
+		DrawTexture(HudBarStroke, BarX - S(6.f), SY - S(1.f), BarW + S(12.f), SH + S(2.f), 0.f, 0.f, 1.f, 1.f, HudWithAlpha(FLinearColor(0.03f, 0.f, 0.f), 0.9f), BLEND_Translucent);
+		if (FillW > 1.f) { DrawTexture(HudBarStroke, BarX, SY, FillW, SH, 0.f, 0.f, Charge, 1.f, BarColor, BLEND_Translucent); }
+	}
+	else
+	{
+		DrawRect(HudWithAlpha(FLinearColor(0.03f, 0.f, 0.f), 0.85f), BarX - Rim, BarY - Rim, BarW + 2.f * Rim, BarH + 2.f * Rim);
+		DrawRect(BarColor, BarX, BarY, FillW, BarH);
+	}
+		if (bTimed) { DrawRect(HudWithAlpha(HudWhite, 0.85f), BarX, BarY + BarH - Rim, BarW * ShownLeft, Rim); }
 	Canvas->Canvas->PopTransform();
 	}
 	FString Reward;
@@ -980,7 +996,7 @@ void APressureHUD::DrawVitals()
 		return;
 	}
 	const UPressureMovementComponent* Move = Cast<UPressureMovementComponent>(Character->GetCharacterMovement());
-	TGuardValue<float> SlantGuard(TextSlant, 0.2f); // all the vitals text leans, as drawn
+	TGuardValue<float> SlantGuard(TextSlant, 0.f); // upright, as in Mock_B: sheared text rendered soft
 	const UPressureArsenalComponent* Arsenal = Character->GetArsenal();
 	const FPressureComboNet& Combo = Character->GetCombo()->Get();
 	const float MaxHealth = Character->GetMaxHealth();
@@ -1057,32 +1073,46 @@ void APressureHUD::DrawVitals()
 		Quad(P(x0 + w * f0, y0) + PartOffset, P(x0 + w * f1, y0) + PartOffset, P(x0 + w * f1 - lean, y1) + PartOffset, P(x0 + w * f0 - lean, y1) + PartOffset, Color);
 	};
 	auto CapTop = [](float CapCentre, float Size) { return CapCentre - 0.76f * Size; };
-	const float Thin = FMath::Max(1.f, S(1.5f));
-	const FLinearColor Orange(1.f, 0.55f, 0.05f);
-	// The plate in three bands so the health row (the middle one) can shake on its own.
-	const float RedAlpha[] = { 0.8f, 0.88f, 0.94f, 1.f, 1.f }; // the red splatter tails of the panel are part of the base HUD (Quinn 2026-12-12); a little more with every rank
-	const float Splat = RedAlpha[FMath::Clamp(Combo.Rank, 0, 4)];
-	VitalsSplat = bCalm ? Splat : FMath::FInterpTo(VitalsSplat, Splat, GetWorld()->GetDeltaSeconds(), 1.2f);
-	for (UTexture2D* Layer : { HudChrome.Get(), HudPlateRed.Get() })
+	// 2026-12-12 (Quinn): the panels, boxes, bars and outlines are vector shapes, so they stay sharp; only the brush backdrop and icons are art.
+	Strip(HudChrome, 0.f, 1.f, FVector2D::ZeroVector, FLinearColor::White);
+	if (!HudIcons) { HudIcons = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudIcons.T_HudIcons")); }
+	const float Rim = FMath::Max(1.f, S(1.5f));
+	const FLinearColor PanelFill(0.02f, 0.002f, 0.002f, 0.97f), PanelRim(0.62f, 0.05f, 0.04f), Orange(1.f, 0.55f, 0.05f);
+	const FLinearColor BarDark = HudWithAlpha(FLinearColor(0.02f, 0.f, 0.f), 0.96f);
+	// A box leaning right (its top edge sits Lean further right than its bottom), with the top-left and bottom-right corners cut.
+	auto Frame = [&](float x0, float x1, float y0, float y1, float Lean, float Ch)
 	{
-		const FLinearColor Tint(1.f, 1.f, 1.f, Layer == HudChrome ? 1.f : VitalsSplat);
-		Strip(Layer, 0.f, 1.f, FVector2D::ZeroVector, Tint);
-	}
+		const float k = Lean / (y1 - y0);
+		return TArray<FVector2D>{ P(x0 + Lean + Ch, y0), P(x1 + Lean, y0), P(x1 + k * Ch, y1 - Ch), P(x1 - Ch, y1), P(x0, y1), P(x0 + Lean - k * Ch, y0 + Ch) };
+	};
+	auto Panel = [&](const TArray<FVector2D>& Shape)
+	{
+		Poly(Shape, PanelFill, false);
+		Outline(Shape, PanelRim, Rim);
+	};
+	auto Icon = [&](int32 Cell, float x, float y, float Size, const FLinearColor& Tint)
+	{
+		if (HudIcons && HudIcons->GetResource())
+		{
+			const FVector2D At = P(x, y);
+			DrawTexture(HudIcons, At.X, At.Y, Size * K, Size * K, Cell / 3.f, 0.f, 1.f / 3.f, 1.f, Tint, BLEND_Translucent);
+		}
+	};
 
-	// ---- seven weapon slots
-	const float SlotX[] = { 113.f, 188.f, 267.f, 339.f, 411.f, 482.f, 549.f }; // the framed boxes of Mock_B
+	// ---- seven weapon slots: each its own framed box; the held one gets an orange outline on exactly that frame
 	const float Aura = Combo.bTree ? FMath::Clamp(Combo.TimeLeft / FPressureRules::ComboTime, 0.15f, 1.f) : 0.f;
 	for (int32 i = 0; i < FPressureArsenalRules::NumSlots; ++i)
 	{
+		const float Cx = 108.f + 74.f * i;
+		const TArray<FVector2D> Shape = Frame(Cx - 38.f, Cx + 28.f, 52.f, 106.f, 10.f, 7.f);
+		Panel(Shape);
 		const EPressureWeapon Weapon = Arsenal->GetSlot(i);
 		if (Weapon >= EPressureWeapon::Count)
 		{
-			const FVector2D Empty = P(SlotX[i], 73.f);
-			Text(FString::FromInt(i + 1), Empty.X, CapTop(Empty.Y, 18.f * K), 18.f * K, HudWithAlpha(HudWhite, 0.3f), 1);
+			const FVector2D Empty = P(Cx, 72.f);
+			Text(FString::FromInt(i + 1), Empty.X, CapTop(Empty.Y, 17.f * K), 17.f * K, HudWithAlpha(HudWhite, 0.3f), 1);
 			continue;
 		}
-		const float Cx = SlotX[i];
-		const TArray<FVector2D> Shape = { P(Cx - 24.f, 54.f), P(Cx + 40.f, 54.f), P(Cx + 20.f, 107.f), P(Cx - 55.f, 107.f) };
 		const int32 Tier = FPressureRules::Tier(Weapon);
 		const int32 Max = FPressureArsenalRules::Spec(Weapon).MaxCharges;
 		const int32 Left = Arsenal->GetCharges().Get(Weapon);
@@ -1090,11 +1120,10 @@ void APressureHUD::DrawVitals()
 		const bool bLit = Combo.bTree && (Combo.Lit & FPressureRules::Bit(Weapon)) != 0;
 		if (bCurrent)
 		{
-			// The held weapon, as drawn: an orange frame with a hot glow. Just picked: a flash and the frame pops outward once.
-			Poly(Shape, HudWithAlpha(Orange * 0.5f, 0.28f), false);
+			Poly(Shape, HudWithAlpha(Orange * 0.5f, 0.3f), false);
 			Outline(Shape, Orange, FMath::Max(2.f, S(2.5f)));
 			const float Age = Arsenal->GetSwitchAge() / FPressureArsenalRules::PulloutTime;
-			if (Age >= 0.f && Age < 1.f)
+			if (Age >= 0.f && Age < 1.f) // just picked: a flash, and the frame pops outward once
 			{
 				const float Fade = FMath::Square(1.f - Age);
 				Poly(Shape, HudWithAlpha(FLinearColor(1.f, 0.85f, 0.5f), 0.3f * Fade), true);
@@ -1111,103 +1140,98 @@ void APressureHUD::DrawVitals()
 		{
 			Poly(Shape, HudWithAlpha(TierColor(Tier), 0.3f * Aura), true);
 			Outline(Shape, TierColor(Tier), FMath::Max(2.f, S(2.f)));
-			if (!bCalm) // a spark running along the top and bottom
-			{
-				const float Run = FMath::Frac(Time * 0.9f + i * 0.17f);
-				DrawRect(HudWithAlpha(HudWhite, Aura), FMath::Lerp(Shape[0].X, Shape[1].X, Run), Shape[0].Y - S(2.f), S(8.f), S(2.f));
-				DrawRect(HudWithAlpha(HudWhite, Aura), FMath::Lerp(Shape[2].X, Shape[3].X, Run), Shape[3].Y, S(8.f), S(2.f));
-			}
 		}
 		const bool bOut = Max > 0 && Left <= 0;
-		const FLinearColor Ink = bOut ? HudWithAlpha(HudLabel, 0.35f) : bCurrent ? HudWhite : HudWithAlpha(HudWhite, 0.82f); // dim only when out of charges
-		const FVector2D Num = P(Cx, 73.f), Name = P(Cx - 4.f, 92.f);
+		const FLinearColor Ink = bOut ? HudWithAlpha(HudLabel, 0.35f) : bCurrent ? HudWhite : HudWithAlpha(HudWhite, 0.85f);
+		const FVector2D Num = P(Cx, 72.f), Name = P(Cx - 3.f, 93.f);
 		Text(FString::FromInt(i + 1), Num.X, CapTop(Num.Y, 17.f * K), 17.f * K, Ink, 1);
 		Text(FPressureArsenalRules::Spec(Weapon).Short, Name.X, CapTop(Name.Y, 15.f * K), 15.f * K, Ink, 1);
 		for (int32 t = 0; t < (Tier >= 6 ? 3 : Tier); ++t) // tier as marks too, not just colour
 		{
-			const FVector2D Dot = P(Cx + 14.f, 58.f);
-			DrawRect(TierColor(Tier), Dot.X + t * S(8.f), Dot.Y, S(5.f), S(4.f));
+			const FVector2D Dot = P(Cx + 14.f, 57.f);
+			DrawRect(TierColor(Tier), Dot.X + t * S(7.f), Dot.Y, S(5.f), S(3.f));
 		}
-		// Charges: a small stack to the left of the name, bottom one first.
-		const float PipW = 12.f, PipH = 5.f, PipGap = 3.f;
-		for (int32 p = 0; p < Max && Max > 1; ++p)
+		for (int32 c = 0; c < Max && Max > 1; ++c) // charges: a small stack on the left, bottom one first
 		{
-			const FVector2D A = P(Cx - 44.f, 88.f + Max * (PipH + PipGap) * 0.5f - (p + 1) * (PipH + PipGap) + PipGap * 0.5f);
-			DrawRect(p < Left ? HudHeatOrange : HudDim, A.X, A.Y, PipW * K, PipH * K);
+			const FVector2D A = P(Cx - 30.f, 98.f - c * 7.f);
+			DrawRect(c < Left ? HudHeatOrange : HudDim, A.X, A.Y, 9.f * K, 4.f * K);
 		}
 		if ((FPressureRules::IsIntermediate(Weapon) || Weapon == EPressureWeapon::Greatsword) && Arsenal->GetCooldownLeft(Weapon) > 0.f)
 		{
-			const FVector2D A = P(Cx - 34.f, 103.f);
-			DrawRect(HudRed, A.X, A.Y, 60.f * K * (1.f - Arsenal->GetCooldownLeft(Weapon)), S(3.f));
+			const FVector2D A = P(Cx - 30.f, 101.f);
+			DrawRect(HudRed, A.X, A.Y, 52.f * K * (1.f - Arsenal->GetCooldownLeft(Weapon)), S(2.f));
 		}
 	}
 
-	// ---- health: the big number, the maximum, and eight red blocks (each an eighth): covers where spent, a dark-red trail, a green heal
+	// ---- health: the painted number in its own frame, then nine red blocks in theirs
+	Panel(Frame(40.f, 262.f, 118.f, 180.f, 10.f, 8.f));
+	Panel(Frame(272.f, 560.f, 118.f, 180.f, 10.f, 8.f));
 	const float Pulse = bLow ? (bCalm ? 1.f : 0.5f + 0.5f * FMath::Sin(Time * 2.f * PI * 1.5f)) : 0.f;
 	{
-		// The health number is painted, like the mockup's brushed 350 (the painted alphabet; cap centre is 0.47 of the size below the top).
 		TGuardValue<int32> Painted(BrushLevel, 3);
-		const FVector2D Big = P(176.f, 160.f), Small = P(178.f, 168.f);
+		const FVector2D Big = P(172.f, 158.f), Small = P(174.f, 165.f);
 		Text(FString::FromInt(FMath::CeilToInt(Health)), Big.X, Big.Y - 0.47f * 60.f * K, 60.f * K, bLow ? FMath::Lerp(HudRed, HudWhite, Pulse) : HudWhite, 2);
 		Text(FString::Printf(TEXT("/%d"), FMath::CeilToInt(MaxHealth)), Small.X, Small.Y - 0.47f * 27.f * K, 27.f * K, HudWithAlpha(HudWhite, 0.9f), 0);
 	}
-	constexpr int32 Blocks = 9; // as in Mock_B
+	constexpr int32 Blocks = 9;
 	const float BlockHealth = MaxHealth / Blocks;
 	const bool bHealing = Time - HealTime < 0.7f;
-	PartOffset = HealthShake;
+	const FLinearColor BlockRed(0.95f, 0.03f, 0.03f);
 	for (int32 i = 0; i < Blocks; ++i)
 	{
-		const float x0 = 303.f + 36.1f * i, w = 30.f;
+		const float x0 = 290.f + 29.6f * i, w = 25.6f;
 		auto Frac = [&](float Amount) { return FMath::Clamp((Amount - i * BlockHealth) / BlockHealth, 0.f, 1.f); };
 		const float f = Frac(Health), tf = Frac(HealthTrail), hf = Frac(HealFrom);
-		const FLinearColor Dark = HudWithAlpha(FLinearColor(0.02f, 0.f, 0.f), 0.96f);
-		if (f < 1.f) { Part(137.f, 171.f, x0, w, 24.f, f, 1.f, Dark); }
-		if (tf > f) { Part(137.f, 171.f, x0, w, 24.f, f, tf, TrailColor); }
-		if (bHealing && f > hf) { Part(137.f, 171.f, x0, w, 24.f, hf, f, FLinearColor(0.2f, 0.9f, 0.3f)); }
+		if (f > 0.f) { Part(128.f, 170.f, x0, w, 7.f, 0.f, f, BlockRed); Part(128.f, 133.f, x0, w, 0.8f, 0.f, f, HudWithAlpha(FLinearColor(1.f, 0.6f, 0.55f), 0.55f)); }
+		if (f < 1.f) { Part(128.f, 170.f, x0, w, 7.f, f, 1.f, BarDark); }
+		if (tf > f) { Part(128.f, 170.f, x0, w, 7.f, f, tf, TrailColor); }
+		if (bHealing && f > hf) { Part(128.f, 170.f, x0, w, 7.f, hf, f, FLinearColor(0.2f, 0.9f, 0.3f)); }
 	}
-	PartOffset = FVector2D::ZeroVector;
 	if (!Move)
 	{
 		return;
 	}
 
-	// ---- DASH (orange), GRAPPLE (purple), SHOTO (red): name, count, and the bar's fill
-	const FLinearColor BarDark = HudWithAlpha(FLinearColor(0.02f, 0.f, 0.f), 0.96f);
-	const int32 MaxCharges = FMath::Max(1, Move->DashMaxCharges);
-	const float Charges = Move->GetDashCharges();
-	const FVector2D DashLab = P(123.f, 215.f), DashNum = P(218.f, 215.f);
-	Text(TEXT("DASH"), DashLab.X, CapTop(DashLab.Y, 15.f * K), 15.f * K, HudWhite, 0);
-	Text(FString::Printf(TEXT("%d/%d"), FMath::FloorToInt(Charges), MaxCharges), DashNum.X, CapTop(DashNum.Y, 16.f * K), 16.f * K, HudGold, 2);
-	for (int32 i = 0; i < MaxCharges; ++i)
-	{
-		const float Fill = FMath::Clamp(Charges - i, 0.f, 1.f);
-		if (Fill < 1.f) // the spent part of this charge's share of the bar goes dark; the one recharging fills left to right
-		{
-			Part(229.f, 238.f, 121.f, 97.f, 3.f, (i + Fill) / MaxCharges, (i + 1.f) / MaxCharges, BarDark);
-		}
-	}
+	// ---- GRAPPLE: a vertical bar right of the health blocks, filling bottom to top as it recharges
 	const float Remaining = Move->GetGrappleCooldownRemaining();
 	const float Ready = Move->GrappleCooldown > 0.f ? 1.f - FMath::Clamp(Remaining / Move->GrappleCooldown, 0.f, 1.f) : 1.f;
-	const FVector2D GrLab = P(306.f, 207.f), GrNum = P(424.f, 207.f);
-	Text(TEXT("GRAPPLE"), GrLab.X, CapTop(GrLab.Y, 15.f * K), 15.f * K, HudWhite, 0);
-	Text(Ready >= 1.f ? TEXT("1/1") : TEXT("0/1"), GrNum.X, CapTop(GrNum.Y, 16.f * K), 16.f * K, HudPurple, 2);
-	if (Ready < 1.f)
+	Panel(Frame(568.f, 600.f, 118.f, 180.f, 10.f, 5.f));
 	{
-		Part(221.f, 229.f, 309.f, 103.f, 3.f, Ready, 1.f, BarDark);
+		const float y0 = 126.f, y1 = 172.f, Lean = 6.f;
+		auto At = [&](float x, float y) { return P(x + Lean * (y1 - y) / (y1 - y0), y); };
+		const float yf = y1 - (y1 - y0) * Ready;
+		Quad(At(576.f, y0), At(590.f, y0), At(590.f, y1), At(576.f, y1), BarDark);
+		Quad(At(576.f, yf), At(590.f, yf), At(590.f, y1), At(576.f, y1), Ready >= 1.f ? FLinearColor(0.6f, 0.1f, 1.f) : FLinearColor(0.35f, 0.06f, 0.6f));
 	}
-	// SHOTO: always 1/1, but locked (dimmed, can't be pressed) until a parry, smack or coin opens the 3 s tandem window; the bar drains with the window.
+	Icon(1, 606.f, 128.f, 40.f, Ready >= 1.f ? FLinearColor::White : FLinearColor(1.f, 1.f, 1.f, 0.4f));
+
+	// ---- DASH (70% of the row, one segment per charge) and SHOTO (30%)
+	const int32 MaxCharges = FMath::Max(1, Move->DashMaxCharges);
+	const float Charges = Move->GetDashCharges();
+	Panel(Frame(40.f, 428.f, 190.f, 244.f, 10.f, 8.f));
+	Icon(0, 58.f, 196.f, 44.f, FLinearColor::White);
+	const FVector2D DashLab = P(114.f, 207.f), DashNum = P(414.f, 207.f);
+	Text(TEXT("DASH"), DashLab.X, CapTop(DashLab.Y, 15.f * K), 15.f * K, HudWhite, 0);
+	Text(FString::Printf(TEXT("%d/%d"), FMath::FloorToInt(Charges), MaxCharges), DashNum.X, CapTop(DashNum.Y, 16.f * K), 16.f * K, HudGold, 2);
+	{
+		const float x0 = 112.f, Total = 300.f, Gap = 10.f;
+		const float SegW = (Total - Gap * (MaxCharges - 1)) / MaxCharges;
+		for (int32 i = 0; i < MaxCharges; ++i)
+		{
+			const float Fill = FMath::Clamp(Charges - i, 0.f, 1.f);
+			const float sx = x0 + i * (SegW + Gap);
+			if (Fill > 0.f) { Part(221.f, 232.f, sx, SegW, 2.f, 0.f, Fill, Fill >= 1.f ? HudHeatOrange : HudWithAlpha(HudHeatOrange, 0.55f)); }
+			if (Fill < 1.f) { Part(221.f, 232.f, sx, SegW, 2.f, Fill, 1.f, BarDark); }
+		}
+	}
+	// SHOTO: always 1/1, locked (dimmed, can't be pressed) until a parry, smack or coin opens the 3 s tandem window; the bar drains with the window.
 	const float Armed = Arsenal->GetShotoArmed();
-	const FVector2D ShLab = P(502.f, 201.f), ShNum = P(595.f, 201.f);
-	const FLinearColor Lock = Armed > 0.f ? FLinearColor::White : FLinearColor(1.f, 1.f, 1.f, 0.4f); // locked: dimmed, but still 1/1
-	Text(TEXT("SHOTO"), ShLab.X, CapTop(ShLab.Y, 15.f * K), 15.f * K, HudWhite * Lock, 0);
-	Text(TEXT("1/1"), ShNum.X, CapTop(ShNum.Y, 16.f * K), 16.f * K, HudHeatPink * Lock, 2);
-	if (Armed <= 0.f)
-	{
-		Part(215.f, 223.f, 500.f, 93.f, 3.f, 0.f, 1.f, HudWithAlpha(FLinearColor(0.02f, 0.f, 0.f), 0.6f)); // locked: the full bar is greyed out
-	}
-	else if (Armed < 1.f)
-	{
-		Part(215.f, 223.f, 500.f, 93.f, 3.f, Armed, 1.f, BarDark); // open: the window drains
-	}
-	(void)Thin;
+	const float Lock = Armed > 0.f ? 1.f : 0.4f;
+	Panel(Frame(438.f, 604.f, 190.f, 244.f, 10.f, 8.f));
+	Icon(2, 450.f, 196.f, 42.f, FLinearColor(1.f, 1.f, 1.f, Lock));
+	const FVector2D ShLab = P(500.f, 207.f), ShNum = P(592.f, 207.f);
+	Text(TEXT("SHOTO"), ShLab.X, CapTop(ShLab.Y, 15.f * K), 15.f * K, HudWithAlpha(HudWhite, Lock), 0);
+	Text(TEXT("1/1"), ShNum.X, CapTop(ShNum.Y, 16.f * K), 16.f * K, HudWithAlpha(HudWhite, Lock), 2);
+	Part(221.f, 232.f, 498.f, 90.f, 2.f, 0.f, 1.f, BarDark);
+	Part(221.f, 232.f, 498.f, 90.f, 2.f, 0.f, Armed > 0.f ? Armed : 1.f, HudWithAlpha(HudWhite, Lock));
 }
