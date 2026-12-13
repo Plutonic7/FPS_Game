@@ -121,6 +121,8 @@ private:
 	void ClientRestored();
 	UFUNCTION(Client, Reliable)
 	void ClientGrappleRestored();
+	UFUNCTION(Client, Reliable)
+	void ClientDashRestored();
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastCyclone(AActor* Target);
 

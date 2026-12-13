@@ -262,11 +262,11 @@ public:
 	/** For this long after a dash, ground friction and braking are off so the burst carries.
 	 *  Dash never changes vertical speed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Seconds"))
-	float DashDuration = 0.2f;
+	float DashDuration = 0.15f; // 25% shorter (Quinn 2026-12-13)
 
 	/** Time for one dash charge (stamina) to refill. Charges refill one after another. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Seconds"))
-	float DashCooldown = 1.f;
+	float DashCooldown = 0.4f; // recharge 60% faster (Quinn 2026-12-13)
 
 	/** Stamina: how many dashes you can store. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(ClampMin="1"))
@@ -353,6 +353,8 @@ public:
 	void RequestGrapple();
 	bool HasGrappleItem() const;
 	void ClearGrappleCooldown() { Grapple.CooldownRemaining = 0.f; }
+	/** Gives back part of a dash charge (a rank up gives half). */
+	void RestoreDashCharge(float Charges) { DashChargesFullTime -= Charges * DashCooldown; }
 	bool WantsToGrapple() const { return bWantsToGrapple; }
 	void SetWantsToGrapple(bool bIn) { bWantsToGrapple = bIn; }
 

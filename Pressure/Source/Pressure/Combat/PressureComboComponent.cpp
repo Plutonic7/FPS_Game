@@ -343,6 +343,12 @@ void UPressureComboComponent::Publish()
 			Me->ClearGrappleCooldown();
 		}
 	}
+	if (State.Rank > Net.Rank && Me->GetPressureMovement())
+	{
+		// Ranking up gives half a dash charge back (Quinn 2026-12-13); the client keeps its own dash clock.
+		Me->GetPressureMovement()->RestoreDashCharge(0.5f);
+		ClientDashRestored();
+	}
 	Net.Rank = static_cast<uint8>(State.Rank);
 	Net.Bar = State.BarFraction();
 	Net.bTree = State.bTree;
@@ -643,6 +649,14 @@ void UPressureComboComponent::ClientWarn_Implementation(float Seconds, const FSt
 	if (APressureHUD* HUD = HudOf(Character()))
 	{
 		HUD->ShowWarning(Word, Seconds);
+	}
+}
+
+void UPressureComboComponent::ClientDashRestored_Implementation()
+{
+	if (const APressureCharacter* Me = Character(); Me && Me->GetPressureMovement() && !Me->HasAuthority())
+	{
+		Me->GetPressureMovement()->RestoreDashCharge(0.5f);
 	}
 }
 

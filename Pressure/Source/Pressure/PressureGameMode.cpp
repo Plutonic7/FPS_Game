@@ -8,6 +8,7 @@
 #include "GameFramework/PlayerStart.h"
 #include "PressureShip.h"
 #include "Weapons/PressureWeaponPickup.h"
+#include "Weapons/PressureHealthPack.h"
 
 APressureGameMode::APressureGameMode()
 {
@@ -43,6 +44,15 @@ void APressureGameMode::BeginPlay()
 			FHitResult Floor;
 			const bool bFloor = GetWorld()->LineTraceSingleByChannel(Floor, At, At - FVector(0.f, 0.f, 1000.f), ECC_Visibility);
 			APressureWeaponPickup::Drop(GetWorld(), bFloor ? FVector(Floor.ImpactPoint) : At, Weapons[i], true);
+		}
+		// Two health packs (+50 HP, back after 10 s), further out than the weapons (Quinn 2026-12-13).
+		for (int32 i = 0; i < 2; ++i)
+		{
+			const FVector At = Start->GetActorLocation() + Start->GetActorForwardVector() * 700.f
+				+ Start->GetActorRightVector() * (i == 0 ? -250.f : 250.f);
+			FHitResult Floor;
+			const bool bFloor = GetWorld()->LineTraceSingleByChannel(Floor, At, At - FVector(0.f, 0.f, 1000.f), ECC_Visibility);
+			GetWorld()->SpawnActor<APressureHealthPack>((bFloor ? FVector(Floor.ImpactPoint) : At) + FVector(0.f, 0.f, 50.f), FRotator::ZeroRotator);
 		}
 	}
 }

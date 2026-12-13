@@ -356,8 +356,8 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddRow(P)->InitCheck(LOCTEXT("Tilt", "Camera tilt while wall running"), TEXT("bCameraTilt"));
 		AddSectionHeader(P, LOCTEXT("Movement", "MOVEMENT"));
 		AddRow(P)->InitCheck(LOCTEXT("HoldHop", "Hold jump to bunny hop"), TEXT("bHoldToBunnyHop"));
-		AddRow(P)->InitCheck(LOCTEXT("HoldGrapple", "Hold to grapple (let go of the key to release)"), TEXT("bHoldToGrapple"));
-		AddRow(P)->InitCheck(LOCTEXT("ToggleSlide", "Toggle slide / crouch (instead of hold)"), TEXT("bToggleSlide"));
+		AddRow(P)->InitCheck(LOCTEXT("ToggleGrapple", "Toggle grapple"), TEXT("bToggleGrapple"));
+		AddRow(P)->InitCheck(LOCTEXT("ToggleSlide", "Toggle slide / crouch"), TEXT("bToggleSlide"));
 		AddSectionHeader(P, LOCTEXT("HUD", "HUD"));
 		AddRow(P)->InitCheck(LOCTEXT("Speedometer", "Show speedometer"), TEXT("bShowSpeedometer"));
 		AddRow(P)->InitCheck(LOCTEXT("ShowFPS", "Show FPS counter"), TEXT("bShowFPS"));

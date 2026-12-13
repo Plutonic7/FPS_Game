@@ -188,7 +188,7 @@ void UPressureArsenalComponent::BeginPlay()
 	BodyBall->SetStaticMesh(BallMesh);
 	BodyBall->SetUsingAbsoluteLocation(true);
 	BodyBall->SetWorldScale3D(FVector(0.09f));
-	if (Gold) { InspectBall->SetMaterial(0, Gold); BodyBall->SetMaterial(0, Gold); }
+	if (UMaterialInterface* Black = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Arena/Materials/MI_AR_Dark"))) { InspectBall->SetMaterial(0, Black); BodyBall->SetMaterial(0, Black); } // a black ball (Quinn 2026-12-13)
 	// Every character carries the Shoto on the back, handle over the right shoulder, point to the left hip. Others see it; you don't.
 	if (UStaticMesh* Katana = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/Shoto/SM_Shoto_Rough")))
 	{
@@ -708,7 +708,7 @@ void UPressureArsenalComponent::ShotoPressed()
 		if (GetShotoArmed() <= 0.f) // locked until a parry, smack or coin
 		{
 			const APlayerController* LockPC = Cast<APlayerController>(Owner->GetController());
-			if (APressureHUD* HUD = LockPC ? LockPC->GetHUD<APressureHUD>() : nullptr) { HUD->ShowNotice(TEXT("SHOTO LOCKED: PARRY OR SPLIT A COIN")); }
+			if (APressureHUD* HUD = LockPC ? LockPC->GetHUD<APressureHUD>() : nullptr) { HUD->ShowNotice(TEXT("SHOTO LOCKED: PARRY OR USE IT WITH OTHER WEAPONS")); }
 			return;
 		}
 		if (GetWorld()->GetTimeSeconds() < NextShot[I])
@@ -933,14 +933,13 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		const float InspAge = (Now - InspectStart) / R::InspectTime;
 		const bool bInsp = Switch.Weapon == EPressureWeapon::ChainWhip && InspectWeapon == Switch.Weapon && Owner->IsLocallyControlled() && !Owner->IsDead()
 			&& InspAge >= 0.f && InspAge < 1.f && InspectBall && !InspectBall->bHiddenInGame;
-		if (bInsp) { InspectBall->SetHiddenInGame(true); }
 		const bool bThrow = bInsp || (Switch.Weapon == EPressureWeapon::ChainWhip && Owner->IsLocallyControlled() && !Owner->IsDead() && A >= 0.f && A < 1.f);
 		if (bThrow != bKusaThrown)
 		{
 			bKusaThrown = bThrow;
 			if (UStaticMesh* Mesh = bThrow ? HandleMesh.Get() : FullKusaMesh.Get(); Mesh && (bThrow || Switch.Weapon == EPressureWeapon::ChainWhip)) { ViewBlock->SetStaticMesh(Mesh); }
 		}
-		SickleView->SetHiddenInGame(!bThrow);
+		SickleView->SetHiddenInGame(!bThrow || bInsp); // an inspect tosses the black ball, not the sickle
 		ChainView->SetHiddenInGame(!bThrow);
 		ChainGold->SetHiddenInGame(!bThrow);
 		if (bThrow)
@@ -951,18 +950,22 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			const FVector Hand(60.f, 24.f, -22.f);
 			const FVector Bulge = (FireVariant == 0 ? FVector(0.f, 70.f, 0.f) : FireVariant == 1 ? FVector(0.f, -70.f, 0.f) : FVector(0.f, 0.f, 70.f)) * FMath::Sin(E * PI);
 			const FVector Pos = bInsp ? InspectBall->GetRelativeLocation() : Hand + FVector(FMath::Max(60.f, ThrowDist) * E, 0.f, 0.f) + Bulge;
-			SickleView->SetRelativeLocationAndRotation(Pos, FRotator(0.f, 0.f, bInsp ? InspAge * 720.f : A * 720.f));
+			SickleView->SetRelativeLocationAndRotation(Pos, FRotator(0.f, 0.f, A * 720.f));
 			SickleView->SetRelativeScale3D(FVector(1.f)); // a constant size (never grows with distance), big enough to follow across 5 m
 			// The chain is a row of links from your hand to the sickle, each turned a quarter-turn from the last.
 			const FVector Reach = Pos - Hand;
-			const FVector Along = Reach.GetSafeNormal();
 			const float Length = Reach.Size();
-			const int32 Links = FMath::Clamp(FMath::CeilToInt(Length / 5.f), 1, 160);
+			const float Sag = bInsp ? 45.f : 0.f; // an inspect lets the chain hang loose
+			const float Arc = Length + (Length > 1.f ? 2.667f * Sag * Sag / Length : 0.f);
+			const int32 Links = FMath::Clamp(FMath::CeilToInt(Arc / 5.f), 1, 160);
+			auto OnChain = [&](float T) { return Hand + Reach * T - FVector::UpVector * Sag * 4.f * T * (1.f - T); };
 			TArray<FTransform> Chain, Gold; // black links, with a gold one every fourth
 			Chain.Reserve(Links);
 			for (int32 i = 0; i < Links; ++i)
 			{
-				(i % 4 == 3 ? Gold : Chain).Add(FTransform(FRotationMatrix::MakeFromX(Along).ToQuat() * FQuat(FVector::XAxisVector, (i % 2) * HALF_PI), Hand + Along * (Length * (i + 0.5f) / Links), FVector(1.5f)));
+				const float T = (i + 0.5f) / Links;
+				const FVector Along = (OnChain(T + 0.5f / Links) - OnChain(T - 0.5f / Links)).GetSafeNormal();
+				(i % 4 == 3 ? Gold : Chain).Add(FTransform(FRotationMatrix::MakeFromX(Along).ToQuat() * FQuat(FVector::XAxisVector, (i % 2) * HALF_PI), OnChain(T), FVector(1.5f)));
 			}
 			ChainView->ClearInstances();
 			ChainView->AddInstances(Chain, false);

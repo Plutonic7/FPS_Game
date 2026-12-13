@@ -185,6 +185,7 @@ void APressureHUD::DrawPrompts(const FVector2D& Center)
 {
 	if (Time < NoticeEnd)
 	{
+		TGuardValue<int32> Painted(BrushLevel, 2); // the same lettering as the combo meter's words
 		Text(Notice, Center.X, Center.Y + S(64.f), S(20.f), HudWithAlpha(HudHeatOrange, FMath::Min(1.f, (NoticeEnd - Time) / 0.4f)), 1);
 	}
 

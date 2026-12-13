@@ -44,6 +44,7 @@ APressureTarget::APressureTarget()
 	Capsule->SetupAttachment(Floor);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Ball(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Dark(TEXT("/Game/Pressure/Arena/Materials/MI_AR_Dark"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BeltOrange(TEXT("/Game/Pressure/Arena/Materials/MI_AR_E_Orange"));
@@ -82,6 +83,10 @@ APressureTarget::APressureTarget()
 	Belt = Part(TEXT("Belt"), Cylinder.Object, Figure, FVector(0.f, 0.f, 93.f), FVector(0.45f, 0.35f, 0.09f));
 	Belt->SetMaterial(0, BeltOrange.Object);
 	Head = Part(TEXT("HeadBall"), Ball.Object, Figure, FVector(0.f, 0.f, 168.f), FVector(0.33f));
+	// A hood like the Emperor's (Quinn 2026-12-13): a pointed cowl over and behind the head, a drape down the back, a collar. The face stays open at the front.
+	Limbs.Add(Part(TEXT("HoodPeak"), Cone.Object, Figure, FVector(-7.f, 0.f, 187.f), FVector(0.4f, 0.4f, 0.42f)));
+	Limbs.Add(Part(TEXT("HoodBack"), Ball.Object, Figure, FVector(-10.f, 0.f, 166.f), FVector(0.36f, 0.5f, 0.5f)));
+	Limbs.Add(Part(TEXT("HoodCollar"), Cylinder.Object, Figure, FVector(-3.f, 0.f, 146.f), FVector(0.62f, 0.5f, 0.1f)));
 	Limbs.Add(Part(TEXT("LegL"), Cylinder.Object, Figure, FVector(0.f, -11.f, 44.f), FVector(0.15f, 0.15f, 0.88f)));
 	Limbs.Add(Part(TEXT("LegR"), Cylinder.Object, Figure, FVector(0.f, 11.f, 44.f), FVector(0.15f, 0.15f, 0.88f)));
 	USceneComponent* LeftShoulder = Shoulder(TEXT("LeftShoulder"), -1.f);

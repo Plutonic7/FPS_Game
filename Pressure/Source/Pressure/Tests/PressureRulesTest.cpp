@@ -154,7 +154,8 @@ bool FRulesHeadStart::RunTest(const FString&)
 	TestEqual(TEXT("perfect parry before the opening hit starts you at B"), C.Rank, 2);
 	TestFalse(TEXT("but the tree hasn't begun"), C.bTree);
 	TestTrue(TEXT("held for 8 s"), C.Tick(7.9f) == FPressureComboState::EEnd::None);
-	TestTrue(TEXT("then lost"), C.Tick(0.2f) == FPressureComboState::EEnd::HeadStartExpired);
+	TestTrue(TEXT("empty: 5 s of grace"), C.Tick(0.2f) == FPressureComboState::EEnd::None);
+	TestTrue(TEXT("then lost"), C.Tick(5.1f) == FPressureComboState::EEnd::HeadStartExpired);
 	C.Trick(EPressureTrick::PerfectParry, EW::Shoto);
 	TestEqual(TEXT("each trick jumps a rank only once per combo"), C.Rank, 2);
 	C.Hit(RulesHit(EW::Shotgun));

@@ -528,7 +528,7 @@ void APressureCharacter::GrapplePressed()
 void APressureCharacter::GrappleReleased()
 {
 	const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
-	if (UPressureMovementComponent* PressureMovement = GetPressureMovement(); Settings && Settings->bHoldToGrapple && PressureMovement && PressureMovement->IsGrappling())
+	if (UPressureMovementComponent* PressureMovement = GetPressureMovement(); Settings && !Settings->bToggleGrapple && PressureMovement && PressureMovement->IsGrappling())
 	{
 		PressureMovement->RequestGrapple(); // hold mode: letting go of the key lets go of the rope
 	}
@@ -978,11 +978,13 @@ void APressureCharacter::DoJumpEnd()
 
 void APressureCharacter::LaunchCharacter(FVector LaunchVelocity, bool bXYOverride, bool bZOverride)
 {
-	if (!bOwnLaunch) // jump pads: 25% higher, 5% shorter (Quinn 2026-12-13)
+	if (!bOwnLaunch && GetPressureMovement()) // jump pads: always 5 units (500 cm) up whatever you bring in, 5% shorter along (Quinn 2026-12-13)
 	{
 		LaunchVelocity.X *= 0.95f;
 		LaunchVelocity.Y *= 0.95f;
-		LaunchVelocity.Z *= 1.25f;
+		LaunchVelocity.Z = FMath::Sqrt(2.f * FMath::Abs(GetWorld()->GetGravityZ() * GetPressureMovement()->GravityScale) * 500.f);
+		bXYOverride = true;
+		bZOverride = true;
 	}
 	Super::LaunchCharacter(LaunchVelocity, bXYOverride, bZOverride);
 	if (HasAuthority() && GetCombo()) { GetCombo()->NoteLaunched(); }

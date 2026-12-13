@@ -1227,6 +1227,28 @@ FVector UPressureMovementComponent::ComputeDashHorizontalVelocity(const FVector&
 
 void UPressureMovementComponent::UpdateDashChase(float DeltaSeconds)
 {
+	// Any dash that runs into an enemy bounces off them, homing or not (Quinn 2026-12-13).
+	if (!DashChase.IsValid() && IsDashing() && CharacterOwner)
+	{
+		const FVector At = UpdatedComponent->GetComponentLocation();
+		TArray<FOverlapResult> Near;
+		if (GetWorld()->OverlapMultiByObjectType(Near, At, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(CapsuleRadius() + 30.f), IgnoreOwnerParams()))
+		{
+			for (const FOverlapResult& Over : Near)
+			{
+				const AActor* Other = Over.GetActor();
+				if (Other && PressureCombat::IsEnemy(CharacterOwner, Other) && PressureCombat::IsAlive(Other))
+				{
+					FVector Away = (At - Other->GetActorLocation()).GetSafeNormal2D();
+					if (Away.IsNearlyZero()) { Away = -UpdatedComponent->GetForwardVector().GetSafeNormal2D(); }
+					Velocity = Away * GrappleBounceAway * HomingBounceScale + FVector::UpVector * GrappleBounceUp * HomingBounceScale;
+					SetMovementMode(MOVE_Falling);
+					DashTimeRemaining = 0.f;
+					return;
+				}
+			}
+		}
+	}
 	const AActor* Target = DashChase.Get();
 	if (!Target)
 	{
@@ -1565,11 +1587,11 @@ void UPressureMovementComponent::UpdateGrapple(float DeltaSeconds)
 	const FVector Location = UpdatedComponent->GetComponentLocation();
 	const FVector ToAnchor = Grapple.Anchor - Location;
 	const float Distance = ToAnchor.Size();
-	// Space no longer lets go (press the grapple key again); looking more than 65 degrees away from the hook does. Your speed is kept either way.
+	// Space, pressing the key again, or looking more than 65 degrees away from the hook lets go. Your speed is kept either way (the jump itself already happened this tick).
 	const AController* Looker = CharacterOwner->GetController();
 	const FVector LookDir = (Looker ? Looker->GetControlRotation() : CharacterOwner->GetActorRotation()).Vector();
 	const bool bLookedAway = FVector::DotProduct(LookDir, ToAnchor.GetSafeNormal()) < FMath::Cos(FMath::DegreesToRadians(65.f));
-	if (bLookedAway || Grapple.TimeRemaining <= 0.f || Distance < GrappleReleaseDistance)
+	if (CharacterOwner->bPressedJump || bLookedAway || Grapple.TimeRemaining <= 0.f || Distance < GrappleReleaseDistance)
 	{
 		if (Grapple.bEnemy && Distance < GrappleReleaseDistance)
 		{

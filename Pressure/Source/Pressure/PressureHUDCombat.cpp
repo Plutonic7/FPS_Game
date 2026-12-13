@@ -765,8 +765,12 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 	}
 
 	// At C from movement alone, only a weapon hit carries the combo on.
-	if (Combo.Rank == 1 && !Combo.bTree)
+	static float HitPromptSince = -1.f; // the prompt goes after 5 s
+	if (!(Combo.Rank == 1 && !Combo.bTree)) { HitPromptSince = -1.f; }
+	else if (HitPromptSince < 0.f) { HitPromptSince = Time; }
+	if (Combo.Rank == 1 && !Combo.bTree && Time - HitPromptSince < 5.f)
 	{
+		TGuardValue<int32> Painted(BrushLevel, 2); // the same lettering as the combo meter's words
 		const float Pulse = Calm() ? 1.f : 0.65f + 0.35f * FMath::Sin(Time * 2.f * PI * 2.f);
 		Text(TEXT("HIT AN ENEMY TO CONTINUE THE COMBO"), Center.X, Center.Y + S(95.f), S(20.f), HudWithAlpha(HudWhite, Pulse), 1, true);
 	}

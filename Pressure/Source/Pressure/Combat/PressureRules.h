@@ -299,6 +299,7 @@ struct FPressureComboState
 	int32 OpeningTier = 1;
 	float TimeLeft = 0.f;
 	float HeadStartLeft = 0.f;
+	float HeadStartGrace = 0.f; // C with no tree: 5 s more after the bar is empty before the meter goes
 	EPressureWeapon Element = EPressureWeapon::Count;
 	EPressureWeapon Shape = EPressureWeapon::Count;
 	EPressureWeapon Payoff = EPressureWeapon::Count;
@@ -429,6 +430,12 @@ struct FPressureComboState
 		}
 		if (Rank > 0 || bTree)
 		{
+			// Higher up, movement still feeds the bar but pays less each rank: C half, B a quarter, A almost nothing (Quinn 2026-12-13).
+			if (bTree && Rank < 4 && Kind != EPressureMoveKind::Momentum)
+			{
+				static const float Share[] = { 1.f, 0.5f, 0.25f, 0.05f };
+				Add(FPressureRules::MovePointsPerSecond * Seconds * FPressureRules::MoveRepeat(MoveUses[I] - 1) * Share[Rank], EPressureWeapon::Count);
+			}
 			return;
 		}
 		Bar += FPressureRules::MovePointsPerSecond * Seconds * FPressureRules::MoveRepeat(MoveUses[I] - 1);
@@ -461,7 +468,13 @@ struct FPressureComboState
 		if (HeadStartLeft > 0.f)
 		{
 			HeadStartLeft -= DeltaTime;
-			return HeadStartLeft <= 0.f ? EEnd::HeadStartExpired : EEnd::None;
+			if (HeadStartLeft <= 0.f) { HeadStartGrace = 5.f; }
+			return EEnd::None;
+		}
+		if (HeadStartGrace > 0.f)
+		{
+			HeadStartGrace -= DeltaTime;
+			return HeadStartGrace <= 0.f ? EEnd::HeadStartExpired : EEnd::None;
 		}
 		return EEnd::None;
 	}
