@@ -93,10 +93,10 @@ def glyph(ch):
         dx = np.gradient(px); dy = np.gradient(py); ang = np.arctan2(dy, dx)
         nib = 0.35 + 0.65 * np.abs(np.sin(ang - 0.5))
         taper = np.clip(np.sin(np.pi * u) * 2.6, 0, 1) ** 0.8
-        wid = 0.145 * nib * taper * (1 + 0.2 * np.sin(u * 19 + rng.uniform(0, 6)))
+        wid = 0.12 * nib * taper * (1 + 0.2 * np.sin(u * 19 + rng.uniform(0, 6)))
         for x0, y0, w in zip(px, py, wid):
             if w * sc < 0.6: continue
-            cx = 22 + (0.68 * x0 + 0.38 * (1 - y0)) * sc; cy = top + y0 * sc  # narrow letters, a strong lean
+            cx = 22 + (0.5 * x0 + 0.38 * (1 - y0)) * sc; cy = top + y0 * sc  # narrow letters, a strong lean
             m = np.maximum(m, (((xx - cx) / 1.0) ** 2 + ((yy - cy) / 1.0) ** 2 < (w * sc) ** 2).astype(np.float32))
     s = ndimage.gaussian_filter(m, 1.2) + noise(m.shape, 0.9, 0.42) + noise(m.shape, 3, 0.18)
     m = ((s > 0.5) & ndimage.binary_dilation(m > 0, iterations=3)).astype(np.float32)
