@@ -55,7 +55,16 @@ namespace
 	FString KeyName(FName Action)
 	{
 		const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
-		return Settings ? Settings->GetKey(Action).GetDisplayName(false).ToString().ToUpper() : FString();
+		FString Name = Settings ? Settings->GetKey(Action).GetDisplayName(false).ToString().ToUpper() : FString();
+		Name.RemoveFromStart(TEXT("LEFT ")); // "LEFT SHIFT" reads as [SHIFT]
+		return Name;
+	}
+	/** The player's key for weapon slot i (0-based), so prompts and the slot boxes follow rebinds. */
+	FString SlotKey(int32 i)
+	{
+		static const FName Names[] = { UPressureGameUserSettings::ActionWeapon1, UPressureGameUserSettings::ActionWeapon2, UPressureGameUserSettings::ActionWeapon3,
+			UPressureGameUserSettings::ActionWeapon4, UPressureGameUserSettings::ActionWeapon5, UPressureGameUserSettings::ActionWeapon6, UPressureGameUserSettings::ActionWeapon7 };
+		return i >= 0 && i < UE_ARRAY_COUNT(Names) ? KeyName(Names[i]) : FString::FromInt(i + 1);
 	}
 	FVector MiddleOf(const AActor* Who)
 	{
@@ -718,7 +727,7 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 				if (G.Rep == EPressureWeapon::Count) { G.Rep = W; }
 			}
 		};
-		for (int32 i = 0; i < FPressureArsenalRules::NumSlots; ++i) { Add(FString::FromInt(i + 1), Arsenal->GetSlot(i)); }
+		for (int32 i = 0; i < FPressureArsenalRules::NumSlots; ++i) { Add(SlotKey(i), Arsenal->GetSlot(i)); }
 		auto WordFor = [&](int32 Group, EPressureWeapon Rep) -> FString
 		{
 			if (Combo.Rank == 2) { const TCHAR* P = R_::ParentWord(Combo.Element, Rep); return P ? FString(P) : FString(); }
@@ -737,7 +746,9 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 			if (Groups[g].Keys.Num() > 0) { Line(FString::Join(Groups[g].Keys, TEXT(",")), Names[g], g, Groups[g].Rep, TierColor(g == 0 ? 1 : g == 1 ? 2 : 6)); }
 		}
 		const bool bShoto = Arsenal->GetShotoArmed() > 0.f; // only while it can be used: after a parry, smack or coin (Quinn 2026-12-13)
-		const bool bGrapple = (Combo.Lit & R_::Bit(EPressureWeapon::Grapple)) != 0;
+		const UPressureMovementComponent* GrMove = Character->GetPressureMovement();
+		const bool bGrappleReady = GrMove && GrMove->GetGrappleCooldownRemaining() <= 0.f && !GrMove->IsGrappling();
+		const bool bGrapple = bGrappleReady && (Combo.Lit & R_::Bit(EPressureWeapon::Grapple)) != 0; // gone while it recharges
 		if (bShoto)
 		{
 			Line(KeyName(S_::ActionMelee), TEXT("SHOTO"), 3, EPressureWeapon::Shoto, FLinearColor(1.f, 0.82f, 0.1f));
@@ -745,6 +756,11 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 		if (bGrapple)
 		{
 			Line(KeyName(S_::ActionGrapple), TEXT("GRAPPLE"), 3, EPressureWeapon::Grapple, HudPurple);
+		}
+		// After a grapple the way on is a dash, if one is ready.
+		if (GrMove && !bGrappleReady && GrMove->GetDashCharges() >= 1.f)
+		{
+			Text(FString::Printf(TEXT("[%s] Dash"), *KeyName(S_::ActionDash)), Center.X + S(90.f), Y, Size, HudWhite);
 		}
 	}
 
@@ -1136,7 +1152,7 @@ void APressureHUD::DrawVitals()
 		if (Weapon >= EPressureWeapon::Count)
 		{
 			const FVector2D Empty = P(Cx, 72.f);
-			Text(FString::FromInt(i + 1), Empty.X, CapTop(Empty.Y, 17.f * K), 17.f * K, HudWithAlpha(HudWhite, 0.3f), 1);
+			Text(SlotKey(i), Empty.X, CapTop(Empty.Y, 17.f * K), 17.f * K, HudWithAlpha(HudWhite, 0.3f), 1);
 			continue;
 		}
 		const int32 Tier = FPressureRules::Tier(Weapon);
@@ -1170,7 +1186,7 @@ void APressureHUD::DrawVitals()
 		const bool bOut = Max > 0 && Left <= 0;
 		const FLinearColor Ink = bOut ? HudWithAlpha(HudLabel, 0.35f) : bCurrent ? HudWhite : HudWithAlpha(HudWhite, 0.85f);
 		const FVector2D Num = P(Cx, 72.f), Name = P(Cx - 3.f, 93.f);
-		Text(FString::FromInt(i + 1), Num.X, CapTop(Num.Y, 17.f * K), 17.f * K, Ink, 1);
+		Text(SlotKey(i), Num.X, CapTop(Num.Y, 17.f * K), 17.f * K, Ink, 1);
 		Text(FPressureArsenalRules::Spec(Weapon).Short, Name.X, CapTop(Name.Y, 15.f * K), 15.f * K, Ink, 1);
 		for (int32 t = 0; t < (Tier >= 6 ? 3 : Tier); ++t) // tier as marks too, not just colour
 		{
