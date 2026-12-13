@@ -90,6 +90,10 @@ protected:
 	void DrawComboMeter(const FVector2D& Center, bool bAlwaysShow);
 	/** The detail on and around the combo bar: gloss, glint, wisps, embers, vines, wings and frame. */
 	void DrawMeterOrnament(float X, float BarY, float W, float H, float FillW, float Live, const FLinearColor& Color, int32 Rank, bool bCalm);
+	/** Red brushstrokes behind the rank title: more of them as the rank climbs, drying out as the combo timer runs down. */
+	void DrawBrushStrokes(float TitleX, float TitleY, float W, int32 Rank, bool bCalm);
+	/** Rank framing at the screen edges (A: corners, S: edges). Shallow, with the middle of the screen always clear. */
+	void DrawRankFraming(int32 Rank, bool bCalm);
 	/** Lit weapons, parry prompt, enemy bar, homing brackets, warnings, weapon choice. */
 	void DrawCombatOverlay(const FVector2D& Center);
 	void DrawPrompts(const FVector2D& Center);
@@ -211,6 +215,8 @@ private:
 	// Hits and health
 	float HitMarkerTime = -10.f;
 	float ShownLeft = 1.f; // the combo time bar as drawn: smoothed so it drains evenly
+	float StrokeShown[8] = {}; // 0..1 per brushstroke: wipes in on rank-up, dries out when the rank or the time drops
+	float FrameShown = 0.f;    // 0..1 edge framing strength
 	bool bHitMarkerKill = false;
 	float LastHealth = -1.f;
 	float HealthTrail = -1.f;    // lags behind health after a hit (the dark red chunk on the bar)

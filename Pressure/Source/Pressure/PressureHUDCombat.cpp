@@ -398,6 +398,118 @@ void APressureHUD::DrawMeterOrnament(float X, float BarY, float W, float H, floa
 	}
 }
 
+void APressureHUD::DrawBrushStrokes(float TitleX, float TitleY, float W, int32 Rank, bool bCalm)
+{
+	// Painted look from plain polygons: each stroke is three bristle bands of ragged, tapered quads. Rows of the table are
+	// ordered by the rank that unlocks them. The "boil" re-rolls the ragged edges ~10x a second, like hand-drawn animation.
+	struct FStroke { float Cx, Cy, Len, Thick, Angle; int32 MinRank; int32 Ink; }; // Ink: 0 base red, 1 rank accent, 2 dark, 3 hot core
+	static const FStroke Strokes[8] = {
+		{ 0.00f,   4.f, 0.90f, 16.f,  -4.f, 0, 2 },
+		{ 0.10f, -10.f, 0.80f, 22.f,  -9.f, 1, 0 },
+		{ -0.05f, 8.f, 1.00f, 30.f, -14.f, 2, 1 },
+		{ 0.20f, -22.f, 0.60f, 14.f, -20.f, 2, 0 },
+		{ 0.00f,   0.f, 1.15f, 40.f, -10.f, 3, 1 },
+		{ -0.30f, 26.f, 0.70f, 18.f,  -6.f, 3, 0 },
+		{ 0.10f,  -4.f, 1.30f, 50.f, -12.f, 4, 3 },
+		{ -0.15f, 16.f, 0.90f, 22.f,  -3.f, 4, 0 } };
+	const float Fresh = FMath::Clamp(ShownLeft / 0.4f, 0.f, 1.f);
+	const int32 Boil = bCalm ? 0 : FMath::FloorToInt(Time * 10.f) % 4;
+	const float Dt = GetWorld()->GetDeltaSeconds();
+	for (int32 i = 0; i < 8; ++i)
+	{
+		const FStroke& St = Strokes[i];
+		const float Target = Rank >= St.MinRank ? 0.35f + 0.65f * Fresh : 0.f;
+		StrokeShown[i] = bCalm ? Target : FMath::FInterpTo(StrokeShown[i], Target, Dt, 14.f);
+		const float Shown = StrokeShown[i];
+		if (Shown < 0.02f)
+		{
+			continue;
+		}
+		const FLinearColor Accent = HudRankColor(Rank);
+		const FLinearColor Ink = St.Ink == 0 ? HudRed : St.Ink == 1 ? Accent : St.Ink == 2 ? HudBlood : FMath::Lerp(Accent, HudWhite, 0.5f);
+		const float Rad = FMath::DegreesToRadians(St.Angle);
+		const FVector2D Dir(FMath::Cos(Rad), FMath::Sin(Rad));
+		const FVector2D Nor(-Dir.Y, Dir.X);
+		const FVector2D Mid(TitleX + St.Cx * W, TitleY + S(St.Cy));
+		const float Len = St.Len * W * Shown;
+		constexpr int32 Segs = 10;
+		for (int32 Band = 0; Band < 3; ++Band)
+		{
+			const float Fray = 1.f - 0.4f * (1.f - Fresh) * (0.5f + 0.5f * FMath::Sin(Band * 5.1f + i)); // dry bristles run short
+			const float BandLen = Len * Fray * (0.88f + 0.12f * FMath::Sin(Band * 3.7f + i * 2.3f + Boil));
+			const float V0 = (Band / 3.f - 0.5f) * 2.f + 0.03f;
+			const float V1 = ((Band + 1) / 3.f - 0.5f) * 2.f - 0.03f;
+			const FLinearColor Col = HudWithAlpha(Ink, (St.Ink == 2 ? 0.55f : 0.32f) * Shown * (0.75f + 0.25f * Band / 2.f));
+			for (int32 k = 0; k < Segs; ++k)
+			{
+				const float T0 = static_cast<float>(k) / Segs, T1 = static_cast<float>(k + 1) / Segs;
+				auto Profile = [&](float T, float V)
+				{
+					const float Taper = FMath::Pow(FMath::Sin(PI * FMath::Clamp(T, 0.f, 1.f)), 0.6f);
+					const float Rag = 0.8f + 0.2f * FMath::Sin(T * 23.f + Band * 4.1f + i * 1.9f + Boil * 1.7f);
+					return Mid + Dir * ((T - 0.5f) * BandLen) + Nor * (V * 0.5f * S(St.Thick) * Taper * Rag);
+				};
+				Quad(Profile(T0, V0), Profile(T1, V0), Profile(T1, V1), Profile(T0, V1), Col);
+			}
+		}
+		if (St.Thick >= 22.f) // a drip or two off the lower edge
+		{
+			for (int32 d = 0; d < 2; ++d)
+			{
+				const float T = 0.3f + 0.35f * d + 0.03f * Boil;
+				const FVector2D Root = Mid + Dir * ((T - 0.5f) * Len) + Nor * (0.4f * S(St.Thick));
+				Quad(Root, Root + FVector2D(S(3.f), 0.f), Root + FVector2D(S(2.f), S(8.f + 6.f * d) * Shown), Root + FVector2D(S(0.5f), S(8.f + 6.f * d) * Shown), HudWithAlpha(HudBlood, 0.7f * Shown));
+			}
+		}
+	}
+}
+
+void APressureHUD::DrawRankFraming(int32 Rank, bool bCalm)
+{
+	// Ragged brush tips along the screen edges: A reaches the corners only, S runs the whole edge. Depth is capped at ~5.5% of
+	// the short side and the middle of every edge is shallower, so the middle of the screen is never covered (competitive play).
+	const float Target = Rank >= 4 ? 1.f : Rank == 3 ? 0.5f : 0.f;
+	FrameShown = bCalm ? Target : FMath::FInterpTo(FrameShown, Target, GetWorld()->GetDeltaSeconds(), 6.f);
+	if (FrameShown < 0.02f)
+	{
+		return;
+	}
+	const float Cw = Canvas->ClipX, Ch = Canvas->ClipY;
+	const float Max = 0.055f * FMath::Min(Cw, Ch);
+	const int32 Boil = bCalm ? 0 : FMath::FloorToInt(Time * 10.f) % 4;
+	const FLinearColor Accent = HudRankColor(Rank);
+	constexpr int32 Tips = 22;
+	for (int32 Edge = 0; Edge < 4; ++Edge)
+	{
+		const bool bHoriz = Edge < 2;
+		const float Length = bHoriz ? Cw : Ch;
+		for (int32 n = 0; n < Tips; ++n)
+		{
+			const float T0 = static_cast<float>(n) / Tips, T1 = static_cast<float>(n + 1) / Tips;
+			const float Corner = FMath::Min(FMath::Min(T0, 1.f - T1), 0.18f) / 0.18f; // 0 at the corner ... 1 once 18% along
+			const float MidFade = Rank >= 4 ? 1.f - 0.5f * Corner : 1.f - Corner; // A: corners only; S: shallower mid-edge
+			if (MidFade <= 0.02f)
+			{
+				continue;
+			}
+			const float Rag = 0.55f + 0.45f * FMath::Abs(FMath::Sin(n * 12.9f + Edge * 3.3f + Boil * 1.3f));
+			const float Depth = Max * Rag * MidFade * FrameShown;
+			const float A0 = T0 * Length, A1 = T1 * Length, AM = (T0 + T1) * 0.5f * Length;
+			// base on the edge, tip pointing inward; Sign flips the inward direction for the far edges
+			const float Sign = (Edge & 1) ? -1.f : 1.f;
+			auto P = [&](float Along, float In)
+			{
+				return bHoriz ? FVector2D(Along, Sign > 0.f ? In : Ch - In) : FVector2D(Sign > 0.f ? In : Cw - In, Along);
+			};
+			Tri(P(A0, 0.f), P(A1, 0.f), P(AM + S(4.f) * Boil, Depth), HudWithAlpha(HudRed, 0.28f * FrameShown));
+			if (Rank >= 4)
+			{
+				Tri(P(A0 + (A1 - A0) * 0.2f, 0.f), P(A1 - (A1 - A0) * 0.2f, 0.f), P(AM, Depth * 0.55f), HudWithAlpha(Accent, 0.22f * FrameShown));
+			}
+		}
+	}
+}
+
 void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 {
 	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
@@ -410,6 +522,8 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	const bool bFinisher = !FinisherText.IsEmpty() && Time - FinisherTime < FinisherHold;
 	if (!bAlwaysShow && !bFinisher && !bBoost && Combo.Rank == 0 && !Combo.bTree && Combo.Bar <= 0.f && Feed.Num() == 0)
 	{
+		FMemory::Memzero(StrokeShown);
+		FrameShown = 0.f;
 		return;
 	}
 
@@ -419,11 +533,13 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	const FVector Pivot(X + W * 0.5f, Y + S(90.f), 0.f);
 	Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(-Pivot) * FRotationMatrix(FRotator(0.f, -MeterTilt, 0.f)) * FTranslationMatrix(Pivot));
 
+	DrawRankFraming(Combo.Rank, Calm());
 	const bool bCalm = Calm();
 	const int32 Rank = Combo.Rank;
 	const FLinearColor Color = HudRankColor(Rank);
 	const float TitleX = X + W * 0.5f;
 	const float TitleY = Y + S(40.f);
+	DrawBrushStrokes(TitleX, TitleY, W, Rank, bCalm);
 	const FVector2D Shake = !bCalm && Rank >= 1
 		? FVector2D(FMath::Sin(Time * 71.3f), FMath::Cos(Time * 57.1f)) * S(0.8f) * Rank : FVector2D::ZeroVector;
 
@@ -456,9 +572,9 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	}
 	else
 	{
-		// The rank word, first letter big and white, the rest in the rank colour (2026-12-11: no separate rank letter).
+		// The rank word. The first letter takes the rank accent and grows with the rank (quiet at D/C, loudest at A/S).
 		const FString Word = RankWord(Rank);
-		constexpr float FirstScale = 1.4f;
+		const float FirstScale = 1.1f + 0.15f * Rank; // D 1.1 ... B 1.4 ... S 1.7
 		const FString Rest = Word.RightChop(1);
 		const FString First = Word.Left(1);
 		const float Base = S(58.f);
@@ -471,7 +587,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 			const FString Old = RankWord(OldRank);
 			Letters(Old, TitleX, TitleY, Size, HudWithAlpha(HudRankColor(OldRank), 1.f - Age / ShatterTime), Old.Len(), Age / ShatterTime);
 		}
-		const float Slam = bSlam ? 1.f + 0.8f * FMath::Square(1.f - Age / ShatterTime) : 1.f;
+		const float Slam = bSlam ? 1.f + (0.3f + 0.15f * Rank) * FMath::Square(1.f - Age / ShatterTime) : 1.f;
 		const float FirstW = Measure(First, Size * FirstScale, true).X * Slam;
 		const float RestW = Measure(Rest, Size, true).X * Slam;
 		const float RestH = Measure(Rest, Size, true).Y * Slam;
@@ -479,7 +595,11 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		const float Left = TitleX + Shake.X - (FirstW + RestW) * 0.5f;
 		const float CentreY = TitleY + Shake.Y;
 		// Both sit on one baseline: a text box is about 0.3 of its height from its centre to the baseline.
-		BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale, HudWhite, 0, Slam, S(4.f));
+		if (Rank >= 2) // a soft glow behind the big letter
+		{
+			BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale * 1.12f, HudWithAlpha(Color, 0.22f * (Rank - 1)), 0, Slam, S(4.f));
+		}
+		BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale, Color, 0, Slam, S(4.f));
 		BigText(Rest, Left + FirstW, CentreY, Size, Color, 0, Slam, S(4.f));
 	}
 
