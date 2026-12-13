@@ -23,11 +23,20 @@ using namespace PressureHUDStyle;
 
 namespace
 {
-	constexpr float PaintTight = 0.93f; // letters sit close, like the painted BURSTING
+	constexpr float PaintTight = 0.86f; // letters sit close, like the painted BURSTING
+	int32 PaintIndex(TCHAR C)
+	{
+		const TCHAR U = FChar::ToUpper(C);
+		for (int32 i = 0; PressurePaintGlyphs::Chars[i]; ++i)
+		{
+			if (TCHAR(PressurePaintGlyphs::Chars[i]) == U) { return i; }
+		}
+		return -1;
+	}
 	float PaintAdvance(TCHAR C, float H)
 	{
-		const int32 I = FChar::ToUpper(C) - TEXT('A');
-		if (I < 0 || I > 25) { return H * 0.3f; }
+		const int32 I = PaintIndex(C);
+		if (I < 0) { return H * 0.3f; }
 		return (PressurePaintGlyphs::Range[I][1] - PressurePaintGlyphs::Range[I][0]) * H / PressurePaintGlyphs::AtlasH * PaintTight;
 	}
 	float PaintWidth(const FString& T, float H)
@@ -49,9 +58,9 @@ void APressureHUD::DrawPainted(const FString& InText, float Left, float Top, flo
 		const FLinearColor Tint = Pass == 0 ? FLinearColor(0.f, 0.f, 0.f, 0.85f * Color.A) : Color;
 		for (TCHAR C : InText)
 		{
-			const int32 I = FChar::ToUpper(C) - TEXT('A');
+			const int32 I = PaintIndex(C);
 			const float Adv = PaintAdvance(C, H);
-			if (I >= 0 && I <= 25)
+			if (I >= 0)
 			{
 				const float U0 = float(PressurePaintGlyphs::Range[I][0]) / PressurePaintGlyphs::AtlasW, U1 = float(PressurePaintGlyphs::Range[I][1]) / PressurePaintGlyphs::AtlasW;
 				DrawTexture(HudPaint, X, Y, Adv / PaintTight, H, U0, 0.f, U1 - U0, 1.f, Tint, BLEND_Translucent);
