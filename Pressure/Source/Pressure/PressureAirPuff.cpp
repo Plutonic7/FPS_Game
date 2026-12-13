@@ -30,7 +30,7 @@ void APressureAirPuff::Spawn(UWorld* World, const FVector& Feet, bool bInCalm, f
 	Cloud->bCalm = bInCalm;
 	Cloud->Size = Scale;
 	Cloud->Lifetime = Seconds;
-	if (UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Effects/M_AirPuff")))
+	if (UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Effects/M_AirPuff.M_AirPuff")))
 	{
 		Cloud->Mesh->SetMaterial(0, Material);
 	}

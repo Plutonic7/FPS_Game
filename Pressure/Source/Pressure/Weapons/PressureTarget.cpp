@@ -77,10 +77,11 @@ APressureTarget::APressureTarget()
 		Pivot->SetRelativeRotation(FRotator(0.f, 0.f, 8.f * Side)); // arms hang a little away from the body
 		return Pivot;
 	};
-	Body = Part(TEXT("Body"), Cylinder.Object, Figure, FVector(0.f, 0.f, 118.f), FVector(0.42f, 0.32f, 0.62f));
+	// New names: dummies saved in the level still carry the old Body/Head attachment to the floor.
+	Body = Part(TEXT("Torso"), Cylinder.Object, Figure, FVector(0.f, 0.f, 118.f), FVector(0.42f, 0.32f, 0.62f));
 	Belt = Part(TEXT("Belt"), Cylinder.Object, Figure, FVector(0.f, 0.f, 93.f), FVector(0.45f, 0.35f, 0.09f));
 	Belt->SetMaterial(0, BeltOrange.Object);
-	Head = Part(TEXT("Head"), Ball.Object, Figure, FVector(0.f, 0.f, 168.f), FVector(0.33f));
+	Head = Part(TEXT("HeadBall"), Ball.Object, Figure, FVector(0.f, 0.f, 168.f), FVector(0.33f));
 	Limbs.Add(Part(TEXT("LegL"), Cylinder.Object, Figure, FVector(0.f, -11.f, 44.f), FVector(0.15f, 0.15f, 0.88f)));
 	Limbs.Add(Part(TEXT("LegR"), Cylinder.Object, Figure, FVector(0.f, 11.f, 44.f), FVector(0.15f, 0.15f, 0.88f)));
 	USceneComponent* LeftShoulder = Shoulder(TEXT("LeftShoulder"), -1.f);

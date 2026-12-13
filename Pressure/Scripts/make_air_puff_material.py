@@ -18,6 +18,7 @@ if unreal.EditorAssetLibrary.does_asset_exist(path):
 mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(NAME, DEST, unreal.Material, unreal.MaterialFactoryNew())
 mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
 mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+mat.set_editor_property("used_with_instanced_static_meshes", True)  # the puffs are instances: without this the game draws the default checker
 
 lib = unreal.MaterialEditingLibrary
 colour = lib.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -400, 0)

@@ -62,9 +62,9 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCapsuleComponent> Capsule;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Figure; // the whole body; turns to face whoever it throws at
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> RightShoulder; // swings for the throw
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
+	UPROPERTY(VisibleAnywhere, Transient) TObjectPtr<UStaticMeshComponent> Body; // Transient: levels saved this pointing at the old Body/Head parts
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Belt;
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Head;
+	UPROPERTY(VisibleAnywhere, Transient) TObjectPtr<UStaticMeshComponent> Head; // Transient: levels saved this pointing at the old Body/Head parts
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Limbs; // legs and arms
 	UPROPERTY() TObjectPtr<UMaterialInterface> Orange;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Armed;
