@@ -471,6 +471,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	{
 		return;
 	}
+	TGuardValue<float> SlantGuard(TextSlant, 0.2f);
 	const FPressureComboNet& Combo = Character->GetCombo()->Get();
 	const bool bBoost = Character->GetCombo()->IsBoostCarried();
 	const bool bFinisher = !FinisherText.IsEmpty() && Time - FinisherTime < FinisherHold;
@@ -497,7 +498,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		if (HudGoldArt)
 		{
 			const float K2 = S(670.f) * (0.85f + 0.04f * Rank) / 582.f;
-			const float PlateRight = Canvas->ClipX - S(244.f) + 212.f * K2; // the title sits 212 px left of the plate edge, 100 px down
+			const float PlateRight = FMath::Max(Canvas->ClipX - S(244.f) + 212.f * K2, Canvas->ClipX + S(6.f)); // the title sits 212 px left of the plate edge, 100 px down
 			DrawTexture(HudGoldArt, PlateRight - 582.f * K2, TitleY - 100.f * K2, 582.f * K2, 250.f * K2, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 1.f, 1.f, 0.55f + 0.1125f * Rank), BLEND_Translucent);
 		}
 	}
@@ -562,7 +563,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 			BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale * 1.12f, HudWithAlpha(Color, 0.22f * (Rank - 1)), 0, Slam, S(4.f), Rank >= 2);
 		}
 		BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale, Color, 0, Slam, S(4.f), Rank >= 2);
-		BigText(Rest, Left + FirstW, CentreY, Size, Rank == 2 ? HudRed : Color, 0, Slam, S(4.f), Rank >= 4); // B: red word after the violet letter, as drawn
+		BigText(Rest, Left + FirstW, CentreY, Size, Rank == 2 ? HudRed : Color, 0, Slam, S(4.f), Rank >= 2); // B: red word after the violet letter, as drawn
 	}
 
 	// ---- one bar: the rank charge fills it, and the time (or head start) left burns it away from the right edge
@@ -944,6 +945,7 @@ void APressureHUD::DrawVitals()
 		return;
 	}
 	const UPressureMovementComponent* Move = Cast<UPressureMovementComponent>(Character->GetCharacterMovement());
+	TGuardValue<float> SlantGuard(TextSlant, 0.2f); // all the vitals text leans, as drawn
 	const UPressureArsenalComponent* Arsenal = Character->GetArsenal();
 	const FPressureComboNet& Combo = Character->GetCombo()->Get();
 	const float MaxHealth = Character->GetMaxHealth();
@@ -952,17 +954,13 @@ void APressureHUD::DrawVitals()
 	const bool bCalm = Calm();
 	DrawDamageFlash(Health / MaxHealth);
 	if (!HudChrome) { HudChrome = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudPlate.T_HudPlate")); }
-	// Long brush streaks on the left edge and the bottom right corner, as in the mockup: always there, behind everything.
+	// Long brush streaks on the left edge and the bottom right corner, cut from the mockup: always there, behind everything.
+	if (!HudGlass) { HudGlass = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudEdgeL.T_HudEdgeL")); }
+	if (!HudEdgeR) { HudEdgeR = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudEdgeR.T_HudEdgeR")); }
 	{
 		const float Sx = Canvas->ClipX / 1672.f, Sy = Canvas->ClipY / 941.f;
-		auto Streak = [&](float x0, float y0, float x1, float y1, float x2, float y2, const FLinearColor& Col) { Tri(FVector2D(x0 * Sx, y0 * Sy), FVector2D(x1 * Sx, y1 * Sy), FVector2D(x2 * Sx, y2 * Sy), Col); };
-		const FLinearColor Hot(0.9f, 0.04f, 0.03f, 0.85f), Deep(0.22f, 0.f, 0.02f, 0.75f);
-		Streak(0.f, 80.f, 26.f, 112.f, 165.f, 600.f, Hot);
-		Streak(0.f, 150.f, 14.f, 170.f, 100.f, 440.f, Deep);
-		Streak(0.f, 200.f, 18.f, 232.f, 60.f, 330.f, Hot);
-		Streak(1672.f, 715.f, 1672.f, 735.f, 1180.f, 775.f, Deep);
-		Streak(1672.f, 790.f, 1672.f, 806.f, 1340.f, 860.f, Hot);
-		Streak(1672.f, 860.f, 1672.f, 880.f, 1500.f, 941.f, Hot);
+		if (HudGlass) { DrawTexture(HudGlass, 0.f, 70.f * Sy, 190.f * Sx, 580.f * Sy, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, BLEND_Translucent); }
+		if (HudEdgeR) { DrawTexture(HudEdgeR, Canvas->ClipX - 522.f * Sx, Canvas->ClipY - 281.f * Sy, 522.f * Sx, 281.f * Sy, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, BLEND_Translucent); }
 	}
 
 	constexpr float ImgW = 600.f, ImgH = 238.f;
@@ -1030,6 +1028,8 @@ void APressureHUD::DrawVitals()
 		const EPressureWeapon Weapon = Arsenal->GetSlot(i);
 		if (Weapon >= EPressureWeapon::Count)
 		{
+			const FVector2D Empty = P(SlotX[i], 26.f);
+			Text(FString::FromInt(i + 1), Empty.X, CapTop(Empty.Y, 22.f * K), 22.f * K, HudWithAlpha(HudWhite, 0.3f), 1);
 			continue;
 		}
 		const float Cx = SlotX[i];

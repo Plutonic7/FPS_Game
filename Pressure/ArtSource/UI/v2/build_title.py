@@ -25,6 +25,9 @@ t = np.clip((dist - 0.05) / 0.22, 0, 1)
 alpha = t * t * (3 - 2 * t)
 alpha = np.maximum(alpha, core * 0.92)
 alpha[70:100, :175] = 0  # the wall's grid line
+ys, xs = np.mgrid[0:alpha.shape[0], 0:alpha.shape[1]]
+edge = np.minimum.reduce([xs, ys, alpha.shape[0] - 1 - ys]) / 24.0  # the right edge sits off screen
+alpha = alpha * np.clip(edge, 0, 1)
 out = np.dstack([np.clip(clean, 0, 255), alpha * 255]).astype(np.uint8)
 Image.fromarray(out, "RGBA").save(os.path.join(HERE, "..", "T_HudTitle.png"))
 prev = clean * alpha[..., None] + 70 * (1 - alpha[..., None])

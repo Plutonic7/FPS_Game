@@ -34,7 +34,14 @@ void APressureHUD::Text(const FString& InText, float X, float Y, float Size, con
 	// A hard drop shadow, not a soft one: it scales with the text so it stays visible at 4K.
 	const float Offset = FMath::Max(1.f, FMath::RoundToFloat(Size * (bTitle ? 0.05f : 0.07f)));
 	Item.EnableShadow(FLinearColor(0.f, 0.f, 0.f, 0.85f * Color.A), FVector2D(Offset, Offset));
+	const bool bSlant = TextSlant > 0.f && Canvas->Canvas;
+	if (bSlant) // italic: a shear about the text's own middle
+	{
+		const FVector Pivot(X, Y + Size * 0.6f, 0.f);
+		Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(-Pivot) * FMatrix(FPlane(1.f, 0.f, 0.f, 0.f), FPlane(-TextSlant, 1.f, 0.f, 0.f), FPlane(0.f, 0.f, 1.f, 0.f), FPlane(0.f, 0.f, 0.f, 1.f)) * FTranslationMatrix(Pivot));
+	}
 	Canvas->DrawItem(Item);
+	if (bSlant) { Canvas->Canvas->PopTransform(); }
 }
 
 FVector2D APressureHUD::Measure(const FString& InText, float Size, bool bTitle) const
@@ -61,7 +68,14 @@ void APressureHUD::BigText(const FString& InText, float X, float Y, float Size, 
 	{
 		Item.EnableShadow(FLinearColor(0.f, 0.f, 0.f, 0.9f * Color.A), FVector2D(ShadowOffset, ShadowOffset));
 	}
+	const bool bSlant = TextSlant > 0.f && Canvas->Canvas;
+	if (bSlant)
+	{
+		const FVector Pivot(Left, Y, 0.f);
+		Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(-Pivot) * FMatrix(FPlane(1.f, 0.f, 0.f, 0.f), FPlane(-TextSlant, 1.f, 0.f, 0.f), FPlane(0.f, 0.f, 1.f, 0.f), FPlane(0.f, 0.f, 0.f, 1.f)) * FTranslationMatrix(Pivot));
+	}
 	Canvas->DrawItem(Item);
+	if (bSlant) { Canvas->Canvas->PopTransform(); }
 }
 
 void APressureHUD::Panel(float X, float Y, float W, float H, const FLinearColor& Fill, const FLinearColor& Accent)

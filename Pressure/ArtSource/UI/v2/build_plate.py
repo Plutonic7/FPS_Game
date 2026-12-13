@@ -34,6 +34,9 @@ wall = np.median(a[212:236, 380:520].reshape(-1, 3), axis=0)
 dist = np.linalg.norm(clean - wall, axis=2) / 255.0
 t = np.clip((dist - 0.05) / 0.22, 0, 1)
 alpha = t * t * (3 - 2 * t)
+ys, xs = np.mgrid[0:alpha.shape[0], 0:alpha.shape[1]]
+edge = np.minimum.reduce([xs, alpha.shape[1] - 1 - xs, ys, alpha.shape[0] - 1 - ys]) / 18.0
+alpha = alpha * np.clip(edge, 0, 1)  # soft borders: the cut must not show as a box
 out = np.dstack([np.clip(clean, 0, 255), alpha * 255]).astype(np.uint8)
 Image.fromarray(out, "RGBA").save(os.path.join(HERE, "..", "T_HudPlate.png"))
 bg = np.zeros_like(clean) + np.array([60, 60, 60], np.float32)
