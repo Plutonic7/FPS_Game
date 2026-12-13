@@ -266,7 +266,7 @@ public:
 
 	/** Time for one dash charge (stamina) to refill. Charges refill one after another. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Seconds"))
-	float DashCooldown = 1.6f; // recharge 60% slower (Quinn 2026-12-13)
+	float DashCooldown = 2.f; // 2 s a charge (Quinn 2026-12-13)
 
 	/** Stamina: how many dashes you can store. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(ClampMin="1"))
