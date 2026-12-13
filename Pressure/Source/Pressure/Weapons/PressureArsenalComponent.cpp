@@ -1324,13 +1324,14 @@ void UPressureArsenalComponent::ServerDealt(AActor* Victim, float Damage, const 
 		Charges.OnKill(Character()->GetCombo()->GetRank() >= 4, Switch.Weapon == EPressureWeapon::Saw);
 	}
 	SendCharges();
-	MulticastBlood(Point, -Dir, Damage, bKill);
+	MulticastBlood(Point, Dir, Damage, bKill); // along the shot: blood leaves out the back, like CS2 (Quinn 2026-12-12)
 	ClientHit(bKill);
 }
 
 void UPressureArsenalComponent::MulticastBlood_Implementation(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, float Damage, bool bKill)
 {
-	APressureBlood::Spray(GetWorld(), Point, Normal, FMath::Max(Damage, 10.f), bKill);
+	// Start past the body so the drops don't splat on the victim itself.
+	APressureBlood::Spray(GetWorld(), Point + Normal * 50.f, Normal, FMath::Max(Damage, 10.f), bKill);
 }
 
 void UPressureArsenalComponent::ClientHit_Implementation(bool bKill)

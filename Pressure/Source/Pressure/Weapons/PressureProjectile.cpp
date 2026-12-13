@@ -73,6 +73,7 @@ void APressureProjectile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	DOREPLIFETIME(APressureProjectile, Rally);
 	DOREPLIFETIME(APressureProjectile, bReturning);
 	DOREPLIFETIME(APressureProjectile, bSmackUsed);
+	DOREPLIFETIME(APressureProjectile, bShuriken);
 }
 
 void APressureProjectile::Init(EPressureWeapon InWeapon, AActor* InSource, float Speed, int32 InRank)
@@ -120,6 +121,23 @@ void APressureProjectile::OnRep_Look()
 	case EPressureWeapon::Coin:      Size = FVector(0.1f, 0.1f, 0.03f); break;
 	default: break;
 	}
+	if (bShuriken)
+	{
+		// Two thin flat squares crossed at 45 degrees: an eight-point star about 18 cm across, dark steel.
+		Size = FVector(0.13f, 0.13f, 0.012f);
+		UMaterialInterface* Steel = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Arena/Materials/MI_AR_Steel"));
+		if (Steel) { Mesh->SetMaterial(0, Steel); }
+		if (!StarB)
+		{
+			StarB = NewObject<UStaticMeshComponent>(this, TEXT("StarB"));
+			StarB->SetStaticMesh(Mesh->GetStaticMesh());
+			StarB->SetCollisionProfileName(TEXT("NoCollision"));
+			StarB->SetupAttachment(Mesh);
+			StarB->SetRelativeRotation(FRotator(0.f, 45.f, 0.f));
+			if (Steel) { StarB->SetMaterial(0, Steel); }
+			StarB->RegisterComponent();
+		}
+	}
 	// Each rally return burns bigger.
 	Mesh->SetRelativeScale3D(Size * (1.f + 0.35f * FMath::Min<int32>(Rally, 4)));
 	if (Rally > 0)
@@ -161,6 +179,10 @@ void APressureProjectile::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	// The streak behind it is as long as it travels in a twentieth of a second, so a fast rocket leaves a long one.
+	if (bShuriken)
+	{
+		Mesh->AddLocalRotation(FRotator(0.f, 1260.f * DeltaSeconds, 0.f)); // spins flat, three and a half turns a second
+	}
 	if (Trail)
 	{
 		const float Length = FPressureTracerRules::TrailLength(GetVelocity().Size());

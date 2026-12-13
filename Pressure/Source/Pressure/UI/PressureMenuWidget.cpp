@@ -10,6 +10,8 @@
 #include "UI/PressureFont.h"
 #include "UI/PressureMenuStyle.h"
 #include "Components/HorizontalBox.h"
+#include "Components/Image.h"
+#include "Engine/Texture2D.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
@@ -123,17 +125,44 @@ UTextBlock* UPressureMenuWidget::AddTextButton(UVerticalBox* Page, const FText& 
 
 void UPressureMenuWidget::AddWordmark(UVerticalBox* Page, const FText& Subtitle)
 {
-	UTextBlock* Mark = UPressureSettingRow::MakeText(WidgetTree, FText::FromString(TEXT("PRESSURE")), 120, FLinearColor::White);
-	FSlateFontInfo MarkFont = PressureFont(120.f, true);
-	MarkFont.LetterSpacing = 40;
-	Mark->SetFont(MarkFont);
-	Mark->SetShadowOffset(FVector2D(6.f, 6.f));
-	Mark->SetShadowColorAndOpacity(FLinearColor(0.45f, 0.01f, 0.01f, 1.f));
-	Page->AddChildToVerticalBox(Mark)->SetHorizontalAlignment(HAlign_Center);
+	// The name painted like the HUD's rank words (Quinn 2026-12-12: more character): a rough red brush slash behind,
+	// a huge violet P, the rest in the aggressive brush weight, the whole mark leaning up like BURSTING.
+	UOverlay* Mark = WidgetTree->ConstructWidget<UOverlay>();
+	if (UTexture2D* Stroke = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudBarStroke.T_HudBarStroke")))
+	{
+		UImage* Slash = WidgetTree->ConstructWidget<UImage>();
+		FSlateBrush SlashBrush;
+		SlashBrush.SetResourceObject(Stroke);
+		SlashBrush.ImageSize = FVector2D(760.f, 72.f);
+		SlashBrush.TintColor = FSlateColor(FLinearColor(0.75f, 0.02f, 0.02f, 0.95f));
+		Slash->SetBrush(SlashBrush);
+		Slash->SetRenderTransformAngle(-3.f);
+		UOverlaySlot* SlashSlot = Mark->AddChildToOverlay(Slash);
+		SlashSlot->SetHorizontalAlignment(HAlign_Center);
+		SlashSlot->SetVerticalAlignment(VAlign_Bottom);
+		SlashSlot->SetPadding(FMargin(40.f, 0.f, 0.f, 6.f));
+	}
+	UHorizontalBox* Letters = WidgetTree->ConstructWidget<UHorizontalBox>();
+	auto Paint = [&](const TCHAR* Word, float Size, const FLinearColor& Ink)
+	{
+		UTextBlock* Text = UPressureSettingRow::MakeText(WidgetTree, FText::FromString(Word), 0, Ink);
+		Text->SetFont(PressureBrushFont(Size, 3));
+		Text->SetShadowOffset(FVector2D(5.f, 5.f));
+		Text->SetShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		Letters->AddChildToHorizontalBox(Text)->SetVerticalAlignment(VAlign_Bottom);
+	};
+	Paint(TEXT("P"), 190.f, FLinearColor(0.58f, 0.14f, 1.f));
+	Paint(TEXT("RESSURE"), 112.f, FLinearColor::White);
+	UOverlaySlot* LettersSlot = Mark->AddChildToOverlay(Letters);
+	LettersSlot->SetHorizontalAlignment(HAlign_Center);
+	Mark->SetRenderTransformAngle(-5.f);
+	UVerticalBoxSlot* MarkSlot = Page->AddChildToVerticalBox(Mark);
+	MarkSlot->SetHorizontalAlignment(HAlign_Center);
+	MarkSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
 
 	// The page name on a red tag.
 	UBorder* Tag = WidgetTree->ConstructWidget<UBorder>();
-	Tag->SetBrush(Box(Red));
+	Tag->SetBrush(Notched(Red));
 	Tag->SetPadding(FMargin(18.f, 0.f, 12.f, 0.f));
 	UTextBlock* Sub = UPressureSettingRow::MakeText(WidgetTree, Subtitle, 22, FLinearColor(0.02f, 0.f, 0.f));
 	FSlateFontInfo Spaced = PressureFont(22.f);

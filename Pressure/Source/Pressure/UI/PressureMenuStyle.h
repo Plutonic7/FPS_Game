@@ -1,8 +1,9 @@
-// PRESSURE - the menu's look: black boxes with hard square edges, red accents, no textures.
+// PRESSURE - the menu's look: black boxes with hard edges and stepped-in (notched) corners like the HUD panels, red accents.
 
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/Texture2D.h"
 #include "Styling/SlateBrush.h"
 #include "Styling/SlateTypes.h"
 #include "Sound/SlateSound.h"
@@ -20,12 +21,66 @@ namespace PressureMenuStyle
 	inline const FLinearColor Edge(1.f, 1.f, 1.f, 0.28f);
 
 	/**
+	 *  A box whose four corners step inward, the same shape as the HUD's vitals panels (Quinn 2026-12-12).
+	 *  A small texture drawn per fill/outline pair at runtime, 9-sliced so the corners stay pixel-exact at any size.
+	 */
+	inline FSlateBrush Notched(const FLinearColor& Fill, const FLinearColor& Outline = FLinearColor::Transparent, float OutlineWidth = 0.f)
+	{
+		constexpr int32 Px = 32, Notch = 9;
+		const int32 W = FMath::Clamp(FMath::RoundToInt(OutlineWidth), 0, 4);
+		static TMap<FString, TObjectPtr<UTexture2D>> Cache;
+		const FString Key = Fill.ToString() + Outline.ToString() + FString::FromInt(W);
+		UTexture2D* Texture = Cache.FindRef(Key);
+		if (!Texture)
+		{
+			auto Inside = [&](int32 X, int32 Y)
+			{
+				const bool bEdgeX = X < Notch || X >= Px - Notch, bEdgeY = Y < Notch || Y >= Px - Notch;
+				return X >= 0 && Y >= 0 && X < Px && Y < Px && !(bEdgeX && bEdgeY);
+			};
+			TArray<FColor> Pixels;
+			Pixels.SetNumZeroed(Px * Px);
+			const FColor FillC = Fill.ToFColor(true), LineC = Outline.ToFColor(true);
+			for (int32 Y = 0; Y < Px; ++Y)
+			{
+				for (int32 X = 0; X < Px; ++X)
+				{
+					if (!Inside(X, Y)) { continue; }
+					bool bRim = false;
+					for (int32 dy = -W; dy <= W && !bRim; ++dy) { for (int32 dx = -W; dx <= W; ++dx) { bRim |= !Inside(X + dx, Y + dy); } }
+					Pixels[Y * Px + X] = bRim ? LineC : FillC;
+				}
+			}
+			Texture = UTexture2D::CreateTransient(Px, Px, PF_B8G8R8A8);
+			if (!Texture) { return FSlateBrush(); }
+			Texture->Filter = TF_Nearest;
+			Texture->SRGB = true;
+			void* Data = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
+			FMemory::Memcpy(Data, Pixels.GetData(), Pixels.Num() * sizeof(FColor));
+			Texture->GetPlatformData()->Mips[0].BulkData.Unlock();
+			Texture->UpdateResource();
+			Texture->AddToRoot(); // shared by every menu for the whole run
+			Cache.Add(Key, Texture);
+		}
+		FSlateBrush B;
+		B.DrawAs = ESlateBrushDrawType::Box;
+		B.SetResourceObject(Texture);
+		B.ImageSize = FVector2D(Px, Px);
+		B.Margin = FMargin(13.f / Px); // the notch and outline, never stretched
+		return B;
+	}
+
+	/**
 	 *  A flat box with square corners and an optional outline. RoundedBox with FixedRadius 0 is what
 	 *  gives the hard edge: the brush's default rounding (HalfHeightRadius) would make a pill.
 	 */
 	inline FSlateBrush Box(const FLinearColor& Fill, const FLinearColor& Outline = FLinearColor::Transparent, float OutlineWidth = 0.f,
 		const FVector2D& Size = FVector2D(16.f, 16.f))
 	{
+		if (OutlineWidth > 0.f && Size == FVector2D(16.f, 16.f))
+		{
+			return Notched(Fill, Outline, OutlineWidth); // every outlined panel and button gets the HUD's notched corners
+		}
 		FSlateBrush B;
 		B.DrawAs = ESlateBrushDrawType::RoundedBox;
 		B.TintColor = FSlateColor(Fill);

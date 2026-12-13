@@ -40,7 +40,12 @@ private:
 	void OnRep_Health();
 	UFUNCTION()
 	void OnRep_Shooting();
+	UFUNCTION()
+	void OnRep_Throws();
 	void ServerShoot();
+	void Release(TWeakObjectPtr<AActor> At);
+	/** Every part back to its own colour (black, orange belt, red head while armed), or all flashed by a hit. */
+	void Paint(bool bFlash);
 
 	UPROPERTY(ReplicatedUsing=OnRep_Health) float Health = 350.f;
 
@@ -48,10 +53,21 @@ private:
 	UPROPERTY(Replicated) float LastDamage = 0.f;
 	UPROPERTY(ReplicatedUsing=OnRep_Hits) int32 Hits = 0;
 	float SinceHit = 100.f;
+	/** A throw: the count plays the arm swing everywhere, the yaw turns the figure to its target. */
+	UPROPERTY(ReplicatedUsing=OnRep_Throws) int32 Throws = 0;
+	UPROPERTY(Replicated) float ThrowYaw = 0.f;
+	float ThrowAge = 100.f;
+	bool bWasDown = false;
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCapsuleComponent> Capsule;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Figure; // the whole body; turns to face whoever it throws at
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> RightShoulder; // swings for the throw
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Belt;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Head;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Limbs; // legs and arms
+	UPROPERTY() TObjectPtr<UMaterialInterface> Orange;
+	UPROPERTY() TObjectPtr<UMaterialInterface> Armed;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> Number;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> StateLabel;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Calm;

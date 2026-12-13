@@ -6,6 +6,7 @@
 #include "Components/TextRenderComponent.h"
 #include "Combat/PressureComboComponent.h"
 #include "EngineUtils.h"
+#include "PressureAirPuff.h"
 #include "PressureCharacter.h"
 #include "PressureProjectile.h"
 #include "TimerManager.h"
@@ -23,6 +24,8 @@ namespace
 	constexpr float ShootEvery = 3.5f;
 	constexpr float ShootRange = 2000.f;
 	constexpr float BladeSpeed = 1500.f;
+	constexpr float ThrowTime = 0.45f;  // the arm swing
+	constexpr float ReleaseAt = 0.2f;   // the star leaves the hand here, at the top of the forward swing
 	TAutoConsoleVariable<int32> CVarShoots(TEXT("pressure.DummyShoots"), 1, TEXT("Training targets throw blades at nearby players."));
 }
 
@@ -41,26 +44,49 @@ APressureTarget::APressureTarget()
 	Capsule->SetupAttachment(Floor);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Bone(TEXT("/Game/Pressure/Arena/Materials/MI_AR_Bone"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> HitGlow(TEXT("/Game/Pressure/Arena/Materials/MI_AR_E_Red"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Ball(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Dark(TEXT("/Game/Pressure/Arena/Materials/MI_AR_Dark"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BeltOrange(TEXT("/Game/Pressure/Arena/Materials/MI_AR_E_Orange"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> RedHead(TEXT("/Game/Pressure/Arena/Materials/MI_AR_Red"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> HitGlow(TEXT("/Game/Pressure/Arena/Materials/MI_AR_E_White"));
 	static ConstructorHelpers::FObjectFinder<UFont> Font(TEXT("/Game/Pressure/Fonts/F_PressureSolid"));
-	Calm = Bone.Object;
+	Calm = Dark.Object;
+	Orange = BeltOrange.Object;
+	Armed = RedHead.Object;
 	Flash = HitGlow.Object;
 
-	auto Part = [&](const TCHAR* Name, UStaticMesh* Mesh, float Z, const FVector& Scale)
+	// A black training figure with an orange belt (Quinn 2026-12-12), about 1.85 m.
+	Figure = CreateDefaultSubobject<USceneComponent>(TEXT("Figure"));
+	Figure->SetupAttachment(Floor);
+	auto Part = [&](const TCHAR* Name, UStaticMesh* Mesh, USceneComponent* Parent, const FVector& At, const FVector& Scale)
 	{
 		UStaticMeshComponent* Component = CreateDefaultSubobject<UStaticMeshComponent>(Name);
 		Component->SetStaticMesh(Mesh);
-		Component->SetMaterial(0, Bone.Object);
+		Component->SetMaterial(0, Dark.Object);
 		Component->SetCollisionProfileName(TEXT("NoCollision"));
-		Component->SetRelativeLocation(FVector(0.f, 0.f, Z));
+		Component->SetRelativeLocation(At);
 		Component->SetRelativeScale3D(Scale);
-		Component->SetupAttachment(Floor);
+		Component->SetupAttachment(Parent);
 		return Component;
 	};
-	Body = Part(TEXT("Body"), Cylinder.Object, 75.f, FVector(0.6f, 0.6f, 1.5f));
-	Head = Part(TEXT("Head"), Cube.Object, 175.f, FVector(0.45f, 0.45f, 0.45f));
+	auto Shoulder = [&](const TCHAR* Name, float Side)
+	{
+		USceneComponent* Pivot = CreateDefaultSubobject<USceneComponent>(Name);
+		Pivot->SetupAttachment(Figure);
+		Pivot->SetRelativeLocation(FVector(0.f, 27.f * Side, 144.f));
+		Pivot->SetRelativeRotation(FRotator(0.f, 0.f, 8.f * Side)); // arms hang a little away from the body
+		return Pivot;
+	};
+	Body = Part(TEXT("Body"), Cylinder.Object, Figure, FVector(0.f, 0.f, 118.f), FVector(0.42f, 0.32f, 0.62f));
+	Belt = Part(TEXT("Belt"), Cylinder.Object, Figure, FVector(0.f, 0.f, 93.f), FVector(0.45f, 0.35f, 0.09f));
+	Belt->SetMaterial(0, BeltOrange.Object);
+	Head = Part(TEXT("Head"), Ball.Object, Figure, FVector(0.f, 0.f, 168.f), FVector(0.33f));
+	Limbs.Add(Part(TEXT("LegL"), Cylinder.Object, Figure, FVector(0.f, -11.f, 44.f), FVector(0.15f, 0.15f, 0.88f)));
+	Limbs.Add(Part(TEXT("LegR"), Cylinder.Object, Figure, FVector(0.f, 11.f, 44.f), FVector(0.15f, 0.15f, 0.88f)));
+	USceneComponent* LeftShoulder = Shoulder(TEXT("LeftShoulder"), -1.f);
+	RightShoulder = Shoulder(TEXT("RightShoulder"), 1.f);
+	Limbs.Add(Part(TEXT("ArmL"), Cylinder.Object, LeftShoulder, FVector(0.f, 0.f, -30.f), FVector(0.11f, 0.11f, 0.62f)));
+	Limbs.Add(Part(TEXT("ArmR"), Cylinder.Object, RightShoulder, FVector(0.f, 0.f, -30.f), FVector(0.11f, 0.11f, 0.62f)));
 
 	Number = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Number"));
 	Number->SetupAttachment(Floor);
@@ -88,6 +114,8 @@ void APressureTarget::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(APressureTarget, bShooting);
 	DOREPLIFETIME(APressureTarget, Hits);
 	DOREPLIFETIME(APressureTarget, Health);
+	DOREPLIFETIME(APressureTarget, Throws);
+	DOREPLIFETIME(APressureTarget, ThrowYaw);
 }
 
 float APressureTarget::TakeDamage(float Amount, FDamageEvent const& Event, AController* EventInstigator, AActor* Causer)
@@ -115,8 +143,27 @@ float APressureTarget::TakeDamage(float Amount, FDamageEvent const& Event, ACont
 
 void APressureTarget::OnRep_Health()
 {
-	Body->SetVisibility(!IsDown());
-	Head->SetVisibility(!IsDown());
+	Figure->SetVisibility(!IsDown(), true);
+	if (IsDown() && !bWasDown)
+	{
+		// Gone in a puff of smoke: three big clouds stacked up the body.
+		for (const float Z : { 40.f, 100.f, 160.f })
+		{
+			APressureAirPuff::Spawn(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, Z), false, 1.7f, 0.8f);
+		}
+	}
+	bWasDown = IsDown();
+}
+
+void APressureTarget::Paint(bool bFlash)
+{
+	for (UStaticMeshComponent* Limb : Limbs)
+	{
+		Limb->SetMaterial(0, bFlash ? Flash : Calm);
+	}
+	Body->SetMaterial(0, bFlash ? Flash : Calm);
+	Belt->SetMaterial(0, bFlash ? Flash : Orange);
+	Head->SetMaterial(0, bFlash ? Flash : bShooting ? Armed : Calm);
 }
 
 void APressureTarget::BeginPlay()
@@ -154,35 +201,66 @@ void APressureTarget::ServerShoot()
 		{
 			continue;
 		}
-		const FVector Dir = (It->GetActorLocation() - Eye).GetSafeNormal();
-		if (APressureProjectile* Blade = GetWorld()->SpawnActor<APressureProjectile>(Eye + Dir * 60.f, Dir.Rotation()))
-		{
-			Blade->Init(EPressureWeapon::Saw, this, BladeSpeed, 2);
-		}
+		// Turn to them and swing the arm; the star leaves the hand partway through.
+		ThrowYaw = (It->GetActorLocation() - GetActorLocation()).Rotation().Yaw;
+		++Throws;
+		OnRep_Throws();
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateUObject(this, &APressureTarget::Release, TWeakObjectPtr<AActor>(*It)), ReleaseAt, false);
 		return;
 	}
+}
+
+void APressureTarget::Release(TWeakObjectPtr<AActor> At)
+{
+	if (IsDown() || !At.IsValid())
+	{
+		return;
+	}
+	const FVector Hand = GetActorLocation() + FVector(0.f, 0.f, 150.f);
+	const FVector Dir = (At->GetActorLocation() - Hand).GetSafeNormal();
+	if (APressureProjectile* Star = GetWorld()->SpawnActor<APressureProjectile>(Hand + Dir * 60.f, Dir.Rotation()))
+	{
+		Star->Init(EPressureWeapon::Saw, this, BladeSpeed, 2);
+		Star->SetShuriken();
+	}
+}
+
+void APressureTarget::OnRep_Throws()
+{
+	ThrowAge = 0.f;
+	Figure->SetWorldRotation(FRotator(0.f, ThrowYaw, 0.f));
 }
 
 void APressureTarget::OnRep_Hits()
 {
 	SinceHit = 0.f;
 	Number->SetText(FText::AsNumber(FMath::RoundToInt(LastDamage)));
-	Body->SetMaterial(0, Flash);
-	Head->SetMaterial(0, Flash);
+	Paint(true);
 }
 
 void APressureTarget::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (ThrowAge < ThrowTime)
+	{
+		// Overarm: wind back, whip forward past straight down at the release, settle back to hanging.
+		ThrowAge += DeltaSeconds;
+		const float T = FMath::Min(ThrowAge, ThrowTime);
+		const float Pitch = T < ReleaseAt ? FMath::InterpEaseOut(0.f, -150.f, T / ReleaseAt, 2.f)
+			: T < 0.3f ? FMath::Lerp(-150.f, 40.f, (T - ReleaseAt) / (0.3f - ReleaseAt))
+			: FMath::InterpEaseInOut(40.f, 0.f, (T - 0.3f) / (ThrowTime - 0.3f), 2.f);
+		RightShoulder->SetRelativeRotation(FRotator(Pitch, 0.f, 8.f));
+	}
 	if (SinceHit >= 3.f)
 	{
 		return;
 	}
+	const bool bWasFlashing = SinceHit < 0.12f;
 	SinceHit += DeltaSeconds;
-	if (SinceHit >= 0.12f)
+	if (bWasFlashing && SinceHit >= 0.12f)
 	{
-		Body->SetMaterial(0, Calm);
-		Head->SetMaterial(0, Calm);
+		Paint(false);
 	}
 	if (SinceHit >= 3.f)
 	{
@@ -201,6 +279,7 @@ void APressureTarget::OnRep_Shooting()
 {
 	StateLabel->SetText(FText::FromString(bShooting ? TEXT("BLADES ON  [E]") : TEXT("BLADES OFF  [E]")));
 	StateLabel->SetTextRenderColor(bShooting ? FColor(255, 150, 40) : FColor(190, 190, 190));
+	Paint(SinceHit < 0.12f);
 }
 
 void APressureTarget::ServerToggleShooting()

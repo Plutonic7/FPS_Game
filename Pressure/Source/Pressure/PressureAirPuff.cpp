@@ -16,7 +16,7 @@ APressureAirPuff::APressureAirPuff()
 	RootComponent = Mesh;
 }
 
-void APressureAirPuff::Spawn(UWorld* World, const FVector& Feet, bool bInCalm)
+void APressureAirPuff::Spawn(UWorld* World, const FVector& Feet, bool bInCalm, float Scale, float Seconds)
 {
 	if (!World || World->GetNetMode() == NM_DedicatedServer)
 	{
@@ -28,6 +28,8 @@ void APressureAirPuff::Spawn(UWorld* World, const FVector& Feet, bool bInCalm)
 		return;
 	}
 	Cloud->bCalm = bInCalm;
+	Cloud->Size = Scale;
+	Cloud->Lifetime = Seconds;
 	if (UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Effects/M_AirPuff")))
 	{
 		Cloud->Mesh->SetMaterial(0, Material);
@@ -37,7 +39,7 @@ void APressureAirPuff::Spawn(UWorld* World, const FVector& Feet, bool bInCalm)
 	{
 		const float Angle = Phase + UE_TWO_PI * i / Puffs;
 		Cloud->Directions.Add(FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f));
-		Cloud->Mesh->AddInstance(FTransform(FQuat::Identity, Feet, FVector(APressureAirPuff::PuffScale(0.f))), true);
+		Cloud->Mesh->AddInstance(FTransform(FQuat::Identity, Feet, FVector(APressureAirPuff::PuffScale(0.f) * Scale)), true);
 	}
 }
 
@@ -45,7 +47,7 @@ void APressureAirPuff::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	Age += DeltaSeconds;
-	const float T = Age / Life;
+	const float T = Age / Lifetime;
 	if (T >= 1.f)
 	{
 		Destroy();
@@ -55,8 +57,8 @@ void APressureAirPuff::Tick(float DeltaSeconds)
 	for (int32 i = 0; i < Directions.Num(); ++i)
 	{
 		// Spread out and a little down, quickly at first and then settling.
-		const float Out = bCalm ? 0.f : 45.f * (1.f - FMath::Square(1.f - T));
-		const FVector At = Origin + Directions[i] * Out + FVector(0.f, 0.f, -10.f * T);
-		Mesh->UpdateInstanceTransform(i, FTransform(FQuat::Identity, At, FVector(PuffScale(T))), true, true);
+		const float Out = bCalm ? 0.f : 45.f * Size * (1.f - FMath::Square(1.f - T));
+		const FVector At = Origin + Directions[i] * Out + FVector(0.f, 0.f, (Size > 1.f ? 25.f : -10.f) * T);
+		Mesh->UpdateInstanceTransform(i, FTransform(FQuat::Identity, At, FVector(PuffScale(T) * Size)), true, true);
 	}
 }

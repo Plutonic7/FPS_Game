@@ -46,7 +46,7 @@ void APressureBlood::Spray(UWorld* World, const FVector& Point, const FVector& N
 	{
 		FDrop Drop;
 		Drop.Location = Point;
-		Drop.Velocity = FMath::VRandCone(Normal.GetSafeNormal(), FMath::DegreesToRadians(55.f)) * FMath::FRandRange(250.f, 800.f);
+		Drop.Velocity = FMath::VRandCone(Normal.GetSafeNormal(), FMath::DegreesToRadians(30.f)) * FMath::FRandRange(350.f, 950.f); // a tight exit cone behind the victim
 		Drop.Scale = FMath::FRandRange(0.02f, 0.04f);
 		Drop.Life = FMath::FRandRange(0.6f, 1.f);
 		Burst->Drops.Add(Drop);
