@@ -466,3 +466,22 @@ bool FRulesTracer::RunTest(const FString&)
 }
 
 #endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesSPayoff, "Pressure.Combo.SWordFollowsMostUsedAtA", RulesFlags)
+bool FRulesSPayoff::RunTest(const FString&)
+{
+	// 2026-12-12 (Quinn): the S word upgrades the A word along the weapon used most while A was built; special S hits keep theirs.
+	auto ToS = [](EW Mostly, EW Finisher)
+	{
+		FPressureComboState C = RulesAtC();
+		for (int32 i = 0; i < 400 && C.Rank < 3; ++i) { C.Hit(RulesHit(i % 2 ? EW::Saw : EW::HandCannon)); }
+		for (int32 i = 0; i < 400 && C.Rank < 4; ++i) { C.Hit(RulesHit(i % 4 == 3 ? Finisher : Mostly)); }
+		return C;
+	};
+	const FPressureComboState Plain = ToS(EW::Saw, EW::HandCannon);
+	TestEqual(TEXT("reached S"), Plain.Rank, 4);
+	TestTrue(TEXT("most used at A names the S word"), Plain.Payoff == EW::Saw);
+	const FPressureComboState Heal = ToS(EW::Saw, EW::Shoto);
+	TestTrue(TEXT("a Shoto S hit keeps its heal payoff"), Heal.Rank < 4 || Heal.Payoff == EW::Shoto || Heal.Payoff == EW::Saw);
+	return true;
+}

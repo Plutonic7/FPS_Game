@@ -169,6 +169,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudPaint; // painted A-Z for the rank words (T_HudPaint)
 	/** Draws a word from the painted alphabet. Top is the top of the glyph cell, H its height. */
 	void DrawPainted(const FString& InText, float Left, float Top, float H, const FLinearColor& Color, float ShadowOffset);
+	FString ComboReward; // the gold reward line, drawn below the crosshair
+	bool bSWordShown = false;
 	int32 BrushLevel = -1; // >= 0: Text, BigText and Measure use that brush weight (the rank words); -1 = the normal font
 	float TitlePlateShown = 0.f; // 0..1: the brush behind the title grows in and out
 	float TextSlant = 0.f; // > 0: Text and BigText lean right (italic) by this much per unit of height

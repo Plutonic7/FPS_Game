@@ -514,55 +514,61 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	// The word leans a little more than the meter, like the painted lettering (Quinn 2026-12-12).
 	Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(-FVector(TitleX, TitleY, 0.f)) * FRotationMatrix(FRotator(0.f, 0.f, 0.f)) * FTranslationMatrix(FVector(TitleX, TitleY, 0.f)));
 	BrushLevel = FMath::Min(Rank, 3); // every word in the title block is set in the brush weight of its rank: more aggressive from D to A
-	if (bFinisher)
+	// Every title word is laid out like the painted BURSTING (its art box: 390 x 184, centred on the title, 6 px up): a huge first
+	// letter filling the box's height, the rest about half as tall, tucked against it and rising to the right (Quinn 2026-12-12).
+	auto CellFor = [](float Cap) { return Cap * 256.f / 170.f; }; // painted cell height for a cap height (T_HudPaint: 170 px caps in 256 px cells)
+	auto Burst = [&](const FString& First, const FString& Rest, int32 Count, float Drop, float Grow, const FLinearColor& FInk, const FLinearColor& RInk, float Tilt, float Slam)
 	{
-		const float Age = Time - FinisherTime;
-		const float Fade = FMath::Clamp((FinisherHold - Age) / 0.4f, 0.f, 1.f);
-		const FLinearColor Hot = HudWithAlpha(bFinisherShatter ? HudLabel : HudRankColor(4), Fade);
-		if (bFinisherShatter && !bCalm && Age < 0.6f)
+		const float BoxL = TitleX + Shake.X - S(195.f) * Slam, BoxT = TitleY + Shake.Y - S(104.f) * Slam;
+		const float CapF = S(132.f) * Slam;
+		const float FirstTop = BoxT + S(18.f) * Slam - CellFor(CapF) * 44.f / 256.f;
+		const float RestLeft = BoxL + Measure(First, CellFor(CapF) / 1.05f, true).X * 0.86f;
+		float CapR = S(50.f) * Slam * Grow;
+		const float Avail = BoxL + S(400.f) * Slam - RestLeft;
+		const float RestWide = Measure(Rest, CellFor(CapR) / 1.05f, true).X;
+		if (RestWide > Avail) { CapR *= Avail / RestWide; }
+		const FVector Foot(RestLeft, BoxT + S(122.f) * Slam, 0.f); // the rest's baseline where it meets the big letter
+		if (Drop < 1.f) // S: the first letter falls away
 		{
-			Letters(BuiltWord, TitleX, TitleY, S(56.f), HudWithAlpha(Hot, 1.f - Age / 0.6f), BuiltWord.Len(), Age * 2.f);
+			Text(First, BoxL + S(20.f) * Drop, FirstTop + S(260.f) * Drop * Drop, CellFor(CapF) / 1.05f, HudWithAlpha(FInk, FInk.A * (1.f - Drop)), 0);
 		}
-		const float Size = FMath::Min(S(66.f), S(66.f) * W / FMath::Max(1.f, Measure(FinisherText, S(66.f), true).X));
-		const float Crash = bCalm ? 1.f : 1.f + 0.35f * FMath::Square(FMath::Clamp(1.f - Age / 0.18f, 0.f, 1.f));
-		BigText(FinisherText, TitleX, TitleY, Size, Hot, 1, Crash, S(4.f));
+		Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(-Foot) * FRotationMatrix(FRotator(0.f, -9.f - Tilt, 0.f)) * FTranslationMatrix(Foot));
+		Text(Rest.Left(Count), Foot.X, Foot.Y - CapR - CellFor(CapR) * 44.f / 256.f, CellFor(CapR) / 1.05f, RInk, 0);
+		Canvas->Canvas->PopTransform();
+	};
+	const bool bSWord = bFinisher || (Rank >= 4 && Combo.bTree);
+	bSWordShown = bSWord;
+	if (bSWord)
+	{
+		// S: the word built at A is the base; the S word is its upgrade (the finisher's name). The A falls away, the word slams in
+		// 8% bigger and 3 degrees steeper, in gold (Quinn 2026-12-12).
+		const FString AWord = FPressureRules::UltimateWord(Combo.Element, Combo.Shape);
+		const FString SWord = !FinisherText.IsEmpty() && (bFinisher || FinisherTime >= RankUpTime - 0.5f) ? FinisherText : AWord;
+		const float SAge = Time - (bFinisher ? FinisherTime : RankUpTime);
+		const float Fade = Rank >= 4 ? 1.f : FMath::Clamp((FinisherHold - (Time - FinisherTime)) / 0.4f, 0.f, 1.f);
+		const float Drop = bCalm ? 1.f : FMath::Clamp(SAge / 0.6f, 0.f, 1.f);
+		const float Slam = bCalm ? 1.f : 1.f + 0.45f * FMath::Square(FMath::Clamp(1.f - SAge / 0.25f, 0.f, 1.f));
+		const FLinearColor Gold = HudWithAlpha(bFinisherShatter ? HudLabel : HudRankColor(4), Fade);
+		Burst(TEXT("A"), SWord, SWord.Len(), Drop, 1.08f, HudWithAlpha(HudRankColor(2), Fade), Gold, 3.f, Slam);
 	}
-	else if (Rank >= 3 && Combo.bTree)
+	else if (Rank == 3 && Combo.bTree)
 	{
-		const bool bS = Rank >= 4; // S: the A falls away and the word it built grows 8% (Quinn 2026-12-12)
-		// The finisher's name spells itself out as the A bar fills.
+		// A: a big violet A, and the finisher's base word spells itself out beside it as the A bar fills.
 		BuiltWord = FPressureRules::UltimateWord(Combo.Element, Combo.Shape);
-		// A big white "A" sits right against the word, so the rank reads at a glance.
-		const float Size = FMath::Min(S(72.f), S(72.f) * (W - S(70.f)) / FMath::Max(1.f, Measure(BuiltWord, S(72.f), true).X));
-		const float WordX = TitleX + S(32.f);
-		const float WordW = Measure(BuiltWord, Size, true).X;
-		const float SAge = Time - RankUpTime;
-		const float Drop = bS ? (bCalm ? 1.f : FMath::Clamp(SAge / 0.6f, 0.f, 1.f)) : 0.f;
-		if (Drop < 1.f)
-		{
-			BigText(TEXT("A"), WordX - WordW * 0.5f - S(58.f) + Shake.X + S(20.f) * Drop, TitleY + Shake.Y + S(260.f) * Drop * Drop, Size * 1.4f, HudWithAlpha(FirstInk, 1.f - Drop), 1, 1.f, S(4.f), true);
-		}
-		const float Grow = 1.f + 0.08f * FMath::SmoothStep(0.f, 1.f, Drop);
-		const int32 Count = bCalm || bS ? BuiltWord.Len() : 1 + FMath::FloorToInt(Combo.Bar * BuiltWord.Len());
-		Letters(BuiltWord, WordX + Shake.X, TitleY + Shake.Y, Size * Grow, bS ? HudRankColor(4) : RestInk, Count, 0.f);
-		if (!bS) { Text(FPressureRules::PathLine(Combo.Element, Combo.Shape), TitleX, Y + S(100.f), S(15.f), HudLabel, 1); }
+		const int32 Count = bCalm ? BuiltWord.Len() : 1 + FMath::FloorToInt(Combo.Bar * BuiltWord.Len());
+		Burst(TEXT("A"), BuiltWord, Count, 0.f, 1.f, FirstInk, RestInk, 0.f, 1.f);
 	}
 	else
 	{
-		// The rank word. The first letter takes the rank accent and grows with the rank (quiet at D/C, loudest at A/S).
-		const FString Word = Rank >= 4 && Combo.bTree ? FPressureRules::UltimateWord(Combo.Element, Combo.Shape) : FString(RankWord(Rank)); // S shows the finisher word, in gold
-		const float FirstScale = 1.1f + 0.15f * Rank; // D 1.1 ... B 1.4 ... S 1.7
+		const FString Word = RankWord(Rank);
 		const FString Rest = Word.RightChop(1);
 		const FString First = Word.Left(1);
-		const float Base = S(76.f); // the painted word is as big as the mockup's
-		const float Wide = Measure(First, Base * FirstScale, true).X + Measure(Rest, Base, true).X;
-		const float Size = FMath::Min(Base, Base * W / FMath::Max(1.f, Wide));
 		const float Age = Time - RankUpTime;
 		const bool bSlam = !bCalm && Age >= 0.f && Age < ShatterTime;
 		if (bSlam)
 		{
 			const FString Old = RankWord(OldRank);
-			Letters(Old, TitleX, TitleY, Size, HudWithAlpha(HudRankColor(OldRank), 1.f - Age / ShatterTime), Old.Len(), Age / ShatterTime);
+			Letters(Old, TitleX, TitleY, S(56.f), HudWithAlpha(HudRankColor(OldRank), 1.f - Age / ShatterTime), Old.Len(), Age / ShatterTime);
 		}
 		const float Slam = bSlam ? 1.f + (0.3f + 0.15f * Rank) * FMath::Square(1.f - Age / ShatterTime) : 1.f;
 		if (Rank == 2 && !HudWordB) { HudWordB = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudWordB.T_HudWordB")); }
@@ -575,22 +581,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		}
 		else
 		{
-			// Laid out like the painted BURSTING (its art box: 390 x 184, centred on the title, 6 px up): a huge violet first letter filling
-			// the box's height, the rest about half as tall, tucked against it and rising to the right (Quinn 2026-12-12).
-			auto CellFor = [](float Cap) { return Cap * 256.f / 170.f; }; // painted cell height for a cap height (T_HudPaint: 170 px caps in 256 px cells)
-			const float BoxL = TitleX + Shake.X - S(195.f) * Slam, BoxT = TitleY + Shake.Y - S(104.f) * Slam;
-			const float CapF = S(132.f) * Slam;
-			const float FirstTop = BoxT + S(18.f) * Slam - CellFor(CapF) * 44.f / 256.f;
-			const float RestLeft = BoxL + Measure(First, CellFor(CapF) / 1.05f, true).X * 0.86f;
-			float CapR = S(50.f) * Slam;
-			const float Avail = BoxL + S(390.f) * Slam - RestLeft;
-			const float RestWide = Measure(Rest, CellFor(CapR) / 1.05f, true).X;
-			if (RestWide > Avail) { CapR *= Avail / RestWide; }
-			const FVector Foot(RestLeft, BoxT + S(122.f) * Slam, 0.f); // the rest's baseline where it meets the big letter
-			Text(First, BoxL, FirstTop, CellFor(CapF) / 1.05f, FirstInk, 0);
-			Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(-Foot) * FRotationMatrix(FRotator(0.f, -9.f, 0.f)) * FTranslationMatrix(Foot));
-			Text(Rest, Foot.X, Foot.Y - CapR - CellFor(CapR) * 44.f / 256.f, CellFor(CapR) / 1.05f, RestInk, 0);
-			Canvas->Canvas->PopTransform();
+			Burst(First, Rest, Rest.Len(), 0.f, 1.f, FirstInk, RestInk, 0.f, Slam);
 		}
 	}
 
@@ -646,7 +637,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	{
 		Reward = TEXT("HEAD START: LAND A HIT");
 	}
-	Text(Reward, X + W, BarY + S(16.f), S(14.f), FLinearColor(1.f, 0.82f, 0.1f), 2); // gold italic, as in the mockup
+	ComboReward = Reward; // drawn below the crosshair, after the tilt is undone (Quinn 2026-12-12)
 
 	// ---- the feed, newest on top
 	const float Fade = bFeedEnded ? FMath::Clamp((FeedAfterCombo - (Time - FeedEndTime)) / 0.6f, 0.f, 1.f) : 1.f;
@@ -658,7 +649,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		const float Size = S(24.f) * (1.f - 0.25f * Down);
 		TGuardValue<int32> Painted(BrushLevel, 2); // the feed words in the painted BURSTING letters too (Quinn 2026-12-12)
 		const float Pop = bCalm || OutAlpha < 1.f ? 1.f : 1.f + 0.2f * FMath::Clamp(1.f - (Time - Line.Time) / 0.18f, 0.f, 1.f);
-		const float RowY = BarY + (Reward.IsEmpty() ? S(40.f) : S(62.f)) + Position * S(30.f) + Extra; // right below the underline, on the same tilt
+		const float RowY = BarY + S(40.f) + Position * S(30.f) + Extra; // right below the underline, on the same tilt
 		// A fresh line shudders as it lands.
 		const float Fresh = bCalm || OutAlpha < 1.f ? 0.f : FMath::Clamp(1.f - (Time - Line.Time) / 0.25f, 0.f, 1.f);
 		const float JX = 0.f * Fresh; // no HUD shake
@@ -670,12 +661,13 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 			Diamond(FVector2D(X + W - Measure(Row, Size, true).X * Pop - S(14.f), RowY), S(7.f), Ink, HudWithAlpha(HudWhite, Alpha));
 		}
 	};
-	for (int32 i = 0; i < Feed.Num(); ++i)
+	const bool bFeedHidden = bSWordShown; // S: the builder words vanish at once (Quinn 2026-12-12)
+	for (int32 i = 0; i < Feed.Num() && !bFeedHidden; ++i)
 	{
 		DrawRow(Feed[i], static_cast<float>(i), 0.f, 1.f);
 	}
 	constexpr float SlideOutTime = 0.3f;
-	for (int32 i = FeedOut.Num() - 1; i >= 0; --i)
+	for (int32 i = FeedOut.Num() - 1; i >= 0 && !bFeedHidden; --i)
 	{
 		const float Age = Time - FeedOut[i].OutTime;
 		if (Age >= SlideOutTime)
@@ -686,6 +678,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		DrawRow(FeedOut[i], static_cast<float>(FeedRows - 1), bCalm ? 0.f : Age / SlideOutTime * S(26.f), 1.f - Age / SlideOutTime);
 	}
 	Canvas->Canvas->PopTransform();
+	Text(ComboReward, Canvas->ClipX * 0.5f, Canvas->ClipY * 0.5f + S(70.f), S(16.f), FLinearColor(1.f, 0.82f, 0.1f), 1);
 }
 
 // ======================================================================== around the crosshair and the world
@@ -1076,18 +1069,31 @@ void APressureHUD::DrawVitals()
 	// 2026-12-12 (Quinn): the panels, boxes, bars and outlines are vector shapes, so they stay sharp; only the brush backdrop and icons are art.
 	Strip(HudChrome, 0.f, 1.f, FVector2D::ZeroVector, FLinearColor::White);
 	if (!HudIcons) { HudIcons = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudIcons.T_HudIcons")); }
-	const float Rim = FMath::Max(1.f, S(1.5f));
-	const FLinearColor PanelFill(0.02f, 0.002f, 0.002f, 0.97f), PanelRim(0.62f, 0.05f, 0.04f), Orange(1.f, 0.55f, 0.05f);
+	const float Rim = FMath::Max(1.5f, S(2.f));
+	const FLinearColor PanelFill(0.02f, 0.002f, 0.002f, 0.97f), PanelRim(1.f, 0.08f, 0.06f), Orange(1.f, 0.55f, 0.05f);
 	const FLinearColor BarDark = HudWithAlpha(FLinearColor(0.02f, 0.f, 0.f), 0.96f);
-	// A box leaning right (its top edge sits Lean further right than its bottom), with the top-left and bottom-right corners cut.
+	// A box leaning right (its top edge sits Lean further right than its bottom), every corner indented (a small square notch), as in Mock_B.
 	auto Frame = [&](float x0, float x1, float y0, float y1, float Lean, float Ch)
 	{
-		const float k = Lean / (y1 - y0);
-		return TArray<FVector2D>{ P(x0 + Lean + Ch, y0), P(x1 + Lean, y0), P(x1 + k * Ch, y1 - Ch), P(x1 - Ch, y1), P(x0, y1), P(x0 + Lean - k * Ch, y0 + Ch) };
+		const FVector2D Top(Ch, 0.f), Side(-Lean / (y1 - y0) * Ch, Ch); // Ch along the top edge / down the side edge
+		const FVector2D TL(x0 + Lean, y0), TR(x1 + Lean, y0), BR(x1, y1), BL(x0, y1);
+		const FVector2D Pts[] = { TL + Top, TR - Top, TR - Top + Side, TR + Side, BR - Side, BR - Side - Top, BR - Top,
+			BL + Top, BL + Top - Side, BL - Side, TL + Side, TL + Side + Top };
+		TArray<FVector2D> Out;
+		for (const FVector2D& V : Pts) { Out.Add(P(V.X, V.Y)); }
+		return Out;
+	};
+	// Notched outlines are not convex: fill as a fan from the centre (they are star-shaped).
+	auto FillShape = [&](const TArray<FVector2D>& Shape, const FLinearColor& Color, bool bAdditive)
+	{
+		FVector2D C = FVector2D::ZeroVector;
+		for (const FVector2D& V : Shape) { C += V; }
+		C /= Shape.Num();
+		for (int32 i = 0; i < Shape.Num(); ++i) { Tri(C, Shape[i], Shape[(i + 1) % Shape.Num()], Color, bAdditive); }
 	};
 	auto Panel = [&](const TArray<FVector2D>& Shape)
 	{
-		Poly(Shape, PanelFill, false);
+		FillShape(Shape, PanelFill, false);
 		Outline(Shape, PanelRim, Rim);
 	};
 	auto Icon = [&](int32 Cell, float x, float y, float Size, const FLinearColor& Tint)
@@ -1120,13 +1126,13 @@ void APressureHUD::DrawVitals()
 		const bool bLit = Combo.bTree && (Combo.Lit & FPressureRules::Bit(Weapon)) != 0;
 		if (bCurrent)
 		{
-			Poly(Shape, HudWithAlpha(Orange * 0.5f, 0.3f), false);
+			FillShape(Shape, HudWithAlpha(Orange * 0.5f, 0.3f), false);
 			Outline(Shape, Orange, FMath::Max(2.f, S(2.5f)));
 			const float Age = Arsenal->GetSwitchAge() / FPressureArsenalRules::PulloutTime;
 			if (Age >= 0.f && Age < 1.f) // just picked: a flash, and the frame pops outward once
 			{
 				const float Fade = FMath::Square(1.f - Age);
-				Poly(Shape, HudWithAlpha(FLinearColor(1.f, 0.85f, 0.5f), 0.3f * Fade), true);
+				FillShape(Shape, HudWithAlpha(FLinearColor(1.f, 0.85f, 0.5f), 0.3f * Fade), true);
 				FVector2D Centre = FVector2D::ZeroVector;
 				for (const FVector2D& V : Shape) { Centre += V; }
 				Centre /= Shape.Num();
@@ -1138,7 +1144,7 @@ void APressureHUD::DrawVitals()
 		}
 		if (bLit)
 		{
-			Poly(Shape, HudWithAlpha(TierColor(Tier), 0.3f * Aura), true);
+			FillShape(Shape, HudWithAlpha(TierColor(Tier), 0.3f * Aura), true);
 			Outline(Shape, TierColor(Tier), FMath::Max(2.f, S(2.f)));
 		}
 		const bool bOut = Max > 0 && Left <= 0;
@@ -1169,7 +1175,7 @@ void APressureHUD::DrawVitals()
 	const float Pulse = bLow ? (bCalm ? 1.f : 0.5f + 0.5f * FMath::Sin(Time * 2.f * PI * 1.5f)) : 0.f;
 	{
 		TGuardValue<int32> Painted(BrushLevel, 3);
-		const FVector2D Big = P(172.f, 158.f), Small = P(174.f, 165.f);
+		const FVector2D Big = P(170.f, 146.f), Small = P(172.f, 153.f); // centred in its frame
 		Text(FString::FromInt(FMath::CeilToInt(Health)), Big.X, Big.Y - 0.47f * 60.f * K, 60.f * K, bLow ? FMath::Lerp(HudRed, HudWhite, Pulse) : HudWhite, 2);
 		Text(FString::Printf(TEXT("/%d"), FMath::CeilToInt(MaxHealth)), Small.X, Small.Y - 0.47f * 27.f * K, 27.f * K, HudWithAlpha(HudWhite, 0.9f), 0);
 	}
@@ -1183,7 +1189,12 @@ void APressureHUD::DrawVitals()
 		auto Frac = [&](float Amount) { return FMath::Clamp((Amount - i * BlockHealth) / BlockHealth, 0.f, 1.f); };
 		const float f = Frac(Health), tf = Frac(HealthTrail), hf = Frac(HealFrom);
 		if (f > 0.f) { Part(128.f, 170.f, x0, w, 7.f, 0.f, f, BlockRed); Part(128.f, 133.f, x0, w, 0.8f, 0.f, f, HudWithAlpha(FLinearColor(1.f, 0.6f, 0.55f), 0.55f)); }
-		if (f < 1.f) { Part(128.f, 170.f, x0, w, 7.f, f, 1.f, BarDark); }
+		if (f < 1.f)
+		{
+			Part(128.f, 170.f, x0, w, 7.f, f, 1.f, FLinearColor(0.2f, 0.015f, 0.015f)); // missing health: the block stays, dark, so the possible max shows
+			const TArray<FVector2D> Cell = { P(x0, 128.f), P(x0 + w, 128.f), P(x0 + w - 7.f, 170.f), P(x0 - 7.f, 170.f) };
+			Outline(Cell, HudWithAlpha(BlockRed, 0.55f), FMath::Max(1.f, S(1.f)));
+		}
 		if (tf > f) { Part(128.f, 170.f, x0, w, 7.f, f, tf, TrailColor); }
 		if (bHealing && f > hf) { Part(128.f, 170.f, x0, w, 7.f, hf, f, FLinearColor(0.2f, 0.9f, 0.3f)); }
 	}
@@ -1203,7 +1214,11 @@ void APressureHUD::DrawVitals()
 		Quad(At(576.f, y0), At(590.f, y0), At(590.f, y1), At(576.f, y1), BarDark);
 		Quad(At(576.f, yf), At(590.f, yf), At(590.f, y1), At(576.f, y1), Ready >= 1.f ? FLinearColor(0.6f, 0.1f, 1.f) : FLinearColor(0.35f, 0.06f, 0.6f));
 	}
-	Icon(1, 606.f, 128.f, 40.f, Ready >= 1.f ? FLinearColor::White : FLinearColor(1.f, 1.f, 1.f, 0.4f));
+	Icon(1, 606.f, 124.f, 34.f, Ready >= 1.f ? FLinearColor::White : FLinearColor(1.f, 1.f, 1.f, 0.4f));
+	{
+		const FVector2D GrLab = P(642.f, 141.f);
+		Text(TEXT("GRAPPLE"), GrLab.X, CapTop(GrLab.Y, 14.f * K), 14.f * K, HudWithAlpha(HudWhite, Ready >= 1.f ? 1.f : 0.5f), 0);
+	}
 
 	// ---- DASH (70% of the row, one segment per charge) and SHOTO (30%)
 	const int32 MaxCharges = FMath::Max(1, Move->DashMaxCharges);

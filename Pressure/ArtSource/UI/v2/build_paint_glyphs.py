@@ -98,7 +98,7 @@ def glyph(ch):
             if w * sc < 0.6: continue
             cx = 22 + (0.5 * x0 + 0.38 * (1 - y0)) * sc; cy = top + y0 * sc  # narrow letters, a strong lean
             m = np.maximum(m, (((xx - cx) / 1.0) ** 2 + ((yy - cy) / 1.0) ** 2 < (w * sc) ** 2).astype(np.float32))
-    s = ndimage.gaussian_filter(m, 1.2) + noise(m.shape, 0.9, 0.42) + noise(m.shape, 3, 0.18)
+    s = ndimage.gaussian_filter(m, 1.2) + noise(m.shape, 0.9, 0.3) + noise(m.shape, 3, 0.16)
     m = ((s > 0.5) & ndimage.binary_dilation(m > 0, iterations=3)).astype(np.float32)
     # dry-brush streaks near edges
     st = ndimage.rotate(ndimage.gaussian_filter(rng.standard_normal((H * 2, W * 2)), (0.7, 9.0)), -20, reshape=False)[H // 2:H // 2 + H, W // 2:W // 2 + W]
@@ -128,7 +128,7 @@ def glyph(ch):
             cx, cy = x + np.cos(ang) * k, y - np.sin(ang) * k
             if cy < 1: break
             m[(yy - cy) ** 2 + (xx - cx) ** 2 < w * w] = 1
-    m = ndimage.gaussian_filter(m, 0.45)
+    m = ndimage.gaussian_filter(m, 0.3)  # crisp edges (Quinn: sharper lines)
     return np.clip(m, 0, 1)
 
 letters = list(CHARS)

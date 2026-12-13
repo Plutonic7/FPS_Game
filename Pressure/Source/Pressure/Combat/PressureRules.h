@@ -531,9 +531,23 @@ private:
 		}
 		++Rank;
 		Bar = 0.f; // overflow does not carry
+		if (bTree && Rank == 4)
+		{
+			// The S word upgrades the A word along the weapon used most while A was built (Quinn 2026-12-12). Shoto, Grapple,
+			// Railcannon and Greatsword S hits keep their own payoff (heal, boost, special words). Ties go to the S hit.
+			const bool bSpecial = With == EPressureWeapon::Shoto || With == EPressureWeapon::Grapple || With == EPressureWeapon::Railcannon || With == EPressureWeapon::Greatsword;
+			Payoff = With;
+			if (!bSpecial)
+			{
+				int32 Best = With < EPressureWeapon::Count ? AttackUses[static_cast<int32>(With)] : 0;
+				for (int32 w = 0; w < static_cast<int32>(EPressureWeapon::Count); ++w)
+				{
+					if (AttackUses[w] > Best) { Best = AttackUses[w]; Payoff = static_cast<EPressureWeapon>(w); }
+				}
+			}
+		}
 		FMemory::Memzero(AttackUses);
 		if (bTree && Rank == 3) { Shape = With; }
-		if (bTree && Rank == 4) { Payoff = With; }
 	}
 
 	void Add(float Points, EPressureWeapon With)
