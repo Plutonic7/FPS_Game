@@ -419,7 +419,7 @@ void APressureHUD::DrawBrushStrokes(float TitleX, float TitleY, float W, int32 R
 	{
 		const FStroke& St = Strokes[i];
 		const float Target = Rank >= St.MinRank ? 0.35f + 0.65f * Fresh : 0.f;
-		StrokeShown[i] = bCalm ? Target : FMath::FInterpTo(StrokeShown[i], Target, Dt, 14.f);
+		StrokeShown[i] = bCalm ? Target : FMath::FInterpTo(StrokeShown[i], Target, Dt, 3.f);
 		const float Shown = StrokeShown[i];
 		if (Shown < 0.02f)
 		{
@@ -478,6 +478,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	if (!bAlwaysShow && !bFinisher && !bBoost && Combo.Rank == 0 && !Combo.bTree && Combo.Bar <= 0.f && Feed.Num() == 0)
 	{
 		FMemory::Memzero(StrokeShown);
+		TitlePlateShown = 0.f;
 		return;
 	}
 
@@ -490,24 +491,27 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	const bool bCalm = Calm();
 	const int32 Rank = Combo.Rank;
 	const FLinearColor Color = HudRankColor(Rank);
+	const FLinearColor RestInks[] = { Color, FLinearColor(0.96f, 0.93f, 0.88f), HudRed, FLinearColor(1.f, 0.8f, 0.92f), FLinearColor(1.f, 0.5f, 0.08f) }; // the word after the first letter
+	const FLinearColor RestInk = RestInks[FMath::Clamp(Rank, 0, 4)];
 	const float TitleX = X + W * 0.5f;
 	const float TitleY = Y + S(40.f);
 	// The brush mass behind the title, cut from the mockup: bigger and denser as the rank climbs.
 	{
 		if (!HudGoldArt) { HudGoldArt = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudTitle.T_HudTitle")); }
-		const float PlateAlpha[] = { 0.f, 0.5f, 0.7f, 0.85f, 1.f }; // nothing at D
-		if (HudGoldArt && Rank > 0)
+		const float PlateAlpha[] = { 0.f, 0.5f, 0.7f, 0.85f, 1.f }; // nothing at D; grows in and out rather than popping
+		TitlePlateShown = bCalm ? PlateAlpha[FMath::Clamp(Rank, 0, 4)] : FMath::FInterpTo(TitlePlateShown, PlateAlpha[FMath::Clamp(Rank, 0, 4)], GetWorld()->GetDeltaSeconds(), 1.4f);
+		if (HudGoldArt && TitlePlateShown > 0.02f)
 		{
-			const float K2 = S(670.f) * (0.85f + 0.04f * Rank) / 582.f;
+			const float K2 = S(670.f) * (0.8f + 0.2f * TitlePlateShown) / 582.f;
 			const float PlateRight = FMath::Max(Canvas->ClipX - S(244.f) + 212.f * K2, Canvas->ClipX + S(6.f)); // the title sits 212 px left of the plate edge, 100 px down
-			DrawTexture(HudGoldArt, PlateRight - 582.f * K2, FMath::Min(TitleY - 100.f * K2, 0.f), 582.f * K2, 250.f * K2, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 1.f, 1.f, PlateAlpha[FMath::Clamp(Rank, 0, 4)]), BLEND_Translucent);
+			DrawTexture(HudGoldArt, PlateRight - 582.f * K2, FMath::Min(TitleY - 100.f * K2, 0.f), 582.f * K2, 250.f * K2, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 1.f, 1.f, TitlePlateShown), BLEND_Translucent);
 		}
 	}
 	DrawBrushStrokes(TitleX, TitleY, W, Rank, bCalm);
 	const FVector2D Shake = !bCalm && Rank >= 1
 		? FVector2D(FMath::Sin(Time * 71.3f), FMath::Cos(Time * 57.1f)) * S(0.8f) * Rank : FVector2D::ZeroVector;
 
-	bBrushFont = true; // every word in the title block is set in the brush weight, as in the user's BURSTING mockup
+	BrushLevel = FMath::Min(Rank, 3); // every word in the title block is set in the brush weight of its rank: more aggressive from D to A
 	if (bFinisher)
 	{
 		const float Age = Time - FinisherTime;
@@ -532,7 +536,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		BigText(TEXT("A"), WordX - WordW * 0.5f - S(58.f) + Shake.X, TitleY + Shake.Y, Size * 1.4f, Color, 1, 1.f, S(4.f), true);
 		Letters(BuiltWord, WordX, TitleY, Size, HudWithAlpha(Color, 0.18f), BuiltWord.Len(), 0.f);
 		const int32 Count = bCalm ? BuiltWord.Len() : 1 + FMath::FloorToInt(Combo.Bar * BuiltWord.Len());
-		Letters(BuiltWord, WordX + Shake.X, TitleY + Shake.Y, Size, Color, Count, 0.f);
+		Letters(BuiltWord, WordX + Shake.X, TitleY + Shake.Y, Size, RestInk, Count, 0.f);
 		Text(FPressureRules::PathLine(Combo.Element, Combo.Shape), TitleX, Y + S(76.f), S(15.f), HudLabel, 1);
 	}
 	else
@@ -565,10 +569,10 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 			BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale * 1.12f, HudWithAlpha(Color, 0.22f * (Rank - 1)), 0, Slam, S(4.f), Rank >= 2);
 		}
 		BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale, Color, 0, Slam, S(4.f), Rank >= 2);
-		BigText(Rest, Left + FirstW, CentreY, Size, Rank == 2 ? HudRed : Color, 0, Slam, S(4.f), Rank >= 2); // B: red word after the violet letter, as drawn
+		BigText(Rest, Left + FirstW, CentreY, Size, RestInk, 0, Slam, S(4.f), Rank >= 2); // B: red word after the violet letter, as drawn
 	}
 
-	bBrushFont = false;
+	BrushLevel = -1;
 
 	// ---- one bar: the rank charge fills it, and the time (or head start) left burns it away from the right edge
 	const float BarY = Y + S(100.f);
@@ -969,13 +973,24 @@ void APressureHUD::DrawVitals()
 		{
 			for (int32 i = 0; i < 6; ++i) { EdgeArt.Add(LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Pressure/UI/T_HudEdge%d.T_HudEdge%d"), i, i))); }
 		}
+		const float Dt = GetWorld()->GetDeltaSeconds();
 		for (int32 i = 0; i < 6; ++i)
 		{
-			EdgeShown[i] = bCalm ? (i < Count ? 1.f : 0.f) : FMath::FInterpTo(EdgeShown[i], i < Count ? 1.f : 0.f, GetWorld()->GetDeltaSeconds(), 5.f);
-			if (!EdgeArt[i] || EdgeShown[i] < 0.01f) { continue; }
-			const FLinearColor Tint(1.f, 1.f, 1.f, EdgeShown[i]);
-			if (i % 2 == 0) { DrawTexture(EdgeArt[i], 0.f, 70.f * Sy, 190.f * Sx, 580.f * Sy, 0.f, 0.f, 1.f, 1.f, Tint, BLEND_Translucent); }
-			else { DrawTexture(EdgeArt[i], Canvas->ClipX - 522.f * Sx, Canvas->ClipY - 281.f * Sy, 522.f * Sx, 281.f * Sy, 0.f, 0.f, 1.f, 1.f, Tint, BLEND_Translucent); }
+			// One after another: a stroke starts only once the one before it is more than half drawn, and each wipes in from its own end.
+			const bool bWant = i < Count;
+			const bool bMayStart = i == 0 || EdgeShown[i - 1] >= 0.55f;
+			EdgeShown[i] = bCalm ? (bWant ? 1.f : 0.f) : FMath::Clamp(EdgeShown[i] + (bWant ? (bMayStart ? 1.1f : 0.f) : -1.5f) * Dt, 0.f, 1.f);
+			const float P01 = EdgeShown[i];
+			if (!EdgeArt[i] || P01 < 0.01f) { continue; }
+			const float Wipe = P01 * P01 * (3.f - 2.f * P01);
+			if (i % 2 == 0) // left: from the top down
+			{
+				DrawTexture(EdgeArt[i], 0.f, 70.f * Sy, 190.f * Sx, 580.f * Sy * Wipe, 0.f, 0.f, 1.f, Wipe, FLinearColor::White, BLEND_Translucent);
+			}
+			else // bottom right: in from the right edge
+			{
+				DrawTexture(EdgeArt[i], Canvas->ClipX - 522.f * Sx * Wipe, Canvas->ClipY - 281.f * Sy, 522.f * Sx * Wipe, 281.f * Sy, 1.f - Wipe, 0.f, Wipe, 1.f, FLinearColor::White, BLEND_Translucent);
+			}
 		}
 	}
 
@@ -1034,7 +1049,7 @@ void APressureHUD::DrawVitals()
 	// The plate in three bands so the health row (the middle one) can shake on its own.
 	const float RedAlpha[] = { 0.f, 0.35f, 0.6f, 0.8f, 1.f }; // the red splatter around the panel: none at D, more with every rank
 	const float Splat = RedAlpha[FMath::Clamp(Combo.Rank, 0, 4)];
-	VitalsSplat = bCalm ? Splat : FMath::FInterpTo(VitalsSplat, Splat, GetWorld()->GetDeltaSeconds(), 5.f);
+	VitalsSplat = bCalm ? Splat : FMath::FInterpTo(VitalsSplat, Splat, GetWorld()->GetDeltaSeconds(), 1.2f);
 	for (UTexture2D* Layer : { HudChrome.Get(), HudPlateRed.Get() })
 	{
 		const FLinearColor Tint(1.f, 1.f, 1.f, Layer == HudChrome ? 1.f : VitalsSplat);

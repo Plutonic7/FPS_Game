@@ -30,11 +30,11 @@ void APressureHUD::Text(const FString& InText, float X, float Y, float Size, con
 		const float W = Measure(InText, Size, bTitle).X;
 		X -= Align == 1 ? W * 0.5f : W;
 	}
-	FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(X), FMath::RoundToFloat(Y)), FText::FromString(InText), (bBrushFont ? PressureBrushFont(Size) : PressureFont(Size, bTitle)), Color);
+	FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(X), FMath::RoundToFloat(Y)), FText::FromString(InText), (BrushLevel >= 0 ? PressureBrushFont(Size, BrushLevel) : PressureFont(Size, bTitle)), Color);
 	// A hard drop shadow, not a soft one: it scales with the text so it stays visible at 4K.
 	const float Offset = FMath::Max(1.f, FMath::RoundToFloat(Size * (bTitle ? 0.05f : 0.07f)));
 	Item.EnableShadow(FLinearColor(0.f, 0.f, 0.f, 0.85f * Color.A), FVector2D(Offset, Offset));
-	const bool bSlant = TextSlant > 0.f && !bBrushFont && Canvas->Canvas;
+	const bool bSlant = TextSlant > 0.f && BrushLevel < 0 && Canvas->Canvas;
 	if (bSlant) // italic: a shear about the text's own middle
 	{
 		const FVector Pivot(X, Y + Size * 0.6f, 0.f);
@@ -50,7 +50,7 @@ FVector2D APressureHUD::Measure(const FString& InText, float Size, bool bTitle) 
 	{
 		return FVector2D(InText.Len() * Size * 0.5f, Size * 1.3f);
 	}
-	return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(InText, (bBrushFont ? PressureBrushFont(Size) : PressureFont(Size, bTitle)));
+	return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(InText, (BrushLevel >= 0 ? PressureBrushFont(Size, BrushLevel) : PressureFont(Size, bTitle)));
 }
 
 void APressureHUD::BigText(const FString& InText, float X, float Y, float Size, const FLinearColor& Color, int32 Align, float Scale, float ShadowOffset, bool bSolid)
@@ -62,13 +62,13 @@ void APressureHUD::BigText(const FString& InText, float X, float Y, float Size, 
 	}
 	const FVector2D Box = Measure(InText, Size, !bSolid) * Scale;
 	const float Left = X - (Align == 1 ? Box.X * 0.5f : Align == 2 ? Box.X : 0.f);
-	FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(Left), FMath::RoundToFloat(Y - Box.Y * 0.5f)), FText::FromString(InText), (bBrushFont ? PressureBrushFont(Size) : PressureFont(Size, !bSolid)), Color);
+	FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(Left), FMath::RoundToFloat(Y - Box.Y * 0.5f)), FText::FromString(InText), (BrushLevel >= 0 ? PressureBrushFont(Size, BrushLevel) : PressureFont(Size, !bSolid)), Color);
 	Item.Scale = FVector2D(Scale, Scale);
 	if (ShadowOffset > 0.f)
 	{
 		Item.EnableShadow(FLinearColor(0.f, 0.f, 0.f, 0.9f * Color.A), FVector2D(ShadowOffset, ShadowOffset));
 	}
-	const bool bSlant = TextSlant > 0.f && !bBrushFont && Canvas->Canvas;
+	const bool bSlant = TextSlant > 0.f && BrushLevel < 0 && Canvas->Canvas;
 	if (bSlant)
 	{
 		const FVector Pivot(Left, Y, 0.f);

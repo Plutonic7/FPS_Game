@@ -25,17 +25,19 @@ inline FSlateFontInfo PressureFont(float Size, bool bTitle = false)
 	return FSlateFontInfo(bTitle && Size >= 30.f ? Title : Solid, FMath::Max(1, FMath::RoundToInt(Size)));
 }
 
-/** The leaning, rough-edged brush weight used only for the combo meter's rank words (user request 2026-12-12). */
-inline FSlateFontInfo PressureBrushFont(float Size)
+/** The leaning, rough-edged brush weights used only for the combo meter's rank words (user request 2026-12-12): Level 0 (D) is the calmest, 3 (A and S) the most aggressive. */
+inline FSlateFontInfo PressureBrushFont(float Size, int32 Level)
 {
-	static const UFont* const Brush = []
+	static const UFont* Fonts[4] = {};
+	const int32 L = FMath::Clamp(Level, 0, 3);
+	if (!Fonts[L])
 	{
 		UFont* Font = NewObject<UFont>();
 		Font->AddToRoot();
 		Font->FontCacheType = EFontCacheType::Runtime;
 		Font->GetMutableInternalCompositeFont().DefaultTypeface.AppendFont(TEXT("Regular"),
-			FPaths::ProjectContentDir() / TEXT("Pressure/Fonts/PressureTech-Brush.ttf"), EFontHinting::Auto, EFontLoadingPolicy::LazyLoad);
-		return Font;
-	}();
-	return FSlateFontInfo(Brush, FMath::Max(1, FMath::RoundToInt(Size)));
+			FPaths::ProjectContentDir() / FString::Printf(TEXT("Pressure/Fonts/PressureTech-Brush-%d.ttf"), L), EFontHinting::Auto, EFontLoadingPolicy::LazyLoad);
+		Fonts[L] = Font;
+	}
+	return FSlateFontInfo(Fonts[L], FMath::Max(1, FMath::RoundToInt(Size)));
 }

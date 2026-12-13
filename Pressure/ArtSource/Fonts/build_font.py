@@ -2,7 +2,7 @@
 
 PressureTech-Solid   cut-corner solid, for HUD, menus and most signs.
 PressureTech-Title   the same letters hollowed out, with small triangle and hatch marks, for big titles.
-PressureTech-Brush   the same letters leaning, with rough sharp painted edges, for the combo meter's rank words (user, 2026-12-12).
+PressureTech-Brush-0..3  the same letters leaning, with rough painted edges and spikes, one per combo rank (D..A/S), for the rank words (user, 2026-12-12).
 
 Original letterforms in the style of Voxen (no outlines copied). Caps only: lowercase maps to caps.
 Run with any Python 3 (stdlib only):  python -I build_font.py
@@ -164,34 +164,46 @@ def marks(contours):
             if all(filled((x + dx, y + dy), contours) for x, y in s for dx in (-clear, clear) for dy in (-clear, clear))]
 
 
-BRUSH_SLANT = 0.3
-BRUSH_BOLD = 0.55   # grid units every edge moves outward: the mockup's lettering is heavy
+# Four brush weights, one per combo rank (D, C, B, A and S): the higher the rank the heavier, leaner, rougher and spikier.
+# (slant, bold, rough, spike): lean per unit of height, grid units every edge moves outward, edge wobble, length of the spikes on outer corners.
+BRUSH_LEVELS = [(0.15, 0.20, 0.30, 0.0), (0.22, 0.35, 0.50, 0.0), (0.30, 0.55, 0.70, 0.5), (0.38, 0.70, 1.00, 1.1)]
 
 
 def _noise(a, b):
     return (math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1.0
 
 
-def brushed(c, seed):
-    """Rough painted edges: every edge is cut into short pieces whose points are pushed in or out a little, then the whole shape leans."""
+def brushed(c, seed, level, outer):
+    """Rough painted edges: every edge is cut into short pieces whose points are pushed in or out a little, outer corners
+    can grow spikes, then the whole shape leans."""
+    slant, _, rough, spike = BRUSH_LEVELS[level]
+    cx = sum(x for x, _ in c) / len(c)
+    cy = sum(y for _, y in c) / len(c)
     out = []
     for i in range(len(c)):
         (x1, y1), (x2, y2) = c[i], c[(i + 1) % len(c)]
         dx, dy = x2 - x1, y2 - y1
         n = (dx * dx + dy * dy) ** 0.5
         pieces = max(1, int(n / 1.5))
-        out.append((x1, y1))
+        if outer and spike > 0 and _noise(seed, i * 7 + 3) > 0.45:  # a spike: this corner is pulled away from the middle of the letter
+            vx, vy = x1 - cx, y1 - cy
+            vn = (vx * vx + vy * vy) ** 0.5 or 1.0
+            out.append((x1 + vx / vn * spike * (0.5 + _noise(seed, i)), y1 + vy / vn * spike * (0.5 + _noise(seed, i))))
+        else:
+            out.append((x1, y1))
         for k in range(1, pieces):
             t = k / pieces
-            push = (_noise(seed + i, k) - 0.5) * 0.7
+            push = (_noise(seed + i, k) - 0.5) * rough
             out.append((x1 + dx * t - dy / n * push, y1 + dy * t + dx / n * push))
-    return [(x + BRUSH_SLANT * y, y) for x, y in out]
+    return [(x + slant * y, y) for x, y in out]
 
 
 def build_glyph(spec, mode):
     contours = orient(parse(spec))
-    if mode == "brush":
-        return [brushed(inset(c, -BRUSH_BOLD), 3 * j + 1) for j, c in enumerate(contours)]  # fatter strokes, then rough and lean
+    if mode.startswith("brush"):
+        level = int(mode[5:])
+        fat = [inset(c, -BRUSH_LEVELS[level][1]) for c in contours]  # fatter strokes, then rough and lean
+        return [brushed(c, 3 * j + 1, level, area(c) < 0) for j, c in enumerate(fat)]
     title = mode == "title"
     if title:
         extra = marks(contours)
@@ -251,7 +263,7 @@ def build(family, mode):
     glyphs = [(box, int(9.6 * UNIT)), ((b"", (0, 0, 0, 0), 0, 0), int(SPACE_ADVANCE * UNIT))]
     mapping = {32: 1, 160: 1}
     for ch, spec in GLYPHS.items():
-        width = max(x for c in parse(spec) for x, _ in c) + (1.2 if mode == "brush" else 0)
+        width = max(x for c in parse(spec) for x, _ in c) + (1.0 + 2 * BRUSH_LEVELS[int(mode[5:])][1] + BRUSH_LEVELS[int(mode[5:])][3] if mode.startswith("brush") else 0)
         mapping[ord(ch)] = len(glyphs)
         if ch.isalpha():
             mapping[ord(ch.lower())] = len(glyphs)
@@ -316,4 +328,5 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     build("PressureTech Solid", "solid")
     build("PressureTech Title", "title")
-    build("PressureTech Brush", "brush")
+    for level in range(4):
+        build("PressureTech Brush %d" % level, "brush%d" % level)

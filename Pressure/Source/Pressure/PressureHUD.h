@@ -163,7 +163,8 @@ private:
 	float EdgeShown[6] = {};
 	float VitalsSplat = 0.f;
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudPlateRed; // the vitals plate's red splatter layer, drawn only as the rank climbs
-	bool bBrushFont = false; // Text, BigText and Measure use the brush weight while this is set (the rank words)
+	int32 BrushLevel = -1; // >= 0: Text, BigText and Measure use that brush weight (the rank words); -1 = the normal font
+	float TitlePlateShown = 0.f; // 0..1: the brush behind the title grows in and out
 	float TextSlant = 0.f; // > 0: Text and BigText lean right (italic) by this much per unit of height
 	float HomingFade = 0.f;                  // the dash-homing brackets fade in and out
 	TWeakObjectPtr<AActor> HomingLast;       // who they were on, so they can fade away
