@@ -736,11 +736,11 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 		{
 			if (Groups[g].Keys.Num() > 0) { Line(FString::Join(Groups[g].Keys, TEXT(",")), Names[g], g, Groups[g].Rep, TierColor(g == 0 ? 1 : g == 1 ? 2 : 6)); }
 		}
-		const bool bShoto = (Combo.Lit & R_::Bit(EPressureWeapon::Shoto)) != 0;
+		const bool bShoto = Arsenal->GetShotoArmed() > 0.f; // only while it can be used: after a parry, smack or coin (Quinn 2026-12-13)
 		const bool bGrapple = (Combo.Lit & R_::Bit(EPressureWeapon::Grapple)) != 0;
 		if (bShoto)
 		{
-			Line(KeyName(S_::ActionMelee), TEXT("SHOTO"), 3, EPressureWeapon::Shoto, Arsenal->GetShotoArmed() > 0.f ? FLinearColor(1.f, 0.82f, 0.1f) : TierColor(1));
+			Line(KeyName(S_::ActionMelee), TEXT("SHOTO"), 3, EPressureWeapon::Shoto, FLinearColor(1.f, 0.82f, 0.1f));
 		}
 		if (bGrapple)
 		{
