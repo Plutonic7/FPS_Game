@@ -228,6 +228,12 @@ def kusa_link_gold(w):
     w.link((0, 0, 0), 0.0145, 1.45, slot="trim")
 
 
+def kusa_ball(w):
+    """The weight alone, origin at its centre: the same black ball with its gold band as on the chain, tossed in the F inspect."""
+    w.ball((0, 0, 0), 0.06)
+    w.disc((0, 0, 0), 0.012, 0.061, slot="trim")
+
+
 def chain_whip(w):
     # A kusarigama (2026-12-12, after the "Magpie kusarigama" reference): a thick black handle, a broad crescent sickle on a round head,
     # a gold pommel ring, a long chain of round links hanging in a loop, and a heavy round iron weight. "body" = metal black, "trim" = gold accents.
@@ -322,7 +328,7 @@ def left_hand(w):
 
 WEAPONS = {
     "Saw": saw, "HandCannon": hand_cannon, "Shotgun": shotgun, "SuperShotgun": super_shotgun, "Nailgun": nailgun,
-    "RocketArm": rocket_arm, "Railcannon": railcannon, "Knives": knives, "ChainWhip": chain_whip, "KusaHandle": kusa_handle, "KusaSickle": kusa_sickle, "KusaLink": kusa_link, "KusaLinkGold": kusa_link_gold, "FlameArm": flame_arm,
+    "RocketArm": rocket_arm, "Railcannon": railcannon, "Knives": knives, "ChainWhip": chain_whip, "KusaHandle": kusa_handle, "KusaSickle": kusa_sickle, "KusaBall": kusa_ball, "KusaLink": kusa_link, "KusaLinkGold": kusa_link_gold, "FlameArm": flame_arm,
     "Axe": axe, "Coin": coin, "Greatsword": greatsword, "Shoto": shoto, "ShotoSheath": shoto_sheath, "LeftHand": left_hand,
 }
 

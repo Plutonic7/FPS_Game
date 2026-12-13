@@ -1228,7 +1228,8 @@ FVector UPressureMovementComponent::ComputeDashHorizontalVelocity(const FVector&
 void UPressureMovementComponent::UpdateDashChase(float DeltaSeconds)
 {
 	// Any dash that runs into an enemy bounces off them, homing or not (Quinn 2026-12-13).
-	if (!DashChase.IsValid() && IsDashing() && CharacterOwner)
+	DashAge += DeltaSeconds;
+	if (!DashChase.IsValid() && DashAge < 0.35f && CharacterOwner)
 	{
 		const FVector At = UpdatedComponent->GetComponentLocation();
 		TArray<FOverlapResult> Near;
@@ -1287,6 +1288,7 @@ void UPressureMovementComponent::UpdateDashChase(float DeltaSeconds)
 void UPressureMovementComponent::PerformDash()
 {
 	DashChase = nullptr;
+	DashAge = 0.f;
 	// Replays after a server correction re-run the dash but mustn't spend another charge.
 	if (!CharacterOwner->bClientUpdating)
 	{

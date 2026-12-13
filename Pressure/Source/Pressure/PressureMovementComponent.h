@@ -266,7 +266,7 @@ public:
 
 	/** Time for one dash charge (stamina) to refill. Charges refill one after another. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Seconds"))
-	float DashCooldown = 0.4f; // recharge 60% faster (Quinn 2026-12-13)
+	float DashCooldown = 1.6f; // recharge 60% slower (Quinn 2026-12-13)
 
 	/** Stamina: how many dashes you can store. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(ClampMin="1"))
@@ -589,6 +589,8 @@ private:
 	FGrappleState Grapple;
 	/** Set when a grapple lets go; cleared on landing. Your next wall bounce in this window is 30% slower. */
 	bool bGrappleAir = false;
+	/** Seconds since the last dash began; a dash can bounce off an enemy for a moment after its burst ends. */
+	float DashAge = 10.f;
 	/** World time the last grapple let go: the floor skates 35% harder for a few seconds after. */
 	float GrappleEndTime = -1000.f;
 	FMantleState Mantle;

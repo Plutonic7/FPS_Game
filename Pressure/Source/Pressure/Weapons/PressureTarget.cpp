@@ -80,19 +80,24 @@ APressureTarget::APressureTarget()
 	};
 	// New names: dummies saved in the level still carry the old Body/Head attachment to the floor.
 	Body = Part(TEXT("Torso"), Cylinder.Object, Figure, FVector(0.f, 0.f, 118.f), FVector(0.42f, 0.32f, 0.62f));
-	Belt = Part(TEXT("Belt"), Cylinder.Object, Figure, FVector(0.f, 0.f, 93.f), FVector(0.45f, 0.35f, 0.09f));
+	Belt = Part(TEXT("Belt"), Cylinder.Object, Figure, FVector(0.f, 0.f, 96.f), FVector(0.57f, 0.47f, 0.08f));
 	Belt->SetMaterial(0, BeltOrange.Object);
 	Head = Part(TEXT("HeadBall"), Ball.Object, Figure, FVector(0.f, 0.f, 168.f), FVector(0.33f));
-	// A hood like the Emperor's (Quinn 2026-12-13): a pointed cowl over and behind the head, a drape down the back, a collar. The face stays open at the front.
-	Limbs.Add(Part(TEXT("HoodPeak"), Cone.Object, Figure, FVector(-7.f, 0.f, 187.f), FVector(0.4f, 0.4f, 0.42f)));
-	Limbs.Add(Part(TEXT("HoodBack"), Ball.Object, Figure, FVector(-10.f, 0.f, 166.f), FVector(0.36f, 0.5f, 0.5f)));
-	Limbs.Add(Part(TEXT("HoodCollar"), Cylinder.Object, Figure, FVector(-3.f, 0.f, 146.f), FVector(0.62f, 0.5f, 0.1f)));
+	// A robe and a hood like the Emperor's (Quinn 2026-12-13), no face or hands: a long robe with a flared hem and the belt over it,
+	// a mantle over the shoulders, a deep cowl with a brow that sags over the face, and a small peak.
+	Limbs.Add(Part(TEXT("Robe"), Cylinder.Object, Figure, FVector(0.f, 0.f, 76.f), FVector(0.52f, 0.42f, 1.38f)));
+	Limbs.Add(Part(TEXT("RobeHem"), Cylinder.Object, Figure, FVector(0.f, 0.f, 14.f), FVector(0.76f, 0.62f, 0.28f)));
+	Limbs.Add(Part(TEXT("RobeSkirt"), Cylinder.Object, Figure, FVector(0.f, 0.f, 48.f), FVector(0.62f, 0.5f, 0.42f)));
+	Limbs.Add(Part(TEXT("Mantle"), Ball.Object, Figure, FVector(0.f, 0.f, 143.f), FVector(0.62f, 0.5f, 0.22f)));
+	Limbs.Add(Part(TEXT("HoodBack"), Ball.Object, Figure, FVector(-6.f, 0.f, 167.f), FVector(0.42f, 0.4f, 0.46f)));
+	Limbs.Add(Part(TEXT("HoodBrow"), Ball.Object, Figure, FVector(5.f, 0.f, 171.f), FVector(0.42f, 0.4f, 0.26f)));
+	Limbs.Add(Part(TEXT("HoodPeak"), Cone.Object, Figure, FVector(-9.f, 0.f, 188.f), FVector(0.3f, 0.3f, 0.26f)));
 	Limbs.Add(Part(TEXT("LegL"), Cylinder.Object, Figure, FVector(0.f, -11.f, 44.f), FVector(0.15f, 0.15f, 0.88f)));
 	Limbs.Add(Part(TEXT("LegR"), Cylinder.Object, Figure, FVector(0.f, 11.f, 44.f), FVector(0.15f, 0.15f, 0.88f)));
 	USceneComponent* LeftShoulder = Shoulder(TEXT("LeftShoulder"), -1.f);
 	RightShoulder = Shoulder(TEXT("RightShoulder"), 1.f);
-	Limbs.Add(Part(TEXT("ArmL"), Cylinder.Object, LeftShoulder, FVector(0.f, 0.f, -30.f), FVector(0.11f, 0.11f, 0.62f)));
-	Limbs.Add(Part(TEXT("ArmR"), Cylinder.Object, RightShoulder, FVector(0.f, 0.f, -30.f), FVector(0.11f, 0.11f, 0.62f)));
+	Limbs.Add(Part(TEXT("ArmL"), Cylinder.Object, LeftShoulder, FVector(0.f, 0.f, -30.f), FVector(0.2f, 0.2f, 0.62f)));
+	Limbs.Add(Part(TEXT("ArmR"), Cylinder.Object, RightShoulder, FVector(0.f, 0.f, -30.f), FVector(0.2f, 0.2f, 0.62f)));
 
 	Number = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Number"));
 	Number->SetupAttachment(Floor);

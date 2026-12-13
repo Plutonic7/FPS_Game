@@ -179,7 +179,7 @@ struct PRESSURE_API FPressureArsenalRules
 	/** Where the free hand rests in your view (camera space) when it comes up for an inspect. The crosshair is the line Z = 0. */
 	static FVector InspectHandRest() { return FVector(48.f, -22.f, -15.f); }
 	/** The kusarigama's ball: how high above the free hand it is tossed at most. Kept under the crosshair (user, 2026-12-12). */
-	static constexpr float InspectBallApex = 8.f;
+	static constexpr float InspectBallApex = 9.2f; // +15% (Quinn 2026-12-13)
 	static constexpr float InspectBallSeat = 4.f; // resting on the palm
 	struct FInspectPose
 	{

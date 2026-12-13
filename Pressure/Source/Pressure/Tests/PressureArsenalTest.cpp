@@ -233,7 +233,7 @@ bool FArsenalInspect::RunTest(const FString&)
 			bMoves |= !P.Offset.IsNearlyZero(0.5f) || P.Rotation.Quaternion().AngularDistance(FQuat::Identity) > 0.1f;
 			if (P.Ball >= 0.f)
 			{
-				TestTrue(TEXT("the kusarigama ball stays under the crosshair"), R::InspectHandRest().Z + P.HandOffset.Z + P.Ball < 0.f);
+				TestTrue(TEXT("the kusarigama ball stays near the crosshair"), R::InspectHandRest().Z + P.HandOffset.Z + P.Ball < 2.f); // 15% higher than before (Quinn 2026-12-13): up to the crosshair
 			}
 		}
 		TestTrue(TEXT("every weapon has an inspect"), bMoves);

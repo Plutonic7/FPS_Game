@@ -174,21 +174,22 @@ void UPressureArsenalComponent::BeginPlay()
 	InspectHand->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
 	InspectHand->SetHiddenInGame(true);
 	if (ShotoHand) { InspectHand->SetStaticMesh(ShotoHand->GetStaticMesh()); }
-	UStaticMesh* BallMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	UMaterialInterface* Gold = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Weapons/Materials/MI_Weapon_GoldGlow"));
+	// The very ball on the kusarigama's chain (same mesh, same black and gold materials), at the size it is held.
+	UStaticMesh* BallMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/KusaBall/SM_KusaBall_Rough"));
 	InspectBall = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
 	InspectBall->SetOnlyOwnerSee(true);
 	InspectBall->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
 	InspectBall->SetHiddenInGame(true);
 	InspectBall->SetStaticMesh(BallMesh);
-	InspectBall->SetRelativeScale3D(FVector(0.035f));
+	InspectBall->EmptyOverrideMaterials();
+	InspectBall->SetRelativeScale3D(FVector(0.605f));
 	BodyBall = MakeBlock(Body, NAME_None);
 	BodyBall->SetOwnerNoSee(true);
 	BodyBall->SetHiddenInGame(true);
 	BodyBall->SetStaticMesh(BallMesh);
+	BodyBall->EmptyOverrideMaterials();
 	BodyBall->SetUsingAbsoluteLocation(true);
-	BodyBall->SetWorldScale3D(FVector(0.09f));
-	if (UMaterialInterface* Black = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Arena/Materials/MI_AR_Dark"))) { InspectBall->SetMaterial(0, Black); BodyBall->SetMaterial(0, Black); } // a black ball (Quinn 2026-12-13)
+	BodyBall->SetWorldScale3D(FVector(0.605f));
 	// Every character carries the Shoto on the back, handle over the right shoulder, point to the left hip. Others see it; you don't.
 	if (UStaticMesh* Katana = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/Shoto/SM_Shoto_Rough")))
 	{
