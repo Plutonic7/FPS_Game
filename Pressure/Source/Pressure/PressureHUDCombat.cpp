@@ -705,7 +705,7 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 	if (Combo.bTree)
 	{
 		using R_ = FPressureRules;
-		const float Size = S(6.f);
+		const float Size = S(7.8f);
 		float Y = Center.Y - S(12.f);
 		struct FGroup { TArray<FString> Keys; EPressureWeapon Rep = EPressureWeapon::Count; };
 		FGroup Groups[4];
@@ -729,7 +729,7 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 		{
 			const FString Word = WordFor(Group, Rep);
 			Text(Word.IsEmpty() ? FString::Printf(TEXT("[%s] %s"), *Keys, Name) : FString::Printf(TEXT("[%s] %s (%s)"), *Keys, Name, *Word), Center.X + S(90.f), Y, Size, Ink);
-			Y += S(8.f);
+			Y += S(10.4f);
 		};
 		const TCHAR* Names[] = { TEXT("BASIC"), TEXT("INTERMEDIATE"), TEXT("ADVANCED") };
 		for (int32 g = 0; g < 3; ++g)
