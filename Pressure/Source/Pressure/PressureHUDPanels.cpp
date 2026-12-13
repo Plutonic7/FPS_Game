@@ -23,7 +23,7 @@ using namespace PressureHUDStyle;
 
 namespace
 {
-	constexpr float PaintTight = 0.86f; // letters sit close, like the painted BURSTING
+	constexpr float PaintTight = 0.93f; // letters sit close, like the painted BURSTING
 	float PaintAdvance(TCHAR C, float H)
 	{
 		const int32 I = FChar::ToUpper(C) - TEXT('A');

@@ -2,7 +2,7 @@
 Cuts the vitals plate out of the user's mockup (Mock_D.png, 1672x941) as T_HudPlate.png (RGBA, drawn with normal blending):
 the text is painted out (the game draws it live in PressureTech) and the red wall behind it becomes transparent.
   uv run --system-certs --with pillow --with numpy --with scipy python build_plate.py
-The HUD code measures in "plate" coordinates = crop x minus 30, crop y (the texture covers plate x -30..620, y 0..279).
+The HUD code measures in "plate" coordinates = crop x minus 30, crop y (the texture covers plate x -30..710, y 0..279).
 """
 import os
 import numpy as np
@@ -10,7 +10,7 @@ from PIL import Image
 from scipy import ndimage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-X0, Y0, X1, Y1 = 0, 662, 650, 941  # reaches the screen's left and bottom edges, as in the mockup
+X0, Y0, X1, Y1 = 0, 662, 740, 941  # reaches the screen's left and bottom edges, as in the mockup
 a = np.array(Image.open(os.path.join(HERE, "Mock_D.png")).convert("RGB")).astype(np.float32)[Y0:Y1, X0:X1]
 R, G, B = a[..., 0], a[..., 1], a[..., 2]
 
@@ -44,6 +44,15 @@ alpha = alpha * right * right * (3 - 2 * right) * top
 # Split the bright red splatter from the panel: the panel (T_HudPlate) is always drawn, the splatter (T_HudPlateRed) only as the rank climbs.
 # The health blocks, the three ability bars/icons and the slot highlight stay on the panel.
 keep = box(295, 95, 610, 143) | box(55, 158, 235, 207) | box(255, 153, 435, 202) | box(440, 148, 605, 202)
+red = np.clip((R - 140.0) / 60.0, 0, 1) * np.clip((120.0 - G) / 80.0, 0, 1) * (~keep)
+red = ndimage.gaussian_filter(red.astype(np.float32), 0.6)
+# The mockup's wall seam (a dark vertical line near x 645..668) runs through the splatter tails: bridge it from its two sides.
+sa, sb = 642, 672
+for xcol in range(sa + 1, sb):
+    f = (xcol - sa) / (sb - sa)
+    clean[:, xcol] = clean[:, sa] * (1 - f) + clean[:, sb] * f
+    alpha[:, xcol] = alpha[:, sa] * (1 - f) + alpha[:, sb] * f
+alpha[232:, 480:] = 0  # the wall's shadow edge below the plate
 red = np.clip((R - 140.0) / 60.0, 0, 1) * np.clip((120.0 - G) / 80.0, 0, 1) * (~keep)
 red = ndimage.gaussian_filter(red.astype(np.float32), 0.6)
 rgb = np.clip(clean, 0, 255)

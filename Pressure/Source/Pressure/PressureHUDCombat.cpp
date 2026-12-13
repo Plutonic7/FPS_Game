@@ -589,8 +589,8 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	BrushLevel = -1;
 
 	// ---- one bar: the rank charge fills it, and the time (or head start) left burns it away from the right edge
-	const float BarY = Y + S(124.f); // below the painted word, which hangs lower than the old font did
-	const float BarH = S(12.f);
+	const float BarY = Y + S(88.f); // along the lower edge of the word, where the mockup's line runs (Quinn 2026-12-12)
+	const float BarH = S(9.f);
 	const bool bHeadStart = Combo.HeadStart > 0.f;
 	const bool bTimed = Combo.bTree || bHeadStart;
 	const float Target = !bTimed ? 1.f : FMath::Clamp(Combo.bTree ? Combo.TimeLeft / FPressureRules::ComboTime : Combo.HeadStart / FPressureRules::HeadStartTime, 0.f, 1.f);
@@ -618,7 +618,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	{
 		Reward = TEXT("HEAD START: LAND A HIT");
 	}
-	Text(Reward, X + W, BarY + S(26.f), S(13.f), bBoost ? FLinearColor(0.3f, 1.f, 0.4f) : HudLabel, 2);
+	Text(Reward, X + W, BarY + S(22.f), S(14.f), FLinearColor(1.f, 0.82f, 0.1f), 2); // gold italic, as in the mockup
 
 	// ---- the feed, newest on top
 	const float Fade = bFeedEnded ? FMath::Clamp((FeedAfterCombo - (Time - FeedEndTime)) / 0.6f, 0.f, 1.f) : 1.f;
@@ -1008,7 +1008,7 @@ void APressureHUD::DrawVitals()
 		}
 	}
 
-	constexpr float ImgW = 600.f, TexX0 = -30.f, TexX1 = 620.f, TexH = 279.f; // the texture covers plate x -30..620 (the last 55 px fade out raggedly), y 0..279 and runs off the screen's left and bottom edges
+	constexpr float ImgW = 600.f, TexX0 = -30.f, TexX1 = 710.f, TexH = 279.f; // the texture covers plate x -30..710 (the splatter tails run out to the right), y 0..279 and runs off the screen's left and bottom edges
 	const float K = S(483.f) / ImgW; // 30% smaller than the first cut (690)
 	const float Margin = S(24.f);
 	const FVector2D Origin(MinimapTarget ? Margin + MinimapScreenSize * UIScale + S(20.f) + 30.f * K : -TexX0 * K, Canvas->ClipY - TexH * K);
@@ -1061,7 +1061,7 @@ void APressureHUD::DrawVitals()
 	const float Thin = FMath::Max(1.f, S(1.5f));
 	const FLinearColor Orange(1.f, 0.55f, 0.05f);
 	// The plate in three bands so the health row (the middle one) can shake on its own.
-	const float RedAlpha[] = { 0.f, 0.35f, 0.6f, 0.8f, 1.f }; // the red splatter around the panel: none at D, more with every rank
+	const float RedAlpha[] = { 0.8f, 0.88f, 0.94f, 1.f, 1.f }; // the red splatter tails of the panel are part of the base HUD (Quinn 2026-12-12); a little more with every rank
 	const float Splat = RedAlpha[FMath::Clamp(Combo.Rank, 0, 4)];
 	VitalsSplat = bCalm ? Splat : FMath::FInterpTo(VitalsSplat, Splat, GetWorld()->GetDeltaSeconds(), 1.2f);
 	for (UTexture2D* Layer : { HudChrome.Get(), HudPlateRed.Get() })

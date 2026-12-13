@@ -18,38 +18,79 @@ rng = np.random.default_rng(11)
 def noise(shape, sigma, amp):
     return ndimage.gaussian_filter(rng.standard_normal(shape), sigma) * amp
 
+SK = {
+ "A": [[(0,1),(0.4,0),(0.8,1)], [(0.15,0.66),(0.65,0.64)]],
+ "B": [[(0,0),(0,1)], [(0,0),(0.55,0.04),(0.66,0.25),(0.5,0.48),(0,0.5)], [(0,0.5),(0.6,0.55),(0.76,0.76),(0.6,0.97),(0,1)]],
+ "C": [[(0.78,0.12),(0.45,0),(0.1,0.15),(0,0.5),(0.1,0.85),(0.45,1),(0.8,0.88)]],
+ "D": [[(0,0),(0,1)], [(0,0),(0.55,0.05),(0.8,0.4),(0.75,0.7),(0.5,0.97),(0,1)]],
+ "E": [[(0.78,0),(0,0),(0,1),(0.8,1)], [(0,0.5),(0.6,0.5)]],
+ "F": [[(0.78,0),(0,0),(0,1)], [(0,0.5),(0.6,0.5)]],
+ "G": [[(0.8,0.15),(0.45,0),(0.1,0.15),(0,0.5),(0.1,0.85),(0.45,1),(0.8,0.88),(0.8,0.55),(0.45,0.55)]],
+ "H": [[(0,0),(0,1)], [(0.75,0),(0.75,1)], [(0,0.5),(0.75,0.5)]],
+ "I": [[(0.1,0),(0.1,1)]],
+ "J": [[(0.72,0),(0.72,0.8),(0.5,1),(0.15,0.95),(0,0.75)]],
+ "K": [[(0,0),(0,1)], [(0.78,0),(0,0.58)], [(0.25,0.4),(0.82,1)]],
+ "L": [[(0,0),(0,1),(0.78,1)]],
+ "M": [[(0,1),(0,0),(0.45,0.62),(0.9,0),(0.9,1)]],
+ "N": [[(0,1),(0,0),(0.75,1),(0.75,0)]],
+ "O": [[(0.4,0),(0.05,0.2),(0,0.6),(0.2,0.95),(0.55,1),(0.8,0.7),(0.78,0.25),(0.4,0)]],
+ "P": [[(0,1),(0,0),(0.55,0.03),(0.72,0.25),(0.5,0.52),(0,0.55)]],
+ "Q": [[(0.4,0),(0.05,0.2),(0,0.6),(0.2,0.95),(0.55,1),(0.8,0.7),(0.78,0.25),(0.4,0)], [(0.5,0.7),(0.88,1.08)]],
+ "R": [[(0,1),(0,0),(0.55,0.03),(0.72,0.25),(0.5,0.52),(0,0.55)], [(0.3,0.55),(0.8,1)]],
+ "S": [[(0.78,0.1),(0.4,0),(0.05,0.15),(0.1,0.4),(0.7,0.6),(0.8,0.82),(0.4,1),(0,0.88)]],
+ "T": [[(0,0),(0.82,0)], [(0.4,0),(0.4,1)]],
+ "U": [[(0,0),(0.02,0.7),(0.25,0.98),(0.6,0.98),(0.78,0.7),(0.78,0)]],
+ "V": [[(0,0),(0.4,1),(0.82,0)]],
+ "W": [[(0,0),(0.2,1),(0.5,0.3),(0.8,1),(1,0)]],
+ "X": [[(0,0),(0.8,1)], [(0.8,0),(0,1)]],
+ "Y": [[(0,0),(0.4,0.5),(0.8,0)], [(0.4,0.5),(0.4,1)]],
+ "Z": [[(0,0),(0.8,0),(0,1),(0.8,1)]],
+}
+
 def glyph(ch):
     W = 300
-    img = Image.new("L", (W, H), 0)
-    f = ImageFont.truetype(FONT, 215)
-    d = ImageDraw.Draw(img)
-    bb = d.textbbox((0, 0), ch, font=f)
-    # cap centred at 45% of the cell height, left padded
-    d.text((PAD * 2 - bb[0], H * 0.45 - (bb[1] + bb[3]) / 2), ch, font=f, fill=255)
-    m = np.array(img).astype(np.float32) / 255
-    # make strokes fatter and the edge torn: threshold a blurred mask against multi-scale noise
-    s = ndimage.gaussian_filter(m, 3)
-    s += noise(m.shape, 1.6, 0.30) + noise(m.shape, 5, 0.32)
+    top, ht = 44, CAP
+    sc = ht
+    m = np.zeros((H, W), np.float32)
+    yy, xx = np.mgrid[:H, :W]
+    for path in SK[ch]:
+        pts = np.array(path, np.float32)
+        seg = np.linalg.norm(np.diff(pts, axis=0), axis=1); L = seg.sum()
+        n = int(L * sc / 1.5)
+        t = np.linspace(0, 1, n)
+        cum = np.concatenate([[0], np.cumsum(seg)]) / L
+        px = np.interp(t, cum, pts[:, 0]); py = np.interp(t, cum, pts[:, 1])
+        # a dry flick beyond each end, thinning out
+        for k, (a, b) in enumerate(((0, 1), (-1, -2))):
+            d = pts[a] - pts[b]; d /= np.linalg.norm(d) + 1e-6
+            tail = np.linspace(0, 0.16, 12)
+            px = np.concatenate([px, pts[a][0] + d[0] * tail]) if k else np.concatenate([pts[a][0] + d[0] * tail[::-1], px])
+            py = np.concatenate([py, pts[a][1] + d[1] * tail]) if k else np.concatenate([pts[a][1] + d[1] * tail[::-1], py])
+        N = len(px); u = np.linspace(0, 1, N)
+        # width: heavy body, pointed flicks at both ends, a little wobble
+        wid = 0.115 * (0.35 + 0.65 * np.clip(np.sin(np.pi * u) * 2.2, 0, 1)) * (1 + 0.18 * np.sin(u * 17 + rng.uniform(0, 6)))
+        for x0, y0, w in zip(px, py, wid):
+            cx = 22 + (x0 + 0.28 * (1 - y0)) * sc; cy = top + y0 * sc  # slant: the top leans right
+            m = np.maximum(m, (((xx - cx) / 1.0) ** 2 + ((yy - cy) / 1.0) ** 2 < (w * sc) ** 2).astype(np.float32))
+    s = ndimage.gaussian_filter(m, 2.0) + noise(m.shape, 1.4, 0.28) + noise(m.shape, 4, 0.2)
     m = (s > 0.5).astype(np.float32)
-    # dry-brush: streak noise stretched along the slant (about 70 degrees up-right) removes bristle lines near edges
-    st = ndimage.gaussian_filter(rng.standard_normal(m.shape), (0.8, 0.8))
+    # dry-brush streaks near edges
     st = ndimage.rotate(ndimage.gaussian_filter(rng.standard_normal((H * 2, W * 2)), (0.7, 9.0)), -20, reshape=False)[H // 2:H // 2 + H, W // 2:W // 2 + W]
-    edge = m - ndimage.binary_erosion(m > 0, iterations=7)
-    m = m * (1 - ((st < -1.3 * st.std()) * np.clip(edge, 0, 1)))
-    # drips: from bottom-edge pixels, thin runs downward
+    edge = m - ndimage.binary_erosion(m > 0, iterations=4)
+    m = m * (1 - ((st < -1.4 * st.std()) * np.clip(edge, 0, 1)))
+    # drips
     ys, xs = np.nonzero((m > 0) & ~np.roll(m > 0, -1, axis=0))
-    for _ in range(5):
+    for _ in range(4):
         i = rng.integers(0, len(xs)); x, y = xs[i], ys[i]
-        L = int(rng.integers(10, 38)); w = int(rng.integers(1, 3))
+        L = int(rng.integers(8, 30)); w = int(rng.integers(1, 3))
         m[y:y + L, max(0, x - w):x + w] = 1
-    # flecks around
-    for _ in range(14):
-        x, y = rng.integers(0, W), rng.integers(30, H - 8)
-        r = rng.uniform(1.2, 3.4)
-        yy, xx = np.ogrid[:H, :W]
-        near = ndimage.binary_dilation(m > 0, iterations=24)[y, x]
-        if near and m[y, x] == 0:
-            m[(yy - y) ** 2 + (xx - x * 1.0) ** 2 < r * r] = 1
+    # flecks and a few sharp spikes
+    near = ndimage.binary_dilation(m > 0, iterations=20)
+    for _ in range(12):
+        x, y = rng.integers(0, W), rng.integers(10, H - 8)
+        r = rng.uniform(1.0, 3.0)
+        if near[y, x] and m[y, x] == 0:
+            m[(yy - y) ** 2 + (xx - x) ** 2 < r * r] = 1
     m = ndimage.gaussian_filter(m, 0.7)
     return np.clip(m, 0, 1)
 
