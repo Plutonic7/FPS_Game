@@ -86,7 +86,7 @@ def glyph(ch):
         wid = 0.145 * nib * taper * (1 + 0.2 * np.sin(u * 19 + rng.uniform(0, 6)))
         for x0, y0, w in zip(px, py, wid):
             if w * sc < 0.6: continue
-            cx = 22 + (0.78 * x0 + 0.36 * (1 - y0)) * sc; cy = top + y0 * sc  # narrow letters, a strong lean
+            cx = 22 + (0.68 * x0 + 0.38 * (1 - y0)) * sc; cy = top + y0 * sc  # narrow letters, a strong lean
             m = np.maximum(m, (((xx - cx) / 1.0) ** 2 + ((yy - cy) / 1.0) ** 2 < (w * sc) ** 2).astype(np.float32))
     s = ndimage.gaussian_filter(m, 1.2) + noise(m.shape, 0.9, 0.42) + noise(m.shape, 3, 0.18)
     m = ((s > 0.5) & ndimage.binary_dilation(m > 0, iterations=3)).astype(np.float32)
@@ -107,7 +107,7 @@ def glyph(ch):
         r = rng.uniform(1.0, 3.0)
         if near[y, x] and m[y, x] == 0:
             m[(yy - y) ** 2 + (xx - x) ** 2 < r * r] = 1
-    m = ndimage.gaussian_filter(m, 0.7)
+    m = ndimage.gaussian_filter(m, 0.45)
     return np.clip(m, 0, 1)
 
 letters = list(CHARS)

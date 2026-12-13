@@ -33,7 +33,7 @@ namespace
 	constexpr float FinisherHold = 2.f;
 	constexpr float ShatterTime = 0.25f;
 	constexpr float EnemyRange = 2500.f;
-	constexpr float MeterTilt = 7.f;     // degrees, rising to the right
+	constexpr float MeterTilt = 11.f;    // degrees, rising to the right: word, underline bar and feed share it (Quinn 2026-12-12)
 	constexpr float TrailHold = 1.0f;    // health lost stays marked this long before it drains (was 0.35 s)
 	constexpr float TrailDrain = 150.f;  // health per second once it drains (was 250 / 180)
 	const FLinearColor TrailColor(0.5f, 0.04f, 0.04f, 0.9f); // a dark red, not white
@@ -511,7 +511,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	const FVector2D Shake = FVector2D::ZeroVector; // no HUD shake (Quinn 2026-12-12)
 
 	// The word leans a little more than the meter, like the painted lettering (Quinn 2026-12-12).
-	Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(-FVector(TitleX, TitleY, 0.f)) * FRotationMatrix(FRotator(0.f, -3.f - Rank, 0.f)) * FTranslationMatrix(FVector(TitleX, TitleY, 0.f)));
+	Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(-FVector(TitleX, TitleY, 0.f)) * FRotationMatrix(FRotator(0.f, 0.f, 0.f)) * FTranslationMatrix(FVector(TitleX, TitleY, 0.f)));
 	BrushLevel = FMath::Min(Rank, 3); // every word in the title block is set in the brush weight of its rank: more aggressive from D to A
 	if (bFinisher)
 	{
@@ -535,7 +535,6 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		const float WordX = TitleX + S(32.f);
 		const float WordW = Measure(BuiltWord, Size, true).X;
 		BigText(TEXT("A"), WordX - WordW * 0.5f - S(58.f) + Shake.X, TitleY + Shake.Y, Size * 1.4f, Color, 1, 1.f, S(4.f), true);
-		Letters(BuiltWord, WordX, TitleY, Size, HudWithAlpha(Color, 0.18f), BuiltWord.Len(), 0.f);
 		const int32 Count = bCalm ? BuiltWord.Len() : 1 + FMath::FloorToInt(Combo.Bar * BuiltWord.Len());
 		Letters(BuiltWord, WordX + Shake.X, TitleY + Shake.Y, Size, RestInk, Count, 0.f);
 		Text(FPressureRules::PathLine(Combo.Element, Combo.Shape), TitleX, Y + S(100.f), S(15.f), HudLabel, 1);
@@ -570,7 +569,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 			// B: the user's painted BURSTING (violet B, red drips), drawn as art instead of a font.
 			const float WordW = FMath::Min(W * 1.1f, S(390.f)) * Slam;
 			const float WordH = WordW * 375.f / 795.f;
-			DrawTexture(HudWordB, TitleX + Shake.X - WordW * 0.5f, TitleY + Shake.Y - WordH * 0.5f, WordW, WordH, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, BLEND_Translucent);
+			DrawTexture(HudWordB, TitleX + Shake.X - WordW * 0.5f, TitleY + Shake.Y - S(6.f) - WordH * 0.5f, WordW, WordH, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, BLEND_Translucent);
 		}
 		else
 		{
@@ -588,7 +587,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	BrushLevel = -1;
 
 	// ---- one bar: the rank charge fills it, and the time (or head start) left burns it away from the right edge
-	const float BarY = Y + S(88.f); // a thin line along the word's lower edge, where the mockup's yellow mark runs (Quinn 2026-12-12)
+	const float BarY = Y + S(80.f); // fixed at every rank: an underline right under the word // a thin line along the word's lower edge, where the mockup's yellow mark runs (Quinn 2026-12-12)
 	const float BarH = S(6.f);
 	const bool bHeadStart = Combo.HeadStart > 0.f;
 	const bool bTimed = Combo.bTree || bHeadStart;
@@ -600,7 +599,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	if (Rank < 4) // the bar is gone at S: the rank is full, nothing left to charge
 	{
 	// One clean stroke from under the word out to the screen edge: a faint dark track, the charge in the rank colour, a bright tip.
-	const float BarX = X + W * 0.4f, BarW = W * 0.6f + S(200.f); // starts past the first letter and runs off the screen's right edge
+	const float BarX = X + W * 0.22f, BarW = W * 0.78f + S(200.f); // starts past the first letter and runs off the screen's right edge
 	DrawRect(HudWithAlpha(FLinearColor(0.05f, 0.f, 0.f), 0.8f), BarX, BarY - S(1.f), BarW, BarH + S(2.f));
 	const float FillW = BarW * FMath::Clamp(Combo.Bar, 0.f, 1.f) * ShownLeft;
 	DrawRect(BarColor, BarX, BarY, FillW, BarH);
@@ -631,7 +630,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		const float Alpha = Fade * OutAlpha * (1.f - 0.85f * Down);
 		const float Size = S(21.f) * (1.f - 0.25f * Down);
 		const float Pop = bCalm || OutAlpha < 1.f ? 1.f : 1.f + 0.2f * FMath::Clamp(1.f - (Time - Line.Time) / 0.18f, 0.f, 1.f);
-		const float RowY = BarY + S(50.f) + Position * S(28.f) + Extra;
+		const float RowY = BarY + S(44.f) + Position * S(28.f) + Extra; // right below the underline, on the same tilt
 		// A fresh line shudders as it lands.
 		const float Fresh = bCalm || OutAlpha < 1.f ? 0.f : FMath::Clamp(1.f - (Time - Line.Time) / 0.25f, 0.f, 1.f);
 		const float JX = Fresh * S(5.f) * FMath::Sin(Time * 90.f);

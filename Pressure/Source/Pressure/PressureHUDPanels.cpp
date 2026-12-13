@@ -55,7 +55,7 @@ void APressureHUD::DrawPainted(const FString& InText, float Left, float Top, flo
 	{
 		float X = Left + (Pass == 0 ? ShadowOffset : 0.f);
 		const float Y = Top + (Pass == 0 ? ShadowOffset : 0.f);
-		const FLinearColor Tint = Pass == 0 ? FLinearColor(0.f, 0.f, 0.f, 0.85f * Color.A) : Color;
+		const FLinearColor Tint = Pass == 0 ? FLinearColor(0.f, 0.f, 0.f, 0.45f * Color.A) : Color;
 		for (TCHAR C : InText)
 		{
 			const int32 I = PaintIndex(C);
