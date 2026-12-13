@@ -19,7 +19,7 @@ def noise(shape, sigma, amp):
     return ndimage.gaussian_filter(rng.standard_normal(shape), sigma) * amp
 
 SK = {
- "A": [[(-0.1,1),(0.55,0)], [(0.55,0),(1.75,1)], [(0.2,0.66),(1.4,0.62)]],  # wide: the glyphs are squeezed to 0.5 and slanted, which closes a narrow A
+ "A": [[(0.0,1),(0.55,0)], [(0.55,0),(1.55,1)], [(0.24,0.68),(1.28,0.64)]],  # wide: the glyphs are squeezed to 0.5 and slanted, which closes a narrow A
  "B": [[(0,0),(0,1)], [(0,0),(0.55,0.04),(0.66,0.25),(0.5,0.48),(0,0.5)], [(0,0.5),(0.6,0.55),(0.76,0.76),(0.6,0.97),(0,1)]],
  "C": [[(0.78,0.12),(0.45,0),(0.1,0.15),(0,0.5),(0.1,0.85),(0.45,1),(0.8,0.88)]],
  "D": [[(0,0),(0,1)], [(0,0),(0.55,0.05),(0.8,0.4),(0.75,0.7),(0.5,0.97),(0,1)]],
@@ -93,17 +93,18 @@ def glyph(ch):
         dx = np.gradient(px); dy = np.gradient(py); ang = np.arctan2(dy, dx)
         nib = 0.35 + 0.65 * np.abs(np.sin(ang - 0.5))
         taper = np.clip(np.sin(np.pi * u) * 2.6, 0, 1) ** 0.8
-        wid = 0.12 * nib * taper * (1 + 0.2 * np.sin(u * 19 + rng.uniform(0, 6)))
+        wid = (0.092 if ch == 'A' else 0.12) * nib * taper * (1 + 0.2 * np.sin(u * 19 + rng.uniform(0, 6)))
         for x0, y0, w in zip(px, py, wid):
             if w * sc < 0.6: continue
             cx = 22 + (0.5 * x0 + 0.38 * (1 - y0)) * sc; cy = top + y0 * sc  # narrow letters, a strong lean
             m = np.maximum(m, (((xx - cx) / 1.0) ** 2 + ((yy - cy) / 1.0) ** 2 < (w * sc) ** 2).astype(np.float32))
-    s = ndimage.gaussian_filter(m, 1.2) + noise(m.shape, 0.9, 0.3) + noise(m.shape, 3, 0.16)
+    ns = 0.35 if ch == 'A' else 1.0  # the A keeps its inner lines clean (Quinn 2026-12-13)
+    s = ndimage.gaussian_filter(m, 1.2) + noise(m.shape, 0.9, 0.3 * ns) + noise(m.shape, 3, 0.16 * ns)
     m = ((s > 0.5) & ndimage.binary_dilation(m > 0, iterations=3)).astype(np.float32)
     # dry-brush streaks near edges
     st = ndimage.rotate(ndimage.gaussian_filter(rng.standard_normal((H * 2, W * 2)), (0.7, 9.0)), -20, reshape=False)[H // 2:H // 2 + H, W // 2:W // 2 + W]
     edge = m - ndimage.binary_erosion(m > 0, iterations=4)
-    m = m * (1 - ((st < -1.4 * st.std()) * np.clip(edge, 0, 1)))
+    m = m * (1 - ((st < -1.4 * st.std()) * np.clip(edge, 0, 1)) * (0.2 if ch == 'A' else 1.0))
     # drips
     ys, xs = np.nonzero((m > 0) & ~np.roll(m > 0, -1, axis=0))
     for _ in range(2):

@@ -625,10 +625,6 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	Canvas->Canvas->PopTransform();
 	}
 	FString Reward;
-	if (Rank == 3)
-	{
-		Reward = TEXT("FINISH WITH SHOTO: +150 HEALTH");
-	}
 	if (bBoost)
 	{
 		Reward = TEXT("BOOST CARRIED: +150 ON NEXT S");
@@ -704,28 +700,52 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 	DrawDashHoming(*Character);
 	DrawEnemyBar(*Character);
 
-	// What the combo suggests next (x1.5 points), right of the crosshair.
+	// What the combo suggests next (x1.5 points), right of the crosshair: one line per weapon group, only for weapons you
+	// carry that are usable now, with the word that group leads to (the A word at B, the S word at A). 60% smaller (Quinn 2026-12-13).
 	if (Combo.bTree)
 	{
-		float Y = Center.Y - S(30.f);
-		auto Row = [&](const FString& Key, EPressureWeapon W)
+		using R_ = FPressureRules;
+		const float Size = S(6.f);
+		float Y = Center.Y - S(12.f);
+		struct FGroup { TArray<FString> Keys; EPressureWeapon Rep = EPressureWeapon::Count; };
+		FGroup Groups[4];
+		auto Add = [&](const FString& Key, EPressureWeapon W)
 		{
-			if (Combo.Lit & FPressureRules::Bit(W))
+			if (W < EPressureWeapon::Count && (Combo.Lit & R_::Bit(W)))
 			{
-				const FString Line = FString::Printf(TEXT("[%s]  %s"), *Key, FPressureArsenalRules::Spec(W).Name);
-				Text(Line, Center.X + S(90.f), Y, S(15.f), TierColor(FPressureRules::Tier(W)));
-				Y += S(19.f);
+				FGroup& G = Groups[R_::SGroup(W)];
+				G.Keys.Add(Key);
+				if (G.Rep == EPressureWeapon::Count) { G.Rep = W; }
 			}
 		};
-		for (int32 i = 0; i < FPressureArsenalRules::NumSlots; ++i)
+		for (int32 i = 0; i < FPressureArsenalRules::NumSlots; ++i) { Add(FString::FromInt(i + 1), Arsenal->GetSlot(i)); }
+		auto WordFor = [&](int32 Group, EPressureWeapon Rep) -> FString
 		{
-			if (Arsenal->GetSlot(i) < EPressureWeapon::Count)
-			{
-				Row(FString::FromInt(i + 1), Arsenal->GetSlot(i));
-			}
+			if (Combo.Rank == 2) { const TCHAR* P = R_::ParentWord(Combo.Element, Rep); return P ? FString(P) : FString(); }
+			if (Combo.Rank == 3) { const TCHAR* T = R_::TreeWord(Combo.Element, Combo.Shape, Rep); return T ? FString(T) : FString(); }
+			return FString();
+		};
+		auto Line = [&](const FString& Keys, const TCHAR* Name, int32 Group, EPressureWeapon Rep, const FLinearColor& Ink)
+		{
+			const FString Word = WordFor(Group, Rep);
+			Text(Word.IsEmpty() ? FString::Printf(TEXT("[%s] %s"), *Keys, Name) : FString::Printf(TEXT("[%s] %s (%s)"), *Keys, Name, *Word), Center.X + S(90.f), Y, Size, Ink);
+			Y += S(8.f);
+		};
+		const TCHAR* Names[] = { TEXT("BASIC"), TEXT("INTERMEDIATE"), TEXT("ADVANCED") };
+		for (int32 g = 0; g < 3; ++g)
+		{
+			if (Groups[g].Keys.Num() > 0) { Line(FString::Join(Groups[g].Keys, TEXT(",")), Names[g], g, Groups[g].Rep, TierColor(g == 0 ? 1 : g == 1 ? 2 : 6)); }
 		}
-		Row(KeyName(S_::ActionMelee), EPressureWeapon::Shoto);
-		Row(KeyName(S_::ActionGrapple), EPressureWeapon::Grapple);
+		const bool bShoto = (Combo.Lit & R_::Bit(EPressureWeapon::Shoto)) != 0;
+		const bool bGrapple = (Combo.Lit & R_::Bit(EPressureWeapon::Grapple)) != 0;
+		if (bShoto)
+		{
+			Line(KeyName(S_::ActionMelee), TEXT("SHOTO"), 3, EPressureWeapon::Shoto, Arsenal->GetShotoArmed() > 0.f ? FLinearColor(1.f, 0.82f, 0.1f) : TierColor(1));
+		}
+		if (bGrapple)
+		{
+			Line(KeyName(S_::ActionGrapple), TEXT("GRAPPLE"), 3, EPressureWeapon::Grapple, HudPurple);
+		}
 	}
 
 	// At C from movement alone, only a weapon hit carries the combo on.
@@ -1217,7 +1237,7 @@ void APressureHUD::DrawVitals()
 	Icon(1, 606.f, 124.f, 34.f, Ready >= 1.f ? FLinearColor::White : FLinearColor(1.f, 1.f, 1.f, 0.4f));
 	{
 		const FVector2D GrLab = P(642.f, 141.f);
-		Text(TEXT("GRAPPLE"), GrLab.X, CapTop(GrLab.Y, 14.f * K), 14.f * K, HudWithAlpha(HudWhite, Ready >= 1.f ? 1.f : 0.5f), 0);
+		Text(TEXT("GRAPPLE"), GrLab.X, CapTop(GrLab.Y, 14.f * K), 14.f * K, HudWithAlpha(HudPurple, Ready >= 1.f ? 1.f : 0.5f), 0);
 	}
 
 	// ---- DASH (70% of the row, one segment per charge) and SHOTO (30%)
