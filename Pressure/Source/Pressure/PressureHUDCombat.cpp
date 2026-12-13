@@ -493,6 +493,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	const FLinearColor Color = HudRankColor(Rank);
 	const FLinearColor RestInks[] = { Color, FLinearColor(0.96f, 0.93f, 0.88f), HudRed, FLinearColor(1.f, 0.8f, 0.92f), FLinearColor(1.f, 0.5f, 0.08f) }; // the word after the first letter
 	const FLinearColor RestInk = RestInks[FMath::Clamp(Rank, 0, 4)];
+	const FLinearColor FirstInk = HudRankColor(2); // every rank word starts with the violet letter of the painted BURSTING (Quinn 2026-12-12)
 	const float TitleX = X + W * 0.5f;
 	const float TitleY = Y + S(40.f);
 	// The brush mass behind the title, cut from the mockup: bigger and denser as the rank climbs.
@@ -534,7 +535,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		const float Size = FMath::Min(S(72.f), S(72.f) * (W - S(70.f)) / FMath::Max(1.f, Measure(BuiltWord, S(72.f), true).X));
 		const float WordX = TitleX + S(32.f);
 		const float WordW = Measure(BuiltWord, Size, true).X;
-		BigText(TEXT("A"), WordX - WordW * 0.5f - S(58.f) + Shake.X, TitleY + Shake.Y, Size * 1.4f, Color, 1, 1.f, S(4.f), true);
+		BigText(TEXT("A"), WordX - WordW * 0.5f - S(58.f) + Shake.X, TitleY + Shake.Y, Size * 1.4f, FirstInk, 1, 1.f, S(4.f), true);
 		const int32 Count = bCalm ? BuiltWord.Len() : 1 + FMath::FloorToInt(Combo.Bar * BuiltWord.Len());
 		Letters(BuiltWord, WordX + Shake.X, TitleY + Shake.Y, Size, RestInk, Count, 0.f);
 		Text(FPressureRules::PathLine(Combo.Element, Combo.Shape), TitleX, Y + S(100.f), S(15.f), HudLabel, 1);
@@ -576,9 +577,9 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 			// Both sit on one baseline: a text box is about 0.3 of its height from its centre to the baseline.
 			if (Rank >= 2) // a soft glow behind the big letter
 			{
-				BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale * 1.12f, HudWithAlpha(Color, 0.22f * (Rank - 1)), 0, Slam, S(4.f), Rank >= 2);
+				BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale * 1.12f, HudWithAlpha(FirstInk, 0.22f * (Rank - 1)), 0, Slam, S(4.f), Rank >= 2);
 			}
-			BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale, Color, 0, Slam, S(4.f), Rank >= 2);
+			BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale, FirstInk, 0, Slam, S(4.f), Rank >= 2);
 			BigText(Rest, Left + FirstW, CentreY, Size, RestInk, 0, Slam, S(4.f), Rank >= 2); // B: red word after the violet letter, as drawn
 		}
 	}
@@ -587,8 +588,8 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	BrushLevel = -1;
 
 	// ---- one bar: the rank charge fills it, and the time (or head start) left burns it away from the right edge
-	const float BarY = Y + S(80.f); // fixed at every rank: an underline right under the word // a thin line along the word's lower edge, where the mockup's yellow mark runs (Quinn 2026-12-12)
-	const float BarH = S(6.f);
+	const float BarY = Y + S(88.f); // fixed at every rank: an underline right under the word // a thin line along the word's lower edge, where the mockup's yellow mark runs (Quinn 2026-12-12)
+	const float BarH = S(12.f); // twice as thick (Quinn 2026-12-12)
 	const bool bHeadStart = Combo.HeadStart > 0.f;
 	const bool bTimed = Combo.bTree || bHeadStart;
 	const float Target = !bTimed ? 1.f : FMath::Clamp(Combo.bTree ? Combo.TimeLeft / FPressureRules::ComboTime : Combo.HeadStart / FPressureRules::HeadStartTime, 0.f, 1.f);
@@ -598,13 +599,21 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	const FLinearColor BarColor = bHeadStart ? HudCyan : bTimed && ShownLeft < 0.3f ? FMath::Lerp(HudRed, Color, ShownLeft / 0.3f) : Color;
 	if (Rank < 4) // the bar is gone at S: the rank is full, nothing left to charge
 	{
-	// One clean stroke from under the word out to the screen edge: a faint dark track, the charge in the rank colour, a bright tip.
-	const float BarX = X + W * 0.22f, BarW = W * 0.78f + S(200.f); // starts past the first letter and runs off the screen's right edge
-	DrawRect(HudWithAlpha(FLinearColor(0.05f, 0.f, 0.f), 0.8f), BarX, BarY - S(1.f), BarW, BarH + S(2.f));
-	const float FillW = BarW * FMath::Clamp(Combo.Bar, 0.f, 1.f) * ShownLeft;
+	// The underline is the charge meter (Quinn 2026-12-12): from below the first letter to the end of the title area, never off screen.
+	// Fill = how much of the next rank is charged, with quarter ticks; the thin white line along its bottom = time left before it drops.
+	const float BarX = X + S(8.f), BarW = W - S(8.f);
+	const float Rim = FMath::Max(1.f, S(1.5f));
+	DrawRect(HudWithAlpha(FLinearColor(0.03f, 0.f, 0.f), 0.85f), BarX - Rim, BarY - Rim, BarW + 2.f * Rim, BarH + 2.f * Rim);
+	const float Charge = FMath::Clamp(Combo.Bar, 0.f, 1.f);
+	const float FillW = BarW * Charge;
 	DrawRect(BarColor, BarX, BarY, FillW, BarH);
-	DrawRect(HudWithAlpha(HudWhite, 0.35f), BarX, BarY, FillW, FMath::Max(1.f, BarH * 0.3f));
-	if (FillW > 1.f) { DrawRect(HudWithAlpha(FLinearColor(1.f, 0.95f, 0.85f), 0.9f), BarX + FillW - S(2.f), BarY - S(1.f), S(2.f), BarH + S(2.f)); }
+	DrawRect(HudWithAlpha(HudWhite, 0.3f), BarX, BarY, FillW, FMath::Max(1.f, BarH * 0.25f));
+	for (int32 q = 1; q < 4; ++q) // quarter ticks
+	{
+		DrawRect(HudWithAlpha(FLinearColor::Black, 0.7f), BarX + BarW * q * 0.25f - Rim * 0.5f, BarY, Rim, BarH);
+	}
+	if (FillW > 1.f) { DrawRect(HudWithAlpha(FLinearColor(1.f, 0.95f, 0.85f), 0.95f), BarX + FillW - S(2.f), BarY - S(2.f), S(3.f), BarH + S(4.f)); }
+	if (bTimed) { DrawRect(HudWithAlpha(HudWhite, 0.85f), BarX, BarY + BarH - Rim, BarW * ShownLeft, Rim); }
 	}
 	FString Reward;
 	if (Rank == 3)
@@ -619,7 +628,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	{
 		Reward = TEXT("HEAD START: LAND A HIT");
 	}
-	Text(Reward, X + W, BarY + S(10.f), S(14.f), FLinearColor(1.f, 0.82f, 0.1f), 2); // gold italic, as in the mockup
+	Text(Reward, X + W, BarY + S(16.f), S(14.f), FLinearColor(1.f, 0.82f, 0.1f), 2); // gold italic, as in the mockup
 
 	// ---- the feed, newest on top
 	const float Fade = bFeedEnded ? FMath::Clamp((FeedAfterCombo - (Time - FeedEndTime)) / 0.6f, 0.f, 1.f) : 1.f;
@@ -628,12 +637,13 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	{
 		const float Down = FMath::Clamp(Position / (FeedRows - 1), 0.f, 1.f);
 		const float Alpha = Fade * OutAlpha * (1.f - 0.85f * Down);
-		const float Size = S(21.f) * (1.f - 0.25f * Down);
+		const float Size = S(24.f) * (1.f - 0.25f * Down);
+		TGuardValue<int32> Painted(BrushLevel, 2); // the feed words in the painted BURSTING letters too (Quinn 2026-12-12)
 		const float Pop = bCalm || OutAlpha < 1.f ? 1.f : 1.f + 0.2f * FMath::Clamp(1.f - (Time - Line.Time) / 0.18f, 0.f, 1.f);
-		const float RowY = BarY + S(44.f) + Position * S(28.f) + Extra; // right below the underline, on the same tilt
+		const float RowY = BarY + (Reward.IsEmpty() ? S(40.f) : S(62.f)) + Position * S(30.f) + Extra; // right below the underline, on the same tilt
 		// A fresh line shudders as it lands.
 		const float Fresh = bCalm || OutAlpha < 1.f ? 0.f : FMath::Clamp(1.f - (Time - Line.Time) / 0.25f, 0.f, 1.f);
-		const float JX = Fresh * S(5.f) * FMath::Sin(Time * 90.f);
+		const float JX = 0.f * Fresh; // no HUD shake
 		const FLinearColor Ink = HudWithAlpha(Line.bTrick ? HudHeatOrange : HudWhite, Alpha);
 		const FString Row = Line.Count > 1 ? FString::Printf(TEXT("%s (X%d)"), *Line.Name, Line.Count) : Line.Name;
 		BigText(Row, X + W + JX, RowY, Size, Ink, 2, Pop, S(2.f));

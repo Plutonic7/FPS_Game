@@ -26,7 +26,7 @@ namespace
 	constexpr float PaintTight = 0.86f; // letters sit close, like the painted BURSTING
 	int32 PaintIndex(TCHAR C)
 	{
-		const TCHAR U = FChar::ToUpper(C);
+		const TCHAR U = C == TCHAR(0xB7) ? TEXT('~') : FChar::ToUpper(C); // the middle dot is drawn as ~ in the atlas
 		for (int32 i = 0; PressurePaintGlyphs::Chars[i]; ++i)
 		{
 			if (TCHAR(PressurePaintGlyphs::Chars[i]) == U) { return i; }

@@ -56,8 +56,18 @@ SK = {
  "8": [[(0.4,0.48),(0.1,0.28),(0.36,0),(0.7,0.2),(0.4,0.48),(0.05,0.74),(0.34,1),(0.74,0.78),(0.4,0.48)]],
  "9": [[(0.7,0.42),(0.35,0.52),(0.06,0.3),(0.3,0),(0.7,0.1),(0.68,0.5),(0.48,1),(0.05,0.94)]],
  "/": [[(0.62,-0.05),(0.02,1.05)]],
+ "(": [[(0.38,-0.02),(0.12,0.3),(0.1,0.7),(0.32,1.02)]],
+ ")": [[(0.06,-0.02),(0.32,0.3),(0.3,0.7),(0.02,1.02)]],
+ "+": [[(0.02,0.55),(0.62,0.55)], [(0.33,0.28),(0.31,0.82)]],
+ "-": [[(0.02,0.55),(0.55,0.55)]],
+ ":": [[(0.22,0.32),(0.24,0.44)], [(0.15,0.82),(0.17,0.94)]],
+ ".": [[(0.12,0.84),(0.14,0.98)]],
+ "~": [[(0.12,0.46),(0.16,0.6)]],
+ "!": [[(0.32,0),(0.22,0.7)], [(0.14,0.84),(0.16,0.98)]],
+ "'": [[(0.22,0),(0.16,0.26)]],
+ ",": [[(0.16,0.84),(0.04,1.1)]],
 }
-CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/"
+CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/()+-:.~!',"  # ~ is the middle dot
 
 def glyph(ch):
     W = 300
@@ -107,6 +117,17 @@ def glyph(ch):
         r = rng.uniform(1.0, 3.0)
         if near[y, x] and m[y, x] == 0:
             m[(yy - y) ** 2 + (xx - x) ** 2 < r * r] = 1
+    # hair spikes, as on the painted BURSTING: thin tapering slashes shooting up-right off the top and right edges
+    ys, xs = np.nonzero((m > 0) & ~np.roll(m > 0, 1, axis=0))  # top edge pixels
+    n_sp = 0 if len(xs) == 0 else int(rng.integers(3, 6))
+    for _ in range(n_sp):
+        i = rng.integers(0, len(xs)); x, y = float(xs[i]), float(ys[i])
+        L = rng.uniform(14, 42); ang = np.radians(rng.uniform(55, 80))
+        for k in range(int(L)):
+            f = k / L; w = 2.6 * (1 - f)
+            cx, cy = x + np.cos(ang) * k, y - np.sin(ang) * k
+            if cy < 1: break
+            m[(yy - cy) ** 2 + (xx - cx) ** 2 < w * w] = 1
     m = ndimage.gaussian_filter(m, 0.45)
     return np.clip(m, 0, 1)
 
@@ -126,7 +147,7 @@ hdr += ["		{ %d, %d }," % r for r in ranges] + ["	};", "}"]
 open(os.path.join(PROJ, "Source", "Pressure", "UI", "PressurePaintGlyphs.h"), "w", newline="\n").write("\n".join(hdr) + "\n")
 def word(w):
     return np.concatenate([cells[CHARS.index(c)][:, : int(cells[CHARS.index(c)].shape[1] * 0.8)] for c in w], axis=1)
-prev = np.concatenate([np.pad(word(w), ((0, 0), (0, 40))) for w in ("CRACKING", "BURSTING", "350/350")], axis=1)
+prev = np.concatenate([np.pad(word(w), ((0, 0), (0, 40))) for w in ("DENTED", "BURSTING", "SAWN(X5)")], axis=1)
 rgb = np.zeros(prev.shape + (3,), np.float32) + np.array([40, 0, 0]); rgb += prev[..., None] * (np.array([230, 20, 20]) - np.array([40, 0, 0]))
 Image.fromarray(rgb.astype(np.uint8)).save(os.path.join(HERE, "preview_paint.png"))
 print(atlas.shape)
