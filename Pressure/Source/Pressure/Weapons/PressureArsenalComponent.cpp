@@ -639,6 +639,12 @@ void UPressureArsenalComponent::ShotoPressed()
 	else
 	{
 		const int32 I = static_cast<int32>(EPressureWeapon::Shoto);
+		if (GetShotoArmed() <= 0.f) // locked until a parry, smack or coin
+		{
+			const APlayerController* LockPC = Cast<APlayerController>(Owner->GetController());
+			if (APressureHUD* HUD = LockPC ? LockPC->GetHUD<APressureHUD>() : nullptr) { HUD->ShowNotice(TEXT("SHOTO LOCKED: PARRY OR SPLIT A COIN")); }
+			return;
+		}
 		if (GetWorld()->GetTimeSeconds() < NextShot[I])
 		{
 			return;

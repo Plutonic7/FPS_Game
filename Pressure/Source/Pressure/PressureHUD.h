@@ -159,8 +159,8 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudChrome; // the vitals' frames and glow (ArtSource/UI/HudReference.png)
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGoldArt;   // just the gold parts of it, the only part that shines
-	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGlass;  // the left edge brush streaks (T_HudEdgeL)
-	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudEdgeR;  // the bottom right corner streaks (T_HudEdgeR)
+	UPROPERTY(Transient) TArray<TObjectPtr<UTexture2D>> EdgeArt; // six edge brush strokes (T_HudEdge0..5): none at D, one more per step of rank, six at S
+	float EdgeShown[6] = {};
 	float TextSlant = 0.f; // > 0: Text and BigText lean right (italic) by this much per unit of height
 	float HomingFade = 0.f;                  // the dash-homing brackets fade in and out
 	TWeakObjectPtr<AActor> HomingLast;       // who they were on, so they can fade away

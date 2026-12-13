@@ -955,16 +955,27 @@ void APressureHUD::DrawVitals()
 	DrawDamageFlash(Health / MaxHealth);
 	if (!HudChrome) { HudChrome = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudPlate.T_HudPlate")); }
 	// Long brush streaks on the left edge and the bottom right corner, cut from the mockup: always there, behind everything.
-	if (!HudGlass) { HudGlass = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudEdgeL.T_HudEdgeL")); }
-	if (!HudEdgeR) { HudEdgeR = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudEdgeR.T_HudEdgeR")); }
+	// Brush strokes on the left edge and the bottom right corner, cut from the mockups: none at D, one more at each step up, six at S.
 	{
+		const int32 Wanted[] = { 0, 1, 3, 4, 6 };
+		const int32 Count = Wanted[FMath::Clamp(Combo.Rank, 0, 4)];
 		const float Sx = Canvas->ClipX / 1672.f, Sy = Canvas->ClipY / 941.f;
-		if (HudGlass) { DrawTexture(HudGlass, 0.f, 70.f * Sy, 190.f * Sx, 580.f * Sy, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, BLEND_Translucent); }
-		if (HudEdgeR) { DrawTexture(HudEdgeR, Canvas->ClipX - 522.f * Sx, Canvas->ClipY - 281.f * Sy, 522.f * Sx, 281.f * Sy, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, BLEND_Translucent); }
+		if (EdgeArt.Num() == 0)
+		{
+			for (int32 i = 0; i < 6; ++i) { EdgeArt.Add(LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Pressure/UI/T_HudEdge%d.T_HudEdge%d"), i, i))); }
+		}
+		for (int32 i = 0; i < 6; ++i)
+		{
+			EdgeShown[i] = bCalm ? (i < Count ? 1.f : 0.f) : FMath::FInterpTo(EdgeShown[i], i < Count ? 1.f : 0.f, GetWorld()->GetDeltaSeconds(), 5.f);
+			if (!EdgeArt[i] || EdgeShown[i] < 0.01f) { continue; }
+			const FLinearColor Tint(1.f, 1.f, 1.f, EdgeShown[i]);
+			if (i % 2 == 0) { DrawTexture(EdgeArt[i], 0.f, 70.f * Sy, 190.f * Sx, 580.f * Sy, 0.f, 0.f, 1.f, 1.f, Tint, BLEND_Translucent); }
+			else { DrawTexture(EdgeArt[i], Canvas->ClipX - 522.f * Sx, Canvas->ClipY - 281.f * Sy, 522.f * Sx, 281.f * Sy, 0.f, 0.f, 1.f, 1.f, Tint, BLEND_Translucent); }
+		}
 	}
 
 	constexpr float ImgW = 600.f, TexX0 = -30.f, TexH = 279.f; // the texture covers plate x -30..600, y 0..279 and runs off the screen's left and bottom edges
-	const float K = S(690.f) / ImgW;
+	const float K = S(483.f) / ImgW; // 30% smaller than the first cut (690)
 	const float Margin = S(24.f);
 	const FVector2D Origin(MinimapTarget ? Margin + MinimapScreenSize * UIScale + S(20.f) + 30.f * K : -TexX0 * K, Canvas->ClipY - TexH * K);
 	constexpr float TiltDegrees = 0.f; // the art already leans; the text was measured on it
@@ -1143,14 +1154,19 @@ void APressureHUD::DrawVitals()
 	{
 		Part(181.f, 190.f, 316.f, 98.f, 8.f, Ready, 1.f, BarDark);
 	}
-	// SHOTO: it only hurts in tandem, so the bar is the tandem window (full right after a parry, smack or coin, draining over 3 s) and the count is 1 while it is open.
+	// SHOTO: always 1/1, but locked (dimmed, can't be pressed) until a parry, smack or coin opens the 3 s tandem window; the bar drains with the window.
 	const float Armed = Arsenal->GetShotoArmed();
 	const FVector2D ShLab = P(508.f, 164.f), ShNum = P(604.f, 164.f);
-	Text(TEXT("SHOTO"), ShLab.X, CapTop(ShLab.Y, 15.f * K), 15.f * K, Armed > 0.f ? HudWhite : HudWithAlpha(HudWhite, 0.7f), 0);
-	Text(Armed > 0.f ? TEXT("1/1") : TEXT("0/1"), ShNum.X, CapTop(ShNum.Y, 17.f * K), 17.f * K, Armed > 0.f ? HudHeatPink : HudWithAlpha(HudHeatPink, 0.45f), 2);
-	if (Armed < 1.f)
+	const FLinearColor Lock = Armed > 0.f ? FLinearColor::White : FLinearColor(1.f, 1.f, 1.f, 0.4f); // locked: dimmed, but still 1/1
+	Text(TEXT("SHOTO"), ShLab.X, CapTop(ShLab.Y, 15.f * K), 15.f * K, HudWhite * Lock, 0);
+	Text(TEXT("1/1"), ShNum.X, CapTop(ShNum.Y, 17.f * K), 17.f * K, HudHeatPink * Lock, 2);
+	if (Armed <= 0.f)
 	{
-		Part(177.f, 186.f, 508.f, 78.f, 8.f, Armed, 1.f, BarDark);
+		Part(177.f, 186.f, 508.f, 78.f, 8.f, 0.f, 1.f, HudWithAlpha(FLinearColor(0.02f, 0.f, 0.f), 0.6f)); // locked: the full bar is greyed out
+	}
+	else if (Armed < 1.f)
+	{
+		Part(177.f, 186.f, 508.f, 78.f, 8.f, Armed, 1.f, BarDark); // open: the window drains
 	}
 	(void)Thin;
 }
