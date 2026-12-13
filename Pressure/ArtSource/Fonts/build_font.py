@@ -2,10 +2,12 @@
 
 PressureTech-Solid   cut-corner solid, for HUD, menus and most signs.
 PressureTech-Title   the same letters hollowed out, with small triangle and hatch marks, for big titles.
+PressureTech-Brush   the same letters leaning, with rough sharp painted edges, for the combo meter's rank words (user, 2026-12-12).
 
 Original letterforms in the style of Voxen (no outlines copied). Caps only: lowercase maps to caps.
 Run with any Python 3 (stdlib only):  python -I build_font.py
 """
+import math
 import os
 import string
 import struct
@@ -162,8 +164,35 @@ def marks(contours):
             if all(filled((x + dx, y + dy), contours) for x, y in s for dx in (-clear, clear) for dy in (-clear, clear))]
 
 
-def build_glyph(spec, title):
+BRUSH_SLANT = 0.3
+BRUSH_BOLD = 0.55   # grid units every edge moves outward: the mockup's lettering is heavy
+
+
+def _noise(a, b):
+    return (math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1.0
+
+
+def brushed(c, seed):
+    """Rough painted edges: every edge is cut into short pieces whose points are pushed in or out a little, then the whole shape leans."""
+    out = []
+    for i in range(len(c)):
+        (x1, y1), (x2, y2) = c[i], c[(i + 1) % len(c)]
+        dx, dy = x2 - x1, y2 - y1
+        n = (dx * dx + dy * dy) ** 0.5
+        pieces = max(1, int(n / 1.5))
+        out.append((x1, y1))
+        for k in range(1, pieces):
+            t = k / pieces
+            push = (_noise(seed + i, k) - 0.5) * 0.7
+            out.append((x1 + dx * t - dy / n * push, y1 + dy * t + dx / n * push))
+    return [(x + BRUSH_SLANT * y, y) for x, y in out]
+
+
+def build_glyph(spec, mode):
     contours = orient(parse(spec))
+    if mode == "brush":
+        return [brushed(inset(c, -BRUSH_BOLD), 3 * j + 1) for j, c in enumerate(contours)]  # fatter strokes, then rough and lean
+    title = mode == "title"
     if title:
         extra = marks(contours)
         contours = contours + [inset(c, OUTLINE)[::-1] for c in contours] + [m if area(m) < 0 else m[::-1] for m in extra]
@@ -216,17 +245,17 @@ def checksum(data):
     return sum(struct.unpack(">%dI" % (len(data) // 4), data)) & 0xFFFFFFFF
 
 
-def build(family, title):
+def build(family, mode):
     # glyph 0 = missing-character box, glyph 1 = space
     box = glyf_entry(orient(parse("0,0 0,14 8,14 8,0|1,1 7,1 7,13 1,13")))
     glyphs = [(box, int(9.6 * UNIT)), ((b"", (0, 0, 0, 0), 0, 0), int(SPACE_ADVANCE * UNIT))]
     mapping = {32: 1, 160: 1}
     for ch, spec in GLYPHS.items():
-        width = max(x for c in parse(spec) for x, _ in c)
+        width = max(x for c in parse(spec) for x, _ in c) + (1.2 if mode == "brush" else 0)
         mapping[ord(ch)] = len(glyphs)
         if ch.isalpha():
             mapping[ord(ch.lower())] = len(glyphs)
-        glyphs.append((glyf_entry(build_glyph(spec, title)), int(round((width + 2 * BEARING) * UNIT))))
+        glyphs.append((glyf_entry(build_glyph(spec, mode)), int(round((width + 2 * BEARING) * UNIT))))
 
     missing = [c for c in string.printable[:95] if ord(c) not in mapping]
     assert not missing, "no glyph for %r" % missing
@@ -285,5 +314,6 @@ def build(family, title):
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    build("PressureTech Solid", False)
-    build("PressureTech Title", True)
+    build("PressureTech Solid", "solid")
+    build("PressureTech Title", "title")
+    build("PressureTech Brush", "brush")

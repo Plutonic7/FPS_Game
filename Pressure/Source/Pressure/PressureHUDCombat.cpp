@@ -404,7 +404,7 @@ void APressureHUD::DrawBrushStrokes(float TitleX, float TitleY, float W, int32 R
 	// ordered by the rank that unlocks them. The "boil" re-rolls the ragged edges ~10x a second, like hand-drawn animation.
 	struct FStroke { float Cx, Cy, Len, Thick, Angle; int32 MinRank; int32 Ink; }; // Ink: 0 base red, 1 rank accent, 2 dark, 3 hot core
 	static const FStroke Strokes[8] = {
-		{ 0.00f,   4.f, 0.90f, 16.f,  -4.f, 0, 2 },
+		{ 0.00f,   4.f, 0.90f, 16.f,  -4.f, 1, 2 },
 		{ 0.10f, -10.f, 0.80f, 22.f,  -9.f, 1, 0 },
 		{ -0.05f, 8.f, 1.00f, 30.f, -14.f, 2, 1 },
 		{ 0.20f, -22.f, 0.60f, 14.f, -20.f, 2, 0 },
@@ -495,17 +495,19 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	// The brush mass behind the title, cut from the mockup: bigger and denser as the rank climbs.
 	{
 		if (!HudGoldArt) { HudGoldArt = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudTitle.T_HudTitle")); }
-		if (HudGoldArt)
+		const float PlateAlpha[] = { 0.f, 0.5f, 0.7f, 0.85f, 1.f }; // nothing at D
+		if (HudGoldArt && Rank > 0)
 		{
 			const float K2 = S(670.f) * (0.85f + 0.04f * Rank) / 582.f;
 			const float PlateRight = FMath::Max(Canvas->ClipX - S(244.f) + 212.f * K2, Canvas->ClipX + S(6.f)); // the title sits 212 px left of the plate edge, 100 px down
-			DrawTexture(HudGoldArt, PlateRight - 582.f * K2, FMath::Min(TitleY - 100.f * K2, 0.f), 582.f * K2, 250.f * K2, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 1.f, 1.f, 0.55f + 0.1125f * Rank), BLEND_Translucent);
+			DrawTexture(HudGoldArt, PlateRight - 582.f * K2, FMath::Min(TitleY - 100.f * K2, 0.f), 582.f * K2, 250.f * K2, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 1.f, 1.f, PlateAlpha[FMath::Clamp(Rank, 0, 4)]), BLEND_Translucent);
 		}
 	}
 	DrawBrushStrokes(TitleX, TitleY, W, Rank, bCalm);
 	const FVector2D Shake = !bCalm && Rank >= 1
 		? FVector2D(FMath::Sin(Time * 71.3f), FMath::Cos(Time * 57.1f)) * S(0.8f) * Rank : FVector2D::ZeroVector;
 
+	bBrushFont = true; // every word in the title block is set in the brush weight, as in the user's BURSTING mockup
 	if (bFinisher)
 	{
 		const float Age = Time - FinisherTime;
@@ -565,6 +567,8 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale, Color, 0, Slam, S(4.f), Rank >= 2);
 		BigText(Rest, Left + FirstW, CentreY, Size, Rank == 2 ? HudRed : Color, 0, Slam, S(4.f), Rank >= 2); // B: red word after the violet letter, as drawn
 	}
+
+	bBrushFont = false;
 
 	// ---- one bar: the rank charge fills it, and the time (or head start) left burns it away from the right edge
 	const float BarY = Y + S(100.f);
@@ -954,6 +958,7 @@ void APressureHUD::DrawVitals()
 	const bool bCalm = Calm();
 	DrawDamageFlash(Health / MaxHealth);
 	if (!HudChrome) { HudChrome = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudPlate.T_HudPlate")); }
+	if (!HudPlateRed) { HudPlateRed = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudPlateRed.T_HudPlateRed")); }
 	// Long brush streaks on the left edge and the bottom right corner, cut from the mockup: always there, behind everything.
 	// Brush strokes on the left edge and the bottom right corner, cut from the mockups: none at D, one more at each step up, six at S.
 	{
@@ -1001,18 +1006,18 @@ void APressureHUD::DrawVitals()
 		const FVector2D d = Origin + FVector2D(x, y) * K - Pivot;
 		return Pivot + FVector2D(d.X * Cs - d.Y * Sn, d.X * Sn + d.Y * Cs);
 	};
-	auto Strip = [&](float v0, float v1, const FVector2D& Offset)
+	auto Strip = [&](UTexture2D* Tex, float v0, float v1, const FVector2D& Offset, const FLinearColor& Tint)
 	{
-		if (!HudChrome || !HudChrome->GetResource())
+		if (!Tex || !Tex->GetResource())
 		{
 			return;
 		}
 		const FVector2D A = P(TexX0, v0 * TexH) + Offset, B = P(ImgW, v0 * TexH) + Offset, C = P(ImgW, v1 * TexH) + Offset, D = P(TexX0, v1 * TexH) + Offset;
-		FCanvasTriangleItem One(A, B, C, FVector2D(0.f, v0), FVector2D(1.f, v0), FVector2D(1.f, v1), HudChrome->GetResource());
-		FCanvasTriangleItem Two(A, C, D, FVector2D(0.f, v0), FVector2D(1.f, v1), FVector2D(0.f, v1), HudChrome->GetResource());
+		FCanvasTriangleItem One(A, B, C, FVector2D(0.f, v0), FVector2D(1.f, v0), FVector2D(1.f, v1), Tex->GetResource());
+		FCanvasTriangleItem Two(A, C, D, FVector2D(0.f, v0), FVector2D(1.f, v1), FVector2D(0.f, v1), Tex->GetResource());
 		for (FCanvasTriangleItem* Half : { &One, &Two })
 		{
-			Half->SetColor(FLinearColor::White);
+			Half->SetColor(Tint);
 			Half->BlendMode = SE_BLEND_Translucent;
 			Canvas->DrawItem(*Half);
 		}
@@ -1027,9 +1032,16 @@ void APressureHUD::DrawVitals()
 	const float Thin = FMath::Max(1.f, S(1.5f));
 	const FLinearColor Orange(1.f, 0.55f, 0.05f);
 	// The plate in three bands so the health row (the middle one) can shake on its own.
-	Strip(0.f, 92.f / TexH, FVector2D::ZeroVector);
-	Strip(92.f / TexH, 148.f / TexH, HealthShake);
-	Strip(148.f / TexH, 1.f, FVector2D::ZeroVector);
+	const float RedAlpha[] = { 0.f, 0.35f, 0.6f, 0.8f, 1.f }; // the red splatter around the panel: none at D, more with every rank
+	const float Splat = RedAlpha[FMath::Clamp(Combo.Rank, 0, 4)];
+	VitalsSplat = bCalm ? Splat : FMath::FInterpTo(VitalsSplat, Splat, GetWorld()->GetDeltaSeconds(), 5.f);
+	for (UTexture2D* Layer : { HudChrome.Get(), HudPlateRed.Get() })
+	{
+		const FLinearColor Tint(1.f, 1.f, 1.f, Layer == HudChrome ? 1.f : VitalsSplat);
+		Strip(Layer, 0.f, 92.f / TexH, FVector2D::ZeroVector, Tint);
+		Strip(Layer, 92.f / TexH, 148.f / TexH, HealthShake, Tint);
+		Strip(Layer, 148.f / TexH, 1.f, FVector2D::ZeroVector, Tint);
+	}
 
 	// ---- seven weapon slots
 	const float SlotX[] = { 110.f, 190.f, 270.f, 345.f, 418.f, 490.f, 565.f };

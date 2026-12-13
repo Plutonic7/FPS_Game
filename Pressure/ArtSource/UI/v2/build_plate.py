@@ -37,9 +37,15 @@ alpha = t * t * (3 - 2 * t)
 ys, xs = np.mgrid[0:alpha.shape[0], 0:alpha.shape[1]]
 edge = np.minimum(alpha.shape[1] - 1 - xs, ys) / 18.0  # soft top and right; the left and bottom run off screen
 alpha = alpha * np.clip(edge, 0, 1)  # soft borders: the cut must not show as a box
-out = np.dstack([np.clip(clean, 0, 255), alpha * 255]).astype(np.uint8)
-Image.fromarray(out, "RGBA").save(os.path.join(HERE, "..", "T_HudPlate.png"))
+# Split the bright red splatter from the panel: the panel (T_HudPlate) is always drawn, the splatter (T_HudPlateRed) only as the rank climbs.
+# The health blocks, the three ability bars/icons and the slot highlight stay on the panel.
+keep = box(295, 95, 610, 143) | box(55, 158, 235, 207) | box(255, 153, 435, 202) | box(440, 148, 605, 202)
+red = np.clip((R - 140.0) / 60.0, 0, 1) * np.clip((120.0 - G) / 80.0, 0, 1) * (~keep)
+red = ndimage.gaussian_filter(red.astype(np.float32), 0.6)
+rgb = np.clip(clean, 0, 255)
+Image.fromarray(np.dstack([rgb, alpha * (1 - red) * 255]).astype(np.uint8), "RGBA").save(os.path.join(HERE, "..", "T_HudPlate.png"))
+Image.fromarray(np.dstack([rgb, alpha * red * 255]).astype(np.uint8), "RGBA").save(os.path.join(HERE, "..", "T_HudPlateRed.png"))
 bg = np.zeros_like(clean) + np.array([60, 60, 60], np.float32)
-prev = clean * alpha[..., None] + bg * (1 - alpha[..., None])
-Image.fromarray(prev.astype(np.uint8)).resize((1200, 476)).save(os.path.join(HERE, "preview_plate.png"))
+prev = rgb * (alpha * (1 - red))[..., None] + bg * (1 - (alpha * (1 - red))[..., None])
+Image.fromarray(prev.astype(np.uint8)).resize((1260, 558)).save(os.path.join(HERE, "preview_plate.png"))
 print("wall", wall)
