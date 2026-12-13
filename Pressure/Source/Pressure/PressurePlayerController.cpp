@@ -136,7 +136,11 @@ void APressurePlayerController::PlayerTick(float DeltaTime)
 		for (int32 Unit = 3; Unit <= 15; Unit += 3)
 		{
 			DrawDebugCircle(GetWorld(), Feet, Unit * 100.f, 96, FColor(40, 120, 255), false, 0.f, 0, 3.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
-			DrawDebugString(GetWorld(), Feet + FVector(Unit * 100.f, 0.f, 10.f), FString::Printf(TEXT("%d"), Unit), nullptr, FColor(90, 160, 255), 0.f, true, 1.5f);
+			for (int32 Quarter = 0; Quarter < 4; ++Quarter) // a label every 90 degrees, like a compass
+			{
+				const FVector Out = FRotator(0.f, 90.f * Quarter, 0.f).Vector();
+				DrawDebugString(GetWorld(), Feet + Out * Unit * 100.f + FVector(0.f, 0.f, 10.f), FString::Printf(TEXT("%d"), Unit), nullptr, FColor(90, 160, 255), 0.f, true, 1.5f);
+			}
 		}
 	}
 	APressureCharacter* Dead = Cast<APressureCharacter>(GetPawn());

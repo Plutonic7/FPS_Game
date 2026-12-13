@@ -147,6 +147,7 @@ void APressureCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			EnhancedInputComponent->BindAction(PC->GetSlideAction(), ETriggerEvent::Completed, this, &APressureCharacter::SlideReleased);
 			EnhancedInputComponent->BindAction(PC->GetDashAction(), ETriggerEvent::Started, this, &APressureCharacter::DashPressed);
 			EnhancedInputComponent->BindAction(PC->GetGrappleAction(), ETriggerEvent::Started, this, &APressureCharacter::GrapplePressed);
+			EnhancedInputComponent->BindAction(PC->GetGrappleAction(), ETriggerEvent::Completed, this, &APressureCharacter::GrappleReleased);
 			EnhancedInputComponent->BindAction(PC->GetAttackAction(), ETriggerEvent::Started, this, &APressureCharacter::AttackPressed);
 			EnhancedInputComponent->BindAction(PC->GetAttackAction(), ETriggerEvent::Completed, this, &APressureCharacter::AttackReleased);
 			EnhancedInputComponent->BindAction(PC->GetWeaponAction(0), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<0>);
@@ -521,6 +522,15 @@ void APressureCharacter::GrapplePressed()
 			}
 		}
 		PressureMovement->RequestGrapple();
+	}
+}
+
+void APressureCharacter::GrappleReleased()
+{
+	const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+	if (UPressureMovementComponent* PressureMovement = GetPressureMovement(); Settings && Settings->bHoldToGrapple && PressureMovement && PressureMovement->IsGrappling())
+	{
+		PressureMovement->RequestGrapple(); // hold mode: letting go of the key lets go of the rope
 	}
 }
 
@@ -968,6 +978,12 @@ void APressureCharacter::DoJumpEnd()
 
 void APressureCharacter::LaunchCharacter(FVector LaunchVelocity, bool bXYOverride, bool bZOverride)
 {
+	if (!bOwnLaunch) // jump pads: 25% higher, 5% shorter (Quinn 2026-12-13)
+	{
+		LaunchVelocity.X *= 0.95f;
+		LaunchVelocity.Y *= 0.95f;
+		LaunchVelocity.Z *= 1.25f;
+	}
 	Super::LaunchCharacter(LaunchVelocity, bXYOverride, bZOverride);
 	if (HasAuthority() && GetCombo()) { GetCombo()->NoteLaunched(); }
 	if (bOwnLaunch)

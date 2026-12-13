@@ -768,7 +768,7 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 	if (Combo.Rank == 1 && !Combo.bTree)
 	{
 		const float Pulse = Calm() ? 1.f : 0.65f + 0.35f * FMath::Sin(Time * 2.f * PI * 2.f);
-		Text(TEXT("USE A WEAPON TO CONTINUE THE COMBO"), Center.X, Center.Y + S(95.f), S(20.f), HudWithAlpha(HudWhite, Pulse), 1, true);
+		Text(TEXT("HIT AN ENEMY TO CONTINUE THE COMBO"), Center.X, Center.Y + S(95.f), S(20.f), HudWithAlpha(HudWhite, Pulse), 1, true);
 	}
 
 	// A wall run is possible: steer along the wall. Shows on the wall's side, the bar fills as you close in.
@@ -1244,11 +1244,11 @@ void APressureHUD::DrawVitals()
 	const float Ready = Move->GrappleCooldown > 0.f ? 1.f - FMath::Clamp(Remaining / Move->GrappleCooldown, 0.f, 1.f) : 1.f;
 	Panel(Frame(568.f, 600.f, 118.f, 180.f, 10.f, 5.f));
 	{
-		const float y0 = 126.f, y1 = 172.f, Lean = 7.2f; // matches the box's lean (+1.5 degrees)
+		const float y0 = 126.f, y1 = 172.f, Lean = 8.45f; // the box's lean plus 3 degrees in all
 		auto At = [&](float x, float y) { return P(x + Lean * (y1 - y) / (y1 - y0), y); };
 		const float yf = y1 - (y1 - y0) * Ready;
-		Quad(At(576.f, y0), At(590.f, y0), At(590.f, y1), At(576.f, y1), BarDark);
-		Quad(At(576.f, yf), At(590.f, yf), At(590.f, y1), At(576.f, y1), Ready >= 1.f ? FLinearColor(0.6f, 0.1f, 1.f) : FLinearColor(0.35f, 0.06f, 0.6f));
+		Quad(At(577.8f, y0), At(591.8f, y0), At(591.8f, y1), At(577.8f, y1), BarDark); // centred in its box
+		Quad(At(577.8f, yf), At(591.8f, yf), At(591.8f, y1), At(577.8f, y1), Ready >= 1.f ? FLinearColor(0.6f, 0.1f, 1.f) : FLinearColor(0.35f, 0.06f, 0.6f));
 	}
 	Icon(1, 606.f, 124.f, 34.f, Ready >= 1.f ? FLinearColor::White : FLinearColor(1.f, 1.f, 1.f, 0.4f));
 	{

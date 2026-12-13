@@ -251,7 +251,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="CentimetersPerSecond"))
 	float HomingDashSpeed = 2600.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash")
-	float HomingBounceScale = 0.5f;
+	float HomingBounceScale = 0.575f; // +15% (Quinn 2026-12-13)
 	TWeakObjectPtr<const AActor> DashChase;
 	float DashChaseTime = 0.f;
 	void UpdateDashChase(float DeltaSeconds);
@@ -276,7 +276,7 @@ public:
 
 	/** How far the hook reaches (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
-	float GrappleRange = 2800.f; // 3500 - 20% (Quinn 2026-12-12)
+	float GrappleRange = 1500.f; // 15 units (Quinn 2026-12-13)
 
 	/** Pull toward the hook (cm/s^2). Stronger than gravity, so you can swing and slingshot. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
@@ -284,7 +284,7 @@ public:
 
 	/** The pull stops adding speed above this (momentum you already have is kept). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple", meta=(Units="CentimetersPerSecond"))
-	float GrappleMaxSpeed = 1150.f;
+	float GrappleMaxSpeed = 977.5f; // 1150 - 15% (Quinn 2026-12-13)
 
 	/** The hook lets go on its own after this long. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple", meta=(Units="Seconds"))
@@ -585,6 +585,10 @@ private:
 	bool bWantsToGrapple = false;
 
 	FGrappleState Grapple;
+	/** Set when a grapple lets go; cleared on landing. Your next wall bounce in this window is 30% slower. */
+	bool bGrappleAir = false;
+	/** World time the last grapple let go: the floor skates 35% harder for a few seconds after. */
+	float GrappleEndTime = -1000.f;
 	FMantleState Mantle;
 	FMonkeyBarState Bar;
 

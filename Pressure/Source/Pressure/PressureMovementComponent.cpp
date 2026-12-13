@@ -169,7 +169,7 @@ namespace
 	const FCollisionObjectQueryParams WorldGeometry(ECC_TO_BITFIELD(ECC_WorldStatic) | ECC_TO_BITFIELD(ECC_WorldDynamic));
 
 	/** Walls steeper than this count for wall running / wall jumping (|normal.Z| below it). */
-	constexpr float MaxWallNormalZ = 0.3f;
+	constexpr float MaxWallNormalZ = 0.2588f; // cos 75 degrees: at 75 and steeper, a wall ride has priority
 }
 
 UPressureMovementComponent::UPressureMovementComponent()
@@ -591,7 +591,9 @@ void UPressureMovementComponent::CalcVelocity(float DeltaTime, float Friction, b
 		// timer, so client and server always agree without another saved-move field.
 		const bool bOverspeed = MovementMode == MOVE_Walking
 			&& Velocity.SizeSquared2D() > FMath::Square(GetMaxSpeed() * 1.05f);
-		const float Scale = bDashCarries ? 0.f : (bOverspeed ? OverspeedFrictionScale : 1.f);
+		// After a grapple the floor bites 35% harder while you skate (Quinn 2026-12-13).
+		const float SkateScale = GetWorld()->GetTimeSeconds() - GrappleEndTime < 6.f ? 1.35f : 1.f;
+		const float Scale = bDashCarries ? 0.f : (bOverspeed ? OverspeedFrictionScale * SkateScale : 1.f);
 		Super::CalcVelocity(DeltaTime, Friction * Scale, bFluid, BrakingDeceleration * Scale);
 		return;
 	}
@@ -798,6 +800,7 @@ bool UPressureMovementComponent::DoJump(bool bReplayingMoves, float DeltaTime)
 	{
 		// Wall bounce: drop any velocity into the wall, then kick away from it and a little up.
 		Velocity = WallBounceVelocity(Velocity, WallNormal, WallJumpOffSpeed, WallJumpUpSpeed);
+		if (bGrappleAir) { Velocity.X *= 0.7f; Velocity.Y *= 0.7f; bGrappleAir = false; } // 30% slower off a wall after a grapple
 
 		// A wall jump doesn't use up the double jump: CheckJumpInput adds 1 after we return.
 		CharacterOwner->JumpCurrentCount = 0;
@@ -807,6 +810,7 @@ bool UPressureMovementComponent::DoJump(bool bReplayingMoves, float DeltaTime)
 
 void UPressureMovementComponent::ProcessLanded(const FHitResult& Hit, float remainingTime, int32 Iterations)
 {
+	bGrappleAir = false;
 	const bool bHop = bHoldToBunnyHop && bWantsToHop;
 	const bool bSlideHop = !bHop && bWantsToSlide && Velocity.SizeSquared2D() >= FMath::Square(MinSlideEnterSpeed);
 
@@ -1235,10 +1239,15 @@ void UPressureMovementComponent::UpdateDashChase(float DeltaSeconds)
 	const FVector Aim(Origin.X, Origin.Y, Origin.Z - Extent.Z + CapsuleHalfHeight());
 	const FVector To = Aim - Loc;
 	DashChaseTime -= DeltaSeconds;
-	if (To.Size() < GrappleReleaseDistance || DashChaseTime <= 0.f || !PressureCombat::IsAlive(Target))
+	// Touching them anywhere counts (landing on a head too), not only reaching the feet point (Quinn 2026-12-13).
+	const bool bTouch = FVector::Dist2D(Loc, Origin) < FMath::Max(Extent.X, Extent.Y) + CapsuleRadius() + 40.f
+		&& Loc.Z > Origin.Z - Extent.Z - CapsuleHalfHeight() && Loc.Z < Origin.Z + Extent.Z + CapsuleHalfHeight() + 60.f;
+	const bool bArrived = To.Size() < GrappleReleaseDistance || bTouch;
+	if (bArrived || DashChaseTime <= 0.f || !PressureCombat::IsAlive(Target))
 	{
-		if (To.Size() < GrappleReleaseDistance)
+		if (bArrived)
 		{
+			ClearGrappleCooldown(); // the dash hit: the grapple is back
 			FVector Away = -To.GetSafeNormal2D();
 			if (Away.IsNearlyZero()) { Away = -UpdatedComponent->GetForwardVector().GetSafeNormal2D(); }
 			Velocity = Away * GrappleBounceAway * HomingBounceScale + FVector::UpVector * GrappleBounceUp * HomingBounceScale;
@@ -1293,6 +1302,14 @@ void UPressureMovementComponent::PerformDash()
 		Velocity.Y = Horizontal.Y;
 	}
 	DashTimeRemaining = DashDuration;
+
+	// Dashing with jump held on a slope over 20 degrees: bhop out of it instead of sticking to it (Quinn 2026-12-13).
+	if (IsMovingOnGround() && bHoldToBunnyHop && bWantsToHop && CurrentFloor.IsWalkableFloor() && CurrentFloor.HitResult.ImpactNormal.Z < FMath::Cos(FMath::DegreesToRadians(20.f)))
+	{
+		Velocity = HopVelocity(Velocity, CurrentFloor.HitResult.ImpactNormal, JumpZVelocity);
+		CharacterOwner->JumpCurrentCount = 1;
+		SetMovementMode(MOVE_Falling);
+	}
 
 	// Dashing off a wall leaves the wall run (the wall run would otherwise flatten the dash
 	// onto the wall's surface), and dashing off a monkey bar lets go of it.
@@ -1489,7 +1506,9 @@ bool UPressureMovementComponent::FindGrappleTarget(FHitResult& OutHit, bool* bOu
 		&& PressureCombat::IsEnemy(CharacterOwner, Body.GetActor()) && PressureCombat::IsAlive(Body.GetActor()))
 	{
 		OutHit = Body;
-		OutHit.ImpactPoint = Body.GetActor()->GetActorLocation();
+		FVector Origin, Extent;
+		Body.GetActor()->GetActorBounds(true, Origin, Extent);
+		OutHit.ImpactPoint = Origin; // the belt: the middle of the body, not the feet
 		if (bOutEnemy) { *bOutEnemy = true; }
 		return true;
 	}
@@ -1504,6 +1523,8 @@ void UPressureMovementComponent::ReleaseGrapple()
 		Grapple.bEnemy = false;
 		Grapple.TimeRemaining = 0.f;
 		Grapple.CooldownRemaining = GrappleCooldown;
+		bGrappleAir = true;
+		GrappleEndTime = GetWorld()->GetTimeSeconds();
 	}
 }
 
@@ -1544,7 +1565,11 @@ void UPressureMovementComponent::UpdateGrapple(float DeltaSeconds)
 	const FVector Location = UpdatedComponent->GetComponentLocation();
 	const FVector ToAnchor = Grapple.Anchor - Location;
 	const float Distance = ToAnchor.Size();
-	if (CharacterOwner->bPressedJump || Grapple.TimeRemaining <= 0.f || Distance < GrappleReleaseDistance)
+	// Space no longer lets go (press the grapple key again); looking more than 65 degrees away from the hook does. Your speed is kept either way.
+	const AController* Looker = CharacterOwner->GetController();
+	const FVector LookDir = (Looker ? Looker->GetControlRotation() : CharacterOwner->GetActorRotation()).Vector();
+	const bool bLookedAway = FVector::DotProduct(LookDir, ToAnchor.GetSafeNormal()) < FMath::Cos(FMath::DegreesToRadians(65.f));
+	if (bLookedAway || Grapple.TimeRemaining <= 0.f || Distance < GrappleReleaseDistance)
 	{
 		if (Grapple.bEnemy && Distance < GrappleReleaseDistance)
 		{

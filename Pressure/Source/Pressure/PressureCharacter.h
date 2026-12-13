@@ -120,6 +120,7 @@ protected:
 
 	/** Grapple key: fire the hook, or let go */
 	void GrapplePressed();
+	void GrappleReleased();
 
 	/** The grapple rope everyone sees (a thin stretched cylinder; no asset needed). */
 	UPROPERTY(VisibleAnywhere, Category="Pressure|Grapple")

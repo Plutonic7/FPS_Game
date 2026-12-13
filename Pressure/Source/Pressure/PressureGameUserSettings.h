@@ -90,6 +90,7 @@ public:
 	UPROPERTY(Config) float FieldOfView;
 	UPROPERTY(Config) bool bHoldToBunnyHop;
 	UPROPERTY(Config) bool bToggleSlide;
+	UPROPERTY(Config) bool bHoldToGrapple; // false: press to fire and press again to let go; true: held, let go on release
 	UPROPERTY(Config) bool bCameraTilt;
 	UPROPERTY(Config) bool bShowSpeedometer;
 	UPROPERTY(Config) bool bShowFPS;

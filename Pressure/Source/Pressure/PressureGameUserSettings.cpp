@@ -48,6 +48,7 @@ void UPressureGameUserSettings::ResetPressureSettings()
 	FieldOfView = 120.f;
 	bHoldToBunnyHop = true;
 	bToggleSlide = false;
+	bHoldToGrapple = false;
 	bCameraTilt = true;
 	bShowSpeedometer = true;
 	bShowFPS = false;

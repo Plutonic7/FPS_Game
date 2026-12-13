@@ -22,7 +22,7 @@ struct FPressureRules
 	static bool LitForStrike(int32 LitAtFire, bool bLitNow) { return LitAtFire >= 0 ? LitAtFire == 1 : bLitNow; }
 	static constexpr float HitPenalty = 1.f;
 
-	static constexpr float HeadStartTime = 10.f;
+	static constexpr float HeadStartTime = 8.f; // 10 -> 8 (Quinn 2026-12-13): C with no weapon damage resets after 8 s
 	static constexpr float MovePointsPerSecond = 15.f;
 	static constexpr float LongRange = 2000.f;
 	static constexpr float GrappleStepRange = 1500.f;
@@ -122,7 +122,7 @@ struct FPressureRules
 	{
 		switch (Kind)
 		{
-		case EPressureMoveKind::DoubleJump: return 0.5f;
+		case EPressureMoveKind::DoubleJump: return 20.f / MovePointsPerSecond; // +20 score
 		case EPressureMoveKind::Dash:
 		case EPressureMoveKind::JumpPad:
 		case EPressureMoveKind::Mantle:     return 1.f;
@@ -133,7 +133,7 @@ struct FPressureRules
 	}
 	static const TCHAR* MoveWord(EPressureMoveKind Kind)
 	{
-		static const TCHAR* Words[] = { TEXT("WALL RUN"), TEXT("SLIDE"), TEXT("GRAPPLE"), TEXT("DOUBLE JUMP"), TEXT("DASH"), TEXT("MANTLE"), TEXT("WALL BOUNCE"), TEXT("SLIDE HOP"), TEXT("MOMENTUM"), TEXT("JUMP PAD") };
+		static const TCHAR* Words[] = { TEXT("WALL RUN"), TEXT("SLIDE"), TEXT("GRAPPLE"), TEXT("DOUBLE JUMP (+20)"), TEXT("DASH"), TEXT("MANTLE"), TEXT("WALL BOUNCE"), TEXT("SLIDE HOP"), TEXT("MOMENTUM"), TEXT("JUMP PAD") };
 		return Words[static_cast<int32>(Kind)];
 	}
 	/** Speed pays from 1000 (nothing) up to 1600 (the full wall-run rate); only horizontal speed counts. */

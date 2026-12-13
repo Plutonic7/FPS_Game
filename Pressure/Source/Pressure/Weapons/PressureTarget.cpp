@@ -129,6 +129,7 @@ float APressureTarget::TakeDamage(float Amount, FDamageEvent const& Event, ACont
 	if (HasAuthority() && Actual > 0.f)
 	{
 		LastDamage = Actual;
+		SinceDamaged = 0.f;
 		++Hits;
 		OnRep_Hits();
 		Health = FMath::Max(0.f, Health - Actual);
@@ -243,6 +244,11 @@ void APressureTarget::OnRep_Hits()
 void APressureTarget::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (HasAuthority() && !IsDown() && Health < 350.f && (SinceDamaged += DeltaSeconds) >= 7.f)
+	{
+		Health = 350.f;
+		OnRep_Health();
+	}
 	if (ThrowAge < ThrowTime)
 	{
 		// Overarm: wind back, whip forward past straight down at the release, settle back to hanging.

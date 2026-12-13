@@ -48,6 +48,7 @@ private:
 	void Paint(bool bFlash);
 
 	UPROPERTY(ReplicatedUsing=OnRep_Health) float Health = 350.f;
+	float SinceDamaged = 0.f; // server: a dummy nobody hits for 7 s is healed to full
 
 	UPROPERTY(ReplicatedUsing=OnRep_Shooting) bool bShooting = false;
 	UPROPERTY(Replicated) float LastDamage = 0.f;
