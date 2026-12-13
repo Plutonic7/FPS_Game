@@ -9,6 +9,7 @@
 #include "PressureHUD.h"
 #include "PressureShipRules.h"
 #include "PressureCharacter.h"
+#include "Weapons/PressureArsenalComponent.h"
 #include "Weapons/PressureStation.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
@@ -109,6 +110,8 @@ void APressurePlayerController::SetupInputComponent()
 
 	InputComponent->BindKey(EKeys::F7, IE_Pressed, this, &APressurePlayerController::DebugHurt); // debug: take 20 damage
 	InputComponent->BindKey(EKeys::F3, IE_Pressed, this, &APressurePlayerController::ToggleThirdPerson); // debug camera
+	// shortcut: F is fixed, not in the rebind list; add an Inspect action to UPressureGameUserSettings if players ask to move it.
+	InputComponent->BindKey(EKeys::F, IE_Pressed, this, &APressurePlayerController::Inspect).bConsumeInput = false;
 
 	// Ship hub keys. Non-consuming, so Space still jumps.
 	for (const FKey& Key : { EKeys::E, EKeys::Gamepad_FaceButton_Top })
@@ -339,6 +342,14 @@ void APressurePlayerController::ReturnToShip()
 	else
 	{
 		ClientTravel(Ship, TRAVEL_Absolute); // a guest leaves on their own
+	}
+}
+
+void APressurePlayerController::Inspect()
+{
+	if (const APressureCharacter* Me = Cast<APressureCharacter>(GetPawn()); Me && Me->GetArsenal())
+	{
+		Me->GetArsenal()->InspectPressed();
 	}
 }
 

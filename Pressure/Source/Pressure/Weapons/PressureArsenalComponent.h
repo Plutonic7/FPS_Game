@@ -55,6 +55,8 @@ public:
 	void FireReleased() { bTriggerHeld = false; }
 	/** V: parry, else smack the axe, else parry the coin, else swing. */
 	void ShotoPressed();
+	/** F: look the held weapon over (cosmetic, everyone sees it). Shooting or switching ends it. */
+	void InspectPressed();
 	/** Where the blade (base and tip, in camera space) has been over the last moments of a melee swing: the HUD draws the trail from this. */
 	struct FBladeSample { FVector Base; FVector Tip; float Time; };
 	const TArray<FBladeSample>& GetBladeTrail() const { return BladeTrail; }
@@ -87,6 +89,9 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerCoinChoose(bool bParry, FVector_NetQuantizeNormal Dir);
 
+	/** The debug third-person camera (F3) shows you the weapon other players see in your hand. */
+	void SetOwnerSeesBody(bool bSee);
+
 private:
 	APressureCharacter* Character() const;
 	void Equip(EPressureWeapon W);
@@ -99,6 +104,7 @@ private:
 	void ServerNail();
 	void ShowWeapon();
 	void SendCharges();
+	void CancelInspect() { InspectStart = -10.f; }
 
 	UFUNCTION()
 	void OnRep_Current();
@@ -120,6 +126,10 @@ private:
 	/** The parry cue: heard flat by the parrier (rising with a chain of perfect ones), from the shot by everyone else. */
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastParried(bool bPerfect, int32 Chain, FVector_NetQuantize Where);
+	UFUNCTION(Server, Unreliable)
+	void ServerInspect();
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastInspect();
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastBlood(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, float Damage, bool bKill);
 
@@ -165,6 +175,11 @@ private:
 	FTransform BackRelative;   // where it rests, relative to its bone
 	float BodyDrawStart = -10.f; // when the body last began drawing it
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BodyBlock;   // what opponents see
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> InspectHand; // your free hand during an inspect
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> InspectBall; // the kusarigama ball it tosses
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BodyBall;    // ...as others see it
+	float InspectStart = -10.f;
+	EPressureWeapon InspectWeapon = EPressureWeapon::Count;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> SickleView;  // the kusarigama's sickle, thrown out on its chain
 	UPROPERTY(Transient) TObjectPtr<class UInstancedStaticMeshComponent> ChainView; // the chain from your hand to the sickle: a row of black links
 	UPROPERTY(Transient) TObjectPtr<class UInstancedStaticMeshComponent> ChainGold; // ...with a gold link every fourth

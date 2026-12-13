@@ -19,6 +19,7 @@
 #include "Misc/PackageName.h"
 #include "Sound/SoundBase.h"
 #include "Net/UnrealNetwork.h"
+#include "PressureBodyMesh.h"
 #include "PressureCharacter.h"
 #include "PressureMovementComponent.h"
 #include "PressureGameUserSettings.h"
@@ -167,6 +168,27 @@ void UPressureArsenalComponent::BeginPlay()
 	ShotoHand->SetHiddenInGame(true);
 	if (UStaticMesh* Glove = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/LeftHand/SM_LeftHand_Rough"))) { ShotoHand->SetStaticMesh(Glove); }
 	else { ShotoHand->SetVisibility(false); }
+	// F inspect: your free hand comes up (the same glove as the Shoto draw) and, for the kusarigama, a ball it tosses.
+	InspectHand = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
+	InspectHand->SetOnlyOwnerSee(true);
+	InspectHand->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+	InspectHand->SetHiddenInGame(true);
+	if (ShotoHand) { InspectHand->SetStaticMesh(ShotoHand->GetStaticMesh()); }
+	UStaticMesh* BallMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	UMaterialInterface* Gold = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Weapons/Materials/MI_Weapon_GoldGlow"));
+	InspectBall = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
+	InspectBall->SetOnlyOwnerSee(true);
+	InspectBall->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+	InspectBall->SetHiddenInGame(true);
+	InspectBall->SetStaticMesh(BallMesh);
+	InspectBall->SetRelativeScale3D(FVector(0.035f));
+	BodyBall = MakeBlock(Body, NAME_None);
+	BodyBall->SetOwnerNoSee(true);
+	BodyBall->SetHiddenInGame(true);
+	BodyBall->SetStaticMesh(BallMesh);
+	BodyBall->SetUsingAbsoluteLocation(true);
+	BodyBall->SetWorldScale3D(FVector(0.09f));
+	if (Gold) { InspectBall->SetMaterial(0, Gold); BodyBall->SetMaterial(0, Gold); }
 	// Every character carries the Shoto on the back, handle over the right shoulder, point to the left hip. Others see it; you don't.
 	if (UStaticMesh* Katana = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/Shoto/SM_Shoto_Rough")))
 	{
@@ -233,6 +255,13 @@ void UPressureArsenalComponent::BeginPlay()
 	ShowWeapon();
 }
 
+void UPressureArsenalComponent::SetOwnerSeesBody(bool bSee)
+{
+	if (BodyBlock) { BodyBlock->SetOwnerNoSee(!bSee); }
+	if (BodyModule) { BodyModule->SetOwnerNoSee(!bSee); }
+	if (BodyBall) { BodyBall->SetOwnerNoSee(!bSee); }
+}
+
 void UPressureArsenalComponent::ShowWeapon()
 {
 	if (!BodyModule || Switch.Weapon >= EPressureWeapon::Count)
@@ -246,9 +275,15 @@ void UPressureArsenalComponent::ShowWeapon()
 	// Other players see it in the matching hand.
 	{
 		USkeletalMeshComponent* Mesh = Character()->GetMesh();
-		const FName HandBone = FPressureArsenalRules::Hand(Switch.Weapon) < 0 ? PressureSockets::OrBone(Mesh, TEXT("arm_module_l"), TEXT("lowerarm_l")) : PressureSockets::OrBone(Mesh, PressureSockets::ArmModule, TEXT("lowerarm_r"));
+		// Arm-mounted weapons sit on the forearm; everything else is gripped in the hand (user, 2026-12-12).
+		const bool bLeft = FPressureArsenalRules::Hand(Switch.Weapon) < 0;
+		const bool bOnArm = Switch.Weapon == EPressureWeapon::RocketArm || Switch.Weapon == EPressureWeapon::FlameArm;
+		const FName HandBone = bOnArm ? (bLeft ? PressureSockets::OrBone(Mesh, TEXT("arm_module_l"), TEXT("lowerarm_l")) : PressureSockets::OrBone(Mesh, PressureSockets::ArmModule, TEXT("lowerarm_r")))
+			: FName(bLeft ? TEXT("hand_l") : TEXT("hand_r"));
 		BodyBlock->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, HandBone);
 		BodyModule->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, HandBone);
+		BodyBlock->SetUsingAbsoluteRotation(true); // turned each tick to point where the player aims, like the one in their view
+		BodyModule->SetUsingAbsoluteRotation(true);
 	}
 	// The held placeholder: the rough Blender model if it is imported, otherwise a scaled cube.
 	const FString Name = StaticEnum<EPressureWeapon>()->GetNameStringByValue(static_cast<int64>(Switch.Weapon));
@@ -275,8 +310,37 @@ float UPressureArsenalComponent::GetSwingSpeedScale() const
 	return FPressureArsenalRules::SwingSpeedScale(Switch.Weapon, Alpha);
 }
 
+void UPressureArsenalComponent::InspectPressed()
+{
+	const APressureCharacter* Owner = Character();
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	if (!Owner || Owner->IsDead() || Switch.Weapon >= EPressureWeapon::Count || GetSwitchAlpha() < 1.f || Now - InspectStart < FPressureArsenalRules::InspectTime)
+	{
+		return;
+	}
+	InspectStart = Now; // starts here at once; everyone else hears it from the server
+	InspectWeapon = Switch.Weapon;
+	ServerInspect();
+}
+
+void UPressureArsenalComponent::ServerInspect_Implementation()
+{
+	MulticastInspect();
+}
+
+void UPressureArsenalComponent::MulticastInspect_Implementation()
+{
+	const APressureCharacter* Owner = Character();
+	if (Owner && !Owner->IsLocallyControlled() && GetWorld())
+	{
+		InspectStart = GetWorld()->GetTimeSeconds();
+		InspectWeapon = Switch.Weapon;
+	}
+}
+
 void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 {
+	CancelInspect(); // any shot, the Shoto included, ends an inspect on every screen
 	if (W == EPressureWeapon::Shoto)
 	{
 		// V draws its own blade; it must not set off the held weapon's swing. Others see the body draw it from the back.
@@ -428,6 +492,7 @@ void UPressureArsenalComponent::Equip(EPressureWeapon W)
 		return;
 	}
 	CoinEnd = 0.f; // switching catches the coin
+	CancelInspect();
 	Switch.Start(W, GetWorld()->GetTimeSeconds());
 	ShowWeapon();
 }
@@ -615,6 +680,7 @@ void UPressureArsenalComponent::ShotoPressed()
 	{
 		return;
 	}
+	CancelInspect();
 	const FVector Aim = Owner->GetControlRotation().Vector();
 	float Seconds = 0.f;
 	if (APressureProjectile* Shot = FindParryable(Seconds))
@@ -805,10 +871,44 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		const FPressureArsenalRules::FPulloutPose Held = FPressureArsenalRules::HeldPose(Switch.Weapon);
 		// Melee swings are blown up, anime style: the weapon travels far and fast.
 		const float Big = Switch.Weapon == EPressureWeapon::ChainWhip ? 0.25f : Switch.Weapon == EPressureWeapon::Axe ? 1.6f : Switch.Weapon == EPressureWeapon::Greatsword ? 1.3f : 1.f;
-		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset * Big) + FVector(-4.f, 12.f, -34.f) * Stow;
+		// F inspect: cosmetic, on every screen; ends at once on a shot or a switch (CancelInspect).
+		const float InspectAge = (Now - InspectStart) / FPressureArsenalRules::InspectTime;
+		const FPressureArsenalRules::FInspectPose Insp = InspectWeapon == Switch.Weapon && !Owner->IsDead() && InspectAge >= 0.f && InspectAge < 1.f
+			? FPressureArsenalRules::InspectPose(Switch.Weapon, InspectAge) : FPressureArsenalRules::FInspectPose();
+		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset * Big) + FVector(-4.f, 12.f, -34.f) * Stow + Insp.Offset;
 		ViewBlock->SetRelativeLocation(FVector(55.f, Hand == 0 ? 4.f : 24.f * Side, Hand == 0 ? -26.f : -22.f) + FVector(Moved.X, Moved.Y * Side, Moved.Z));
-		ViewBlock->SetRelativeRotation(FRotator(Held.Rotation.Pitch - 28.f * Stow, Held.Rotation.Yaw * Side, Held.Rotation.Roll * Side)
-			+ (bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch * Big, (Pose.Rotation.Yaw + Swing.Rotation.Yaw * Big) * Side, (Pose.Rotation.Roll + Swing.Rotation.Roll * Big) * Side)));
+		const FRotator InView = FRotator(Held.Rotation.Pitch - 28.f * Stow, Held.Rotation.Yaw * Side, Held.Rotation.Roll * Side)
+			+ (bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch * Big, (Pose.Rotation.Yaw + Swing.Rotation.Yaw * Big) * Side, (Pose.Rotation.Roll + Swing.Rotation.Roll * Big) * Side))
+			+ FRotator(Insp.Rotation.Pitch, Insp.Rotation.Yaw * Side, Insp.Rotation.Roll * Side);
+		ViewBlock->SetRelativeRotation(InView);
+		// Others see the same weapon in the hand, pointing where the player aims, with the arm posed to hold it.
+		const FQuat Aim = Owner->GetBaseAimRotation().Quaternion();
+		BodyBlock->SetWorldRotation(Aim * InView.Quaternion());
+		if (BodyModule) { BodyModule->SetWorldRotation(Aim * InView.Quaternion()); }
+		if (UPressureBodyMesh* BodyMesh = Cast<UPressureBodyMesh>(Owner->GetMesh()))
+		{
+			BodyMesh->HoldHand = Owner->IsDead() ? UPressureBodyMesh::NoHold : Hand;
+			BodyMesh->AimPitch = FRotator::NormalizeAxis(Owner->GetBaseAimRotation().Pitch);
+			BodyMesh->Lift = 25.f * Insp.Lift;
+			BodyMesh->OffReach = Insp.Hand;
+		}
+		// The free hand (left, or right for the left-handed knives) and the kusarigama ball.
+		if (InspectHand && InspectBall && BodyBall)
+		{
+			const FVector HandAt = FMath::Lerp(FVector(30.f, -40.f, -70.f), FPressureArsenalRules::InspectHandRest() + Insp.HandOffset, Insp.Hand);
+			InspectHand->SetRelativeLocationAndRotation(FVector(HandAt.X, HandAt.Y * Side, HandAt.Z), FRotator(10.f, 30.f * Side, 0.f)); // forearm trailing back, fist toward the weapon
+			InspectHand->SetRelativeScale3D(FVector(1.f, Side, 1.f) * 0.28f); // the Shoto glove at the size it is drawn with; mirrored for a right hand
+			InspectHand->SetHiddenInGame(!Owner->IsLocallyControlled() || Insp.Hand <= 0.01f);
+			const bool bBall = Insp.Ball >= 0.f && Insp.Hand > 0.01f;
+			InspectBall->SetRelativeLocation(FVector(HandAt.X, HandAt.Y * Side, HandAt.Z + Insp.Ball));
+			InspectBall->SetHiddenInGame(!Owner->IsLocallyControlled() || !bBall);
+			const FName FreeHand = Side < 0.f ? TEXT("hand_r") : TEXT("hand_l");
+			if (bBall && Owner->GetMesh()->GetBoneIndex(FreeHand) != INDEX_NONE)
+			{
+				BodyBall->SetWorldLocation(Owner->GetMesh()->GetBoneLocation(FreeHand) + FVector(0.f, 0.f, 4.f + 1.6f * Insp.Ball));
+			}
+			BodyBall->SetHiddenInGame(!bBall);
+		}
 		ViewBlock->SetRelativeScale3D(bCalm ? Full * Alpha : Full);
 		BodyBlock->SetWorldScale3D(Full * Alpha);
 		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->IsLocallyControlled());
@@ -906,6 +1006,7 @@ void UPressureArsenalComponent::Shoot(EPressureWeapon W)
 {
 	APressureCharacter* Owner = Character();
 	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
+	CancelInspect();
 	NextShot[static_cast<int32>(W)] = GetWorld()->GetTimeSeconds() + Spec.Interval;
 	Owner->GetPressureMovement()->ClearHoming(); // using a weapon ends the dash homing
 	if (W == EPressureWeapon::ChainWhip)

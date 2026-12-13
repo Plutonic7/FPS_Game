@@ -16,6 +16,7 @@
 #include "Pressure.h"
 #include "PressureGameUserSettings.h"
 #include "PressureAirPuff.h"
+#include "PressureBodyMesh.h"
 #include "PressureMovementComponent.h"
 #include "PressurePlayerController.h"
 #include "PressureHUD.h"
@@ -32,7 +33,8 @@
 #include "Materials/MaterialInterface.h"
 
 APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer.SetDefaultSubobjectClass<UPressureMovementComponent>(ACharacter::CharacterMovementComponentName))
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UPressureMovementComponent>(ACharacter::CharacterMovementComponentName)
+		.SetDefaultSubobjectClass<UPressureBodyMesh>(ACharacter::MeshComponentName)) // arms posed to hold the weapon
 {
 	Arsenal = CreateDefaultSubobject<UPressureArsenalComponent>(TEXT("Arsenal"));
 	Harpoon = CreateDefaultSubobject<UPressureHarpoonComponent>(TEXT("Harpoon"));
@@ -358,6 +360,7 @@ void APressureCharacter::PressureThirdPerson()
 	GetMesh()->SetFirstPersonPrimitiveType(bThirdPerson ? EFirstPersonPrimitiveType::None : EFirstPersonPrimitiveType::WorldSpaceRepresentation);
 	FirstPersonCameraComponent->bEnableFirstPersonFieldOfView = !bThirdPerson;
 	FirstPersonCameraComponent->bEnableFirstPersonScale = !bThirdPerson;
+	if (Arsenal) { Arsenal->SetOwnerSeesBody(bThirdPerson); }
 	TInlineComponentArray<UStaticMeshComponent*> Parts(this);
 	for (UStaticMeshComponent* Part : Parts)
 	{

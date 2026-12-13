@@ -57,6 +57,7 @@ public:
 	/** Ship hub: use the launch table (E / gamepad Y). Also the console command "PressureForceStart",
 	 *  which skips the reach check and can wait first ("PressureForceStart 20"), for testing. Host only. */
 	void Interact();
+	void Inspect(); // F: look your weapon over
 	UFUNCTION(Exec)
 	void PressureForceStart(float DelaySeconds = 0.f);
 

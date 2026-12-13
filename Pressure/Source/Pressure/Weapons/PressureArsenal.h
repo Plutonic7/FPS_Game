@@ -174,6 +174,58 @@ struct PRESSURE_API FPressureArsenalRules
 		}
 		return { FVector::ZeroVector, FRotator::ZeroRotator };
 	}
+	/** F: look the weapon over. Cosmetic; any shot or switch ends it at once. */
+	static constexpr float InspectTime = 2.4f;
+	/** Where the free hand rests in your view (camera space) when it comes up for an inspect. The crosshair is the line Z = 0. */
+	static FVector InspectHandRest() { return FVector(48.f, -22.f, -15.f); }
+	/** The kusarigama's ball: how high above the free hand it is tossed at most. Kept under the crosshair (user, 2026-12-12). */
+	static constexpr float InspectBallApex = 8.f;
+	static constexpr float InspectBallSeat = 4.f; // resting on the palm
+	struct FInspectPose
+	{
+		FVector Offset = FVector::ZeroVector;      // the weapon, added to its rest pose like FireSwingPose
+		FRotator Rotation = FRotator::ZeroRotator;
+		float Hand = 0.f;                          // 0..1: the free hand is up (0 = out of view)
+		FVector HandOffset = FVector::ZeroVector;  // from InspectHandRest
+		float Ball = -1.f;                         // the kusarigama ball's centre above the free hand; below 0 = no ball
+		float Lift = 0.f;                          // 0..1: the weapon brought up to the eyes (third person raises the forearm)
+	};
+	/** The inspect Alpha (0..1) of the way through. Equals rest at 0 and at 1, so an interrupt never pops. */
+	static FInspectPose InspectPose(EPressureWeapon W, float Alpha)
+	{
+		FInspectPose P;
+		const float A = FMath::Clamp(Alpha, 0.f, 1.f);
+		const float E = FMath::SmoothStep(0.f, 0.15f, A) * (1.f - FMath::SmoothStep(0.85f, 1.f, A)); // in, hold, out
+		const float U = FMath::Clamp((A - 0.2f) / 0.6f, 0.f, 1.f);                                    // the middle part
+		P.Lift = E;
+		switch (W)
+		{
+		case EPressureWeapon::Knives:
+			// A little twirl on the finger: one full turn, then a tilt to show the edge.
+			P.Offset = FVector(-4.f, 0.f, 4.f) * E;
+			P.Rotation = FRotator(10.f * E, 360.f * FMath::SmoothStep(0.15f, 0.6f, A), 20.f * E * FMath::Sin(PI * U));
+			break;
+		case EPressureWeapon::ChainWhip:
+		{
+			// The free hand tosses the ball up, no higher than the crosshair, and catches it.
+			P.Offset = FVector(-4.f, -3.f, -2.f) * E;
+			P.Rotation = FRotator(0.f, -12.f * E, 10.f * E);
+			P.Hand = E;
+			P.HandOffset = FVector(0.f, 14.f, 2.f) * E; // in from the edge, clear of the vitals panel
+			const float V = FMath::Clamp((A - 0.3f) / 0.45f, 0.f, 1.f);
+			P.Ball = InspectBallSeat + 4.f * InspectBallApex * V * (1.f - V);
+			break;
+		}
+		default:
+			// Turn it toward you and roll it over; the free hand comes in to hold the far side.
+			P.Offset = FVector(-8.f, -6.f, 6.f) * E;
+			P.Rotation = FRotator(8.f * E, -30.f * E, 35.f * E * FMath::Cos(PI * U));
+			P.Hand = E;
+			P.HandOffset = FVector(4.f, 16.f, 2.f) * E;
+			break;
+		}
+		return P;
+	}
 	/** Swing commitment: the chain whip slows you while it winds up and while it recovers, not while the cut is live. 1 = full speed. */
 	static float SwingSpeedScale(EPressureWeapon W, float Alpha)
 	{

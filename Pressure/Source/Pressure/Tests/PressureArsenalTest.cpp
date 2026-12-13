@@ -213,4 +213,35 @@ bool FArsenalSlayer::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalInspect, "Pressure.Arsenal.Inspect", ArsenalFlags)
+bool FArsenalInspect::RunTest(const FString&)
+{
+	using R = FPressureArsenalRules;
+	for (int32 i = 0; i < static_cast<int32>(EPressureWeapon::Count); ++i)
+	{
+		const EPressureWeapon W = static_cast<EPressureWeapon>(i);
+		bool bMoves = false;
+		for (const float A : { 0.f, 1.f })
+		{
+			const R::FInspectPose P = R::InspectPose(W, A);
+			TestTrue(TEXT("inspect starts and ends at rest"), P.Offset.IsNearlyZero(0.01f) && P.Rotation.Quaternion().AngularDistance(FQuat::Identity) < 0.01f
+				&& P.Hand <= 0.f && P.HandOffset.IsNearlyZero(0.01f) && P.Lift <= 0.f); // the ball only shows with the hand up
+		}
+		for (float A = 0.f; A <= 1.f; A += 0.01f)
+		{
+			const R::FInspectPose P = R::InspectPose(W, A);
+			bMoves |= !P.Offset.IsNearlyZero(0.5f) || P.Rotation.Quaternion().AngularDistance(FQuat::Identity) > 0.1f;
+			if (P.Ball >= 0.f)
+			{
+				TestTrue(TEXT("the kusarigama ball stays under the crosshair"), R::InspectHandRest().Z + P.HandOffset.Z + P.Ball < 0.f);
+			}
+		}
+		TestTrue(TEXT("every weapon has an inspect"), bMoves);
+	}
+	float Highest = 0.f;
+	for (float A = 0.f; A <= 1.f; A += 0.01f) { Highest = FMath::Max(Highest, R::InspectPose(EPressureWeapon::ChainWhip, A).Ball); }
+	TestTrue(TEXT("the ball is really tossed"), Highest > FPressureArsenalRules::InspectBallSeat + 5.f);
+	return true;
+}
+
 #endif
