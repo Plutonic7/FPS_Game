@@ -565,13 +565,24 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		const float FirstH = Measure(First, Size * FirstScale, true).Y * Slam;
 		const float Left = TitleX + Shake.X - (FirstW + RestW) * 0.5f;
 		const float CentreY = TitleY + Shake.Y;
-		// Both sit on one baseline: a text box is about 0.3 of its height from its centre to the baseline.
-		if (Rank >= 2) // a soft glow behind the big letter
+		if (Rank == 2 && !HudWordB) { HudWordB = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudWordB.T_HudWordB")); }
+		if (Rank == 2 && HudWordB && HudWordB->GetResource())
 		{
-			BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale * 1.12f, HudWithAlpha(Color, 0.22f * (Rank - 1)), 0, Slam, S(4.f), Rank >= 2);
+			// B: the user's painted BURSTING (violet B, red drips), drawn as art instead of a font.
+			const float WordW = FMath::Min(W, S(300.f)) * Slam;
+			const float WordH = WordW * 375.f / 795.f;
+			DrawTexture(HudWordB, TitleX + Shake.X - WordW * 0.5f, TitleY + Shake.Y - WordH * 0.5f, WordW, WordH, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, BLEND_Translucent);
 		}
-		BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale, Color, 0, Slam, S(4.f), Rank >= 2);
-		BigText(Rest, Left + FirstW, CentreY, Size, RestInk, 0, Slam, S(4.f), Rank >= 2); // B: red word after the violet letter, as drawn
+		else
+		{
+			// Both sit on one baseline: a text box is about 0.3 of its height from its centre to the baseline.
+			if (Rank >= 2) // a soft glow behind the big letter
+			{
+				BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale * 1.12f, HudWithAlpha(Color, 0.22f * (Rank - 1)), 0, Slam, S(4.f), Rank >= 2);
+			}
+			BigText(First, Left, CentreY + 0.3f * (RestH - FirstH), Size * FirstScale, Color, 0, Slam, S(4.f), Rank >= 2);
+			BigText(Rest, Left + FirstW, CentreY, Size, RestInk, 0, Slam, S(4.f), Rank >= 2); // B: red word after the violet letter, as drawn
+		}
 	}
 
 	Canvas->Canvas->PopTransform();
@@ -997,7 +1008,7 @@ void APressureHUD::DrawVitals()
 		}
 	}
 
-	constexpr float ImgW = 600.f, TexX0 = -30.f, TexH = 279.f; // the texture covers plate x -30..600, y 0..279 and runs off the screen's left and bottom edges
+	constexpr float ImgW = 600.f, TexX0 = -30.f, TexX1 = 620.f, TexH = 279.f; // the texture covers plate x -30..620 (the last 55 px fade out raggedly), y 0..279 and runs off the screen's left and bottom edges
 	const float K = S(483.f) / ImgW; // 30% smaller than the first cut (690)
 	const float Margin = S(24.f);
 	const FVector2D Origin(MinimapTarget ? Margin + MinimapScreenSize * UIScale + S(20.f) + 30.f * K : -TexX0 * K, Canvas->ClipY - TexH * K);
@@ -1030,7 +1041,7 @@ void APressureHUD::DrawVitals()
 		{
 			return;
 		}
-		const FVector2D A = P(TexX0, v0 * TexH) + Offset, B = P(ImgW, v0 * TexH) + Offset, C = P(ImgW, v1 * TexH) + Offset, D = P(TexX0, v1 * TexH) + Offset;
+		const FVector2D A = P(TexX0, v0 * TexH) + Offset, B = P(TexX1, v0 * TexH) + Offset, C = P(TexX1, v1 * TexH) + Offset, D = P(TexX0, v1 * TexH) + Offset;
 		FCanvasTriangleItem One(A, B, C, FVector2D(0.f, v0), FVector2D(1.f, v0), FVector2D(1.f, v1), Tex->GetResource());
 		FCanvasTriangleItem Two(A, C, D, FVector2D(0.f, v0), FVector2D(1.f, v1), FVector2D(0.f, v1), Tex->GetResource());
 		for (FCanvasTriangleItem* Half : { &One, &Two })

@@ -2,7 +2,7 @@
 Cuts the vitals plate out of the user's mockup (Mock_D.png, 1672x941) as T_HudPlate.png (RGBA, drawn with normal blending):
 the text is painted out (the game draws it live in PressureTech) and the red wall behind it becomes transparent.
   uv run --system-certs --with pillow --with numpy --with scipy python build_plate.py
-The HUD code measures in "plate" coordinates = crop x minus 30, crop y (the texture covers plate x -30..600, y 0..279).
+The HUD code measures in "plate" coordinates = crop x minus 30, crop y (the texture covers plate x -30..620, y 0..279).
 """
 import os
 import numpy as np
@@ -10,7 +10,7 @@ from PIL import Image
 from scipy import ndimage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-X0, Y0, X1, Y1 = 0, 662, 630, 941  # reaches the screen's left and bottom edges, as in the mockup
+X0, Y0, X1, Y1 = 0, 662, 650, 941  # reaches the screen's left and bottom edges, as in the mockup
 a = np.array(Image.open(os.path.join(HERE, "Mock_D.png")).convert("RGB")).astype(np.float32)[Y0:Y1, X0:X1]
 R, G, B = a[..., 0], a[..., 1], a[..., 2]
 
@@ -35,8 +35,12 @@ dist = np.linalg.norm(clean - wall, axis=2) / 255.0
 t = np.clip((dist - 0.05) / 0.22, 0, 1)
 alpha = t * t * (3 - 2 * t)
 ys, xs = np.mgrid[0:alpha.shape[0], 0:alpha.shape[1]]
-edge = np.minimum(alpha.shape[1] - 1 - xs, ys) / 18.0  # soft top and right; the left and bottom run off screen
-alpha = alpha * np.clip(edge, 0, 1)  # soft borders: the cut must not show as a box
+# Soft top, and a long ragged fade on the right (the old 18 px fade left a hard cut after the health bar and slot 7).
+rng = np.random.default_rng(7)
+noise = ndimage.gaussian_filter(rng.standard_normal(alpha.shape), 5) * 16.0
+right = np.clip((alpha.shape[1] - 1 - xs - 2 + noise) / 30.0, 0, 1)
+top = np.clip(ys / 18.0, 0, 1)
+alpha = alpha * right * right * (3 - 2 * right) * top
 # Split the bright red splatter from the panel: the panel (T_HudPlate) is always drawn, the splatter (T_HudPlateRed) only as the rank climbs.
 # The health blocks, the three ability bars/icons and the slot highlight stay on the panel.
 keep = box(295, 95, 610, 143) | box(55, 158, 235, 207) | box(255, 153, 435, 202) | box(440, 148, 605, 202)
