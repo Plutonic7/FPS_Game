@@ -101,7 +101,7 @@ struct FPressureRules
 	{
 		// C, B and A +20% (Quinn 2026-12-11): slightly harder to charge. D stays: D to C is movement.
 		// Every rank another +15% (Quinn 2026-12-12): 45 / 60 / 72 / 90 x 1.15.
-		static const float Bars[] = { 51.75f, 69.f, 82.8f, 103.5f };
+		static const float Bars[] = { 51.75f, 69.f, 82.8f, 144.9f };
 		return Bars[FMath::Clamp(Rank, 0, 3)];
 	}
 
@@ -192,35 +192,23 @@ struct FPressureRules
 			? PressureSWordData::Words[static_cast<int32>(Opening)][SGroup(Second)][SGroup(Third)] : nullptr;
 	}
 
-	/** The word spelled as the A bar fills: the parent finisher; a Railcannon or Greatsword A hit keeps its own word from any path. */
+	/** The word spelled as the A bar fills: the parent finisher for the opening weapon and the 2nd group's weapon (all 4 groups reachable, 2026-12-13). */
 	static FString UltimateWord(EPressureWeapon Element, EPressureWeapon Shape)
 	{
-		if (Shape == EPressureWeapon::Railcannon) { return TEXT("LANCE"); }
-		if (Shape == EPressureWeapon::Greatsword) { return TEXT("CLEAVE"); }
 		const TCHAR* Parent = ParentWord(Element, Shape);
 		return Parent ? FString(Parent) : FString(ElementWord(Element));
 	}
 
 	/**
-	 *  What the S hit names the finisher. bCyclone: a smacked axe made it. A Railcannon, Greatsword, Shoto or Grapple S hit
-	 *  keeps its own word from any path (the tree's SVG lists them as "special S hits"), so the tree's mark / heal variations
-	 *  are shadowed by them for now; a Basic or Intermediate S hit gives the tree word.
+	 *  What the S hit names the finisher: always the tree word for opening x 2nd group x 3rd group, so every one of the 240 is
+	 *  reachable (2026-12-13; the earlier special words SMITE, GUILLOTINE, RENEWAL and SURGE no longer shadow them: a Shoto or Grapple
+	 *  S hit is the tree's 4th variation, whose heal / boost still happens). Only a smacked axe keeps CYCLONE.
 	 */
 	static FString FinisherWord(EPressureWeapon Element, EPressureWeapon Shape, EPressureWeapon Payoff, bool bCyclone)
 	{
 		if (bCyclone) { return TEXT("CYCLONE"); }
-		switch (Payoff)
-		{
-		case EPressureWeapon::Shoto: return TEXT("RENEWAL");
-		case EPressureWeapon::Grapple: return TEXT("SURGE");
-		case EPressureWeapon::Railcannon: return TEXT("SMITE");
-		case EPressureWeapon::Greatsword: return TEXT("GUILLOTINE");
-		default:
-			{
-				const TCHAR* Word = TreeWord(Element, Shape, Payoff);
-				return Word ? FString(Word) : UltimateWord(Element, Shape);
-			}
-		}
+		const TCHAR* Word = TreeWord(Element, Shape, Payoff);
+		return Word ? FString(Word) : UltimateWord(Element, Shape);
 	}
 
 	/**
@@ -240,14 +228,6 @@ struct FPressureRules
 	{
 		FFinisherSound Sound;
 		if (bCyclone) { Sound.Special = 4; return Sound; }
-		switch (Payoff)
-		{
-		case EPressureWeapon::Greatsword: Sound.Special = 1; return Sound;
-		case EPressureWeapon::Railcannon: Sound.Special = 0; return Sound;
-		case EPressureWeapon::Shoto: Sound.Special = 2; return Sound;
-		case EPressureWeapon::Grapple: Sound.Special = 3; return Sound;
-		default: break;
-		}
 		if (Element < EPressureWeapon::Count)
 		{
 			Sound.Theme = static_cast<int32>(Element);

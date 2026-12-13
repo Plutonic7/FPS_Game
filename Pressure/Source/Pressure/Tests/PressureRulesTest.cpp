@@ -110,8 +110,7 @@ bool FRulesAdvanced::RunTest(const FString&)
 	TestEqual(TEXT("B to A"), C.Rank, 3);
 	TestTrue(TEXT("the A hit sets the shape"), C.Shape == EW::Railcannon);
 	TestTrue(TEXT("the opening hit sets the element"), C.Element == EW::Railcannon);
-	TestEqual(TEXT("advanced shape names the branch"), FPressureRules::UltimateWord(C.Element, C.Shape), FString(TEXT("LANCE")));
-	TestEqual(TEXT("heal payoff"), FPressureRules::FinisherWord(EW::Saw, EW::Saw, EW::Shoto, false), FString(TEXT("RENEWAL")));
+	TestEqual(TEXT("advanced shape names the branch"), FPressureRules::UltimateWord(C.Element, C.Shape), FString(FPressureRules::ParentWord(C.Element, EW::Railcannon)));
 	TestEqual(TEXT("smacked axe"), FPressureRules::FinisherWord(EW::Saw, EW::Saw, EW::Axe, true), FString(TEXT("CYCLONE")));
 	return true;
 }
@@ -210,7 +209,7 @@ bool FRulesTuning::RunTest(const FString&)
 	TestEqual(TEXT("D bar"), FPressureRules::BarSize(0), 51.75f);
 	TestEqual(TEXT("C bar"), FPressureRules::BarSize(1), 69.f);
 	TestEqual(TEXT("B bar"), FPressureRules::BarSize(2), 82.8f);
-	TestEqual(TEXT("A bar"), FPressureRules::BarSize(3), 103.5f);
+	TestEqual(TEXT("A bar"), FPressureRules::BarSize(3), 144.9f);
 	{
 		FPressureComboState B = RulesAtC(), A = RulesAtC();
 		B.Rank = 2; B.bTree = true; B.TimeLeft = 1.f;
@@ -421,12 +420,27 @@ bool FRulesSWordsTree::RunTest(const FString&)
 	TestEqual(TEXT("240 words"), Count, 240);
 	TestEqual(TEXT("all 300 words (240 + 60 parents) are different"), Seen.Num(), 300);
 
-	// Special S hits keep their own words from any path; Basic and Intermediate S hits give the tree word.
-	TestEqual(TEXT("SMITE"), FPressureRules::FinisherWord(W::Saw, W::Nailgun, W::Railcannon, false), FString(TEXT("SMITE")));
+	// Every one of the 240 words is reachable: opening x a weapon of the 2nd group x a weapon of the 3rd group (Shoto stands for group 3, Railcannon for 2).
+	{
+		const W Reps[4] = { W::Saw, W::HandCannon, W::Railcannon, W::Shoto };
+		TSet<FString> Reached;
+		for (int32 O = 0; O < 15; ++O)
+		{
+			for (int32 G = 0; G < 4; ++G)
+			{
+				TestEqual(TEXT("A word by group"), FPressureRules::UltimateWord(static_cast<W>(O), Reps[G]), FString(PressureSWordData::Parents[O][G]));
+				for (int32 H = 0; H < 4; ++H)
+				{
+					Reached.Add(FPressureRules::FinisherWord(static_cast<W>(O), Reps[G], Reps[H], false));
+				}
+			}
+		}
+		TestEqual(TEXT("all 240 S words reachable"), Reached.Num(), 240);
+		TestEqual(TEXT("BRUSHFIRE: saw, basic, basic"), FPressureRules::FinisherWord(W::Saw, W::Shotgun, W::Knives, false), FString(TEXT("BRUSHFIRE")));
+	}
 	TestEqual(TEXT("CYCLONE"), FPressureRules::FinisherWord(W::Saw, W::Nailgun, W::Shotgun, true), FString(TEXT("CYCLONE")));
 	TestEqual(TEXT("S word from the tree"), FPressureRules::FinisherWord(W::Saw, W::Nailgun, W::Shotgun, false), FString(TEXT("BLEEDOUT")));
 	TestEqual(TEXT("A word is the parent"), FPressureRules::UltimateWord(W::Saw, W::Nailgun), FString(TEXT("HEMORRHAGE")));
-	TestEqual(TEXT("A Railcannon hit is LANCE"), FPressureRules::UltimateWord(W::Saw, W::Railcannon), FString(TEXT("LANCE")));
 	TestEqual(TEXT("a parry S (no payoff) falls back to the parent"), FPressureRules::FinisherWord(W::Saw, W::Nailgun, W::Count, false), FString(TEXT("HEMORRHAGE")));
 
 	// Sounds: three layers for a tree word, one for a special word, none for a weak finisher; every word's layers differ.
@@ -436,7 +450,7 @@ bool FRulesSWordsTree::RunTest(const FString&)
 	TestEqual(TEXT("theme is the opening's"), Layers[0], FString(TEXT("S_FinTheme_0")));
 	TestEqual(TEXT("shape is the parent's group (intermediate)"), Layers[1], FString(TEXT("S_FinShape_1")));
 	TestEqual(TEXT("effect is the variation's group (basic = bleed)"), Layers[2], FString(TEXT("S_FinEffect_0")));
-	TestEqual(TEXT("a special word has one sound"), FPressureRules::FinisherSoundNames(FPressureRules::FinisherSoundFor(W::Saw, W::Nailgun, W::Greatsword, false)).Num(), 1);
+	TestEqual(TEXT("a smacked axe has one sound"), FPressureRules::FinisherSoundNames(FPressureRules::FinisherSoundFor(W::Saw, W::Nailgun, W::Axe, true)).Num(), 1);
 	TestEqual(TEXT("a weak finisher has none"), FPressureRules::FinisherSoundNames(FPressureRules::FFinisherSound()).Num(), 0);
 	TSet<FString> Combos;
 	for (int32 O = 0; O < 15; ++O)

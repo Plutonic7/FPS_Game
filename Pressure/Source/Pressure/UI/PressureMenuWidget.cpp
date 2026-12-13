@@ -126,7 +126,7 @@ UTextBlock* UPressureMenuWidget::AddTextButton(UVerticalBox* Page, const FText& 
 void UPressureMenuWidget::AddWordmark(UVerticalBox* Page, const FText& Subtitle)
 {
 	// The name painted like the HUD's rank words (Quinn 2026-12-12: more character): a rough red brush slash behind,
-	// a huge violet P, the rest in the aggressive brush weight, the whole mark leaning up like BURSTING.
+	// a huge P, the rest in the aggressive brush weight, the whole mark leaning up like BURSTING.
 	UOverlay* Mark = WidgetTree->ConstructWidget<UOverlay>();
 	if (UTexture2D* Stroke = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudBarStroke.T_HudBarStroke")))
 	{
@@ -151,7 +151,7 @@ void UPressureMenuWidget::AddWordmark(UVerticalBox* Page, const FText& Subtitle)
 		Text->SetShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.9f));
 		Letters->AddChildToHorizontalBox(Text)->SetVerticalAlignment(VAlign_Bottom);
 	};
-	Paint(TEXT("P"), 190.f, FLinearColor(0.58f, 0.14f, 1.f));
+	Paint(TEXT("P"), 190.f, FLinearColor::White); // same colour as the rest (user 2026-12-13)
 	Paint(TEXT("RESSURE"), 112.f, FLinearColor::White);
 	UOverlaySlot* LettersSlot = Mark->AddChildToOverlay(Letters);
 	LettersSlot->SetHorizontalAlignment(HAlign_Center);
