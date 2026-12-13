@@ -166,7 +166,7 @@ def marks(contours):
 
 # Four brush weights, one per combo rank (D, C, B, A and S): the higher the rank the heavier, leaner, rougher and spikier.
 # (slant, bold, rough, spike): lean per unit of height, grid units every edge moves outward, edge wobble, length of the spikes on outer corners.
-BRUSH_LEVELS = [(0.15, 0.20, 0.30, 0.0), (0.22, 0.35, 0.50, 0.0), (0.30, 0.55, 0.70, 0.5), (0.38, 0.70, 1.00, 1.1)]
+BRUSH_LEVELS = [(0.15, 0.20, 0.30, 0.0), (0.22, 0.35, 0.50, 0.0), (0.32, 0.60, 0.85, 1.0), (0.42, 0.75, 1.20, 1.8)]
 
 
 def _noise(a, b):

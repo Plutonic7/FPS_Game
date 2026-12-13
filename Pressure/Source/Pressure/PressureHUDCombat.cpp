@@ -504,13 +504,15 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		{
 			const float K2 = S(670.f) * (0.8f + 0.2f * TitlePlateShown) / 582.f;
 			const float PlateRight = FMath::Max(Canvas->ClipX - S(244.f) + 212.f * K2, Canvas->ClipX + S(6.f)); // the title sits 212 px left of the plate edge, 100 px down
-			DrawTexture(HudGoldArt, PlateRight - 582.f * K2, FMath::Min(TitleY - 100.f * K2, 0.f), 582.f * K2, 250.f * K2, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 1.f, 1.f, TitlePlateShown), BLEND_Translucent);
+			DrawTexture(HudGoldArt, PlateRight - 582.f * K2, FMath::Min(TitleY - 100.f * K2, 0.f), 582.f * K2, 250.f * K2, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 1.f, 1.f, TitlePlateShown * 0.8f), BLEND_Translucent);
 		}
 	}
 	DrawBrushStrokes(TitleX, TitleY, W, Rank, bCalm);
 	const FVector2D Shake = !bCalm && Rank >= 1
 		? FVector2D(FMath::Sin(Time * 71.3f), FMath::Cos(Time * 57.1f)) * S(0.8f) * Rank : FVector2D::ZeroVector;
 
+	// The word leans a little more than the meter, like the painted lettering (Quinn 2026-12-12).
+	Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(-FVector(TitleX, TitleY, 0.f)) * FRotationMatrix(FRotator(0.f, -3.f - Rank, 0.f)) * FTranslationMatrix(FVector(TitleX, TitleY, 0.f)));
 	BrushLevel = FMath::Min(Rank, 3); // every word in the title block is set in the brush weight of its rank: more aggressive from D to A
 	if (bFinisher)
 	{
@@ -572,6 +574,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		BigText(Rest, Left + FirstW, CentreY, Size, RestInk, 0, Slam, S(4.f), Rank >= 2); // B: red word after the violet letter, as drawn
 	}
 
+	Canvas->Canvas->PopTransform();
 	BrushLevel = -1;
 
 	// ---- one bar: the rank charge fills it, and the time (or head start) left burns it away from the right edge
@@ -1052,7 +1055,7 @@ void APressureHUD::DrawVitals()
 	VitalsSplat = bCalm ? Splat : FMath::FInterpTo(VitalsSplat, Splat, GetWorld()->GetDeltaSeconds(), 1.2f);
 	for (UTexture2D* Layer : { HudChrome.Get(), HudPlateRed.Get() })
 	{
-		const FLinearColor Tint(1.f, 1.f, 1.f, Layer == HudChrome ? 1.f : VitalsSplat);
+		const FLinearColor Tint(1.f, 1.f, 1.f, Layer == HudChrome ? 0.86f : VitalsSplat * 0.86f);
 		Strip(Layer, 0.f, 92.f / TexH, FVector2D::ZeroVector, Tint);
 		Strip(Layer, 92.f / TexH, 148.f / TexH, HealthShake, Tint);
 		Strip(Layer, 148.f / TexH, 1.f, FVector2D::ZeroVector, Tint);
