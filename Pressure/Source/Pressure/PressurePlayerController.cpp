@@ -12,6 +12,7 @@
 #include "Weapons/PressureArsenalComponent.h"
 #include "Weapons/PressureStation.h"
 #include "EngineUtils.h"
+#include "DrawDebugHelpers.h"
 #include "TimerManager.h"
 #include "Blueprint/UserWidget.h"
 #include "EnhancedInputComponent.h"
@@ -109,6 +110,7 @@ void APressurePlayerController::SetupInputComponent()
 	RebuildKeyBindings();
 
 	InputComponent->BindKey(EKeys::F7, IE_Pressed, this, &APressurePlayerController::DebugHurt); // debug: take 20 damage
+	InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &APressurePlayerController::ToggleRangeRings); // debug: unit-range rings
 	InputComponent->BindKey(EKeys::F3, IE_Pressed, this, &APressurePlayerController::ToggleThirdPerson); // debug camera
 	// shortcut: F is fixed, not in the rebind list; add an Inspect action to UPressureGameUserSettings if players ask to move it.
 	InputComponent->BindKey(EKeys::F, IE_Pressed, this, &APressurePlayerController::Inspect).bConsumeInput = false;
@@ -128,6 +130,15 @@ void APressurePlayerController::SetupInputComponent()
 void APressurePlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	if (bRangeRings && GetPawn() && IsLocalController())
+	{
+		const FVector Feet = GetPawn()->GetActorLocation() - FVector(0.f, 0.f, GetPawn()->GetSimpleCollisionHalfHeight() - 2.f);
+		for (int32 Unit = 3; Unit <= 15; Unit += 3)
+		{
+			DrawDebugCircle(GetWorld(), Feet, Unit * 100.f, 96, FColor(40, 120, 255), false, 0.f, 0, 3.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
+			DrawDebugString(GetWorld(), Feet + FVector(Unit * 100.f, 0.f, 10.f), FString::Printf(TEXT("%d"), Unit), nullptr, FColor(90, 160, 255), 0.f, true, 1.5f);
+		}
+	}
 	APressureCharacter* Dead = Cast<APressureCharacter>(GetPawn());
 	const APressurePlayerState* State = GetPlayerState<APressurePlayerState>();
 	if (!Dead || !Dead->IsDead() || !State || FPressureRules::PicksPending(State->SCombos, State->PicksTaken) <= 0)

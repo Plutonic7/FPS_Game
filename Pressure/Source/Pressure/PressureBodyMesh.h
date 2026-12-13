@@ -20,6 +20,7 @@ public:
 	int32 HoldHand = NoHold;
 	float AimPitch = 0.f;  // degrees, up is positive
 	float Lift = 0.f;      // extra forearm raise in degrees (inspect: bring the weapon up to look at it)
+	float Draw = 1.f;      // 0..1 through the weapon pullout: the hand starts at the hip pocket and brings the weapon up (1 = held)
 	float OffReach = 0.f;  // 0..1: the free hand reaching in to the weapon (inspect)
 
 protected:

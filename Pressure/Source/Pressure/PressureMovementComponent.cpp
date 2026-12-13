@@ -1570,7 +1570,9 @@ void UPressureMovementComponent::UpdateGrapple(float DeltaSeconds)
 	// it's an acceleration (not a fixed speed), sideways momentum turns into a swing, and letting go
 	// at the right moment slingshots you. It stops adding speed above GrappleMaxSpeed.
 	const float SpeedBefore = Velocity.Size();
-	Velocity += ToAnchor.GetSafeNormal() * GrapplePullAcceleration * DeltaSeconds;
+	// 10% weaker pull, and the first half second 40% weaker again (Quinn 2026-12-13); full strength after that.
+	const float Pull = GrapplePullAcceleration * 0.9f * (GrappleMaxDuration - Grapple.TimeRemaining < 0.5f ? 0.6f : 1.f);
+	Velocity += ToAnchor.GetSafeNormal() * Pull * DeltaSeconds;
 	Velocity = Velocity.GetClampedToMaxSize(FMath::Max(GrappleMaxSpeed, SpeedBefore));
 
 	// A pull from the ground lifts you off it (ground friction would fight the rope), and a pull

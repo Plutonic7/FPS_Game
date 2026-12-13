@@ -42,7 +42,8 @@ void UPressureBodyMesh::FinalizeBoneTransform()
 				Point(Upper, Lower, Dir(FMath::Sin(B), 0.18f * Side, -FMath::Cos(B)), Alpha);
 				Point(Lower, Hand, Dir(FMath::Sin(A), -Inward * Side, -FMath::Cos(A)), Alpha);
 			};
-			const float Angle = 90.f + 0.7f * FMath::Clamp(AimPitch, -60.f, 60.f) + Lift;
+			const float Held = 90.f + 0.7f * FMath::Clamp(AimPitch, -60.f, 60.f) + Lift;
+			const float Angle = FMath::Lerp(12.f, Held, FMath::SmoothStep(0.25f, 1.f, Draw)); // down at the pocket, then up with the weapon
 			const bool bRightHolds = HoldHand >= 0;
 			Arm(bRightHolds, Angle, 0.2f, 1.f);
 			if (HoldHand == 0)

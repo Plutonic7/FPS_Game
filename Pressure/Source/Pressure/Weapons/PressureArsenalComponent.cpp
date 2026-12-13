@@ -291,7 +291,7 @@ void UPressureArsenalComponent::ShowWeapon()
 		: FString::Printf(TEXT("/Game/Pressure/Arsenal/%s/SM_%s_Rough"), *Name, *Name);
 	UStaticMesh* Rough = FPackageName::DoesPackageExist(RoughPath) ? LoadObject<UStaticMesh>(nullptr, *RoughPath) : nullptr;
 	UStaticMesh* Shape = Rough ? Rough : LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	BlockScale = Rough ? (Switch.Weapon == EPressureWeapon::ChainWhip ? FVector(0.55f) : FVector::OneVector) : BlockSizes[static_cast<int32>(Switch.Weapon)] / 100.f;
+	BlockScale = Rough ? (Switch.Weapon == EPressureWeapon::ChainWhip ? FVector(0.605f) : FVector::OneVector) : BlockSizes[static_cast<int32>(Switch.Weapon)] / 100.f;
 	ViewBlock->SetStaticMesh(Shape);
 	BodyBlock->SetStaticMesh(Shape);
 	const FString Deploy = AssetPath(Switch.Weapon, TEXT("A_"), TEXT("_Deploy"));
@@ -406,9 +406,9 @@ void UPressureArsenalComponent::MulticastTracers_Implementation(EPressureWeapon 
 	float Life = 0.12f;
 	if (W == EPressureWeapon::Railcannon)
 	{
-		Colour = FLinearColor(0.45f, 0.9f, 1.f);
-		Thickness = 3.f;
-		Life = 0.35f;
+		Colour = FLinearColor(0.12f, 0.4f, 1.f); // blue, 3x as thick (+200%), lingers 40% longer (Quinn 2026-12-13)
+		Thickness = 9.f;
+		Life = 0.49f;
 	}
 	else if (W == EPressureWeapon::Shotgun || W == EPressureWeapon::SuperShotgun)
 	{
@@ -890,6 +890,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			BodyMesh->HoldHand = Owner->IsDead() ? UPressureBodyMesh::NoHold : Hand;
 			BodyMesh->AimPitch = FRotator::NormalizeAxis(Owner->GetBaseAimRotation().Pitch);
 			BodyMesh->Lift = 25.f * Insp.Lift;
+			BodyMesh->Draw = FMath::Clamp((Now - Switch.StartTime) / FPressureArsenalRules::PulloutTime, 0.f, 1.f); // same clock as the first-person pullout
 			BodyMesh->OffReach = Insp.Hand;
 		}
 		// The free hand (left, or right for the left-handed knives) and the kusarigama ball.
@@ -928,7 +929,12 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	{
 		using R = FPressureArsenalRules;
 		const float A = (Now - FireSwingStart) / R::FireSwingTime(EPressureWeapon::ChainWhip, FireVariant);
-		const bool bThrow = Switch.Weapon == EPressureWeapon::ChainWhip && Owner->IsLocallyControlled() && !Owner->IsDead() && A >= 0.f && A < 1.f;
+		// F inspect: the tossed "ball" is the weapon's own sickle head, still on its chain, not a stand-in sphere.
+		const float InspAge = (Now - InspectStart) / R::InspectTime;
+		const bool bInsp = Switch.Weapon == EPressureWeapon::ChainWhip && InspectWeapon == Switch.Weapon && Owner->IsLocallyControlled() && !Owner->IsDead()
+			&& InspAge >= 0.f && InspAge < 1.f && InspectBall && !InspectBall->bHiddenInGame;
+		if (bInsp) { InspectBall->SetHiddenInGame(true); }
+		const bool bThrow = bInsp || (Switch.Weapon == EPressureWeapon::ChainWhip && Owner->IsLocallyControlled() && !Owner->IsDead() && A >= 0.f && A < 1.f);
 		if (bThrow != bKusaThrown)
 		{
 			bKusaThrown = bThrow;
@@ -944,8 +950,8 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			const float E = A < 0.5f ? Out : 1.f - Back;
 			const FVector Hand(60.f, 24.f, -22.f);
 			const FVector Bulge = (FireVariant == 0 ? FVector(0.f, 70.f, 0.f) : FireVariant == 1 ? FVector(0.f, -70.f, 0.f) : FVector(0.f, 0.f, 70.f)) * FMath::Sin(E * PI);
-			const FVector Pos = Hand + FVector(FMath::Max(60.f, ThrowDist) * E, 0.f, 0.f) + Bulge;
-			SickleView->SetRelativeLocationAndRotation(Pos, FRotator(0.f, 0.f, A * 720.f));
+			const FVector Pos = bInsp ? InspectBall->GetRelativeLocation() : Hand + FVector(FMath::Max(60.f, ThrowDist) * E, 0.f, 0.f) + Bulge;
+			SickleView->SetRelativeLocationAndRotation(Pos, FRotator(0.f, 0.f, bInsp ? InspAge * 720.f : A * 720.f));
 			SickleView->SetRelativeScale3D(FVector(1.f)); // a constant size (never grows with distance), big enough to follow across 5 m
 			// The chain is a row of links from your hand to the sickle, each turned a quarter-turn from the last.
 			const FVector Reach = Pos - Hand;
@@ -962,7 +968,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			ChainView->AddInstances(Chain, false);
 			ChainGold->ClearInstances();
 			ChainGold->AddInstances(Gold, false);
-			SampleBlade(SickleView, EPressureWeapon::ChainWhip, Now);
+			if (!bInsp) { SampleBlade(SickleView, EPressureWeapon::ChainWhip, Now); }
 		}
 	}
 	if (!Owner->IsLocallyControlled() || Owner->IsDead())
@@ -1204,8 +1210,12 @@ void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector
 	APressureCharacter* Owner = Character();
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureSwing), false, GetOwner());
 	TArray<FHitResult> Hits;
-	GetWorld()->SweepMultiByObjectType(Hits, Origin, Origin + Dir * Spec.Range, FQuat::Identity,
-		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(DamageScale > 1.f ? SwingRadius * 3.f : SwingRadius), Params);
+	// The kusarigama's strings: the third swing is thicker (3.3x the radius, 10% more than before); the others keep the base
+	// radius. Every step reaches the same front edge, so the base range never depends on which strike it is (Quinn 2026-12-13).
+	const float Radius = DamageScale > 1.f ? SwingRadius * 3.3f : SwingRadius;
+	const float Reach = Spec.Range + (SwingRadius * 3.3f - Radius);
+	GetWorld()->SweepMultiByObjectType(Hits, Origin, Origin + Dir * Reach, FQuat::Identity,
+		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(Radius), Params);
 	const int32 Rank = Owner->GetCombo()->GetRank();
 	TArray<AActor*, TInlineAllocator<4>> Seen;
 	for (const FHitResult& Hit : Hits)

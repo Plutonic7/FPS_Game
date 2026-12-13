@@ -640,7 +640,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	}
 	else if (bHeadStart)
 	{
-		Reward = TEXT("HEAD START: LAND A HIT");
+		Reward = TEXT("BONUS POINTS ON NEXT LANDED ATTACK");
 	}
 	ComboReward = Reward; // drawn below the crosshair, after the tilt is undone (Quinn 2026-12-12)
 
@@ -760,7 +760,7 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 		// After a grapple the way on is a dash, if one is ready.
 		if (GrMove && !bGrappleReady && GrMove->GetDashCharges() >= 1.f)
 		{
-			Text(FString::Printf(TEXT("[%s] Dash"), *KeyName(S_::ActionDash)), Center.X + S(90.f), Y, Size, HudWhite);
+			Text(FString::Printf(TEXT("[%s] Dash"), *KeyName(S_::ActionDash)), Center.X + S(90.f), Y, Size, HudGold);
 		}
 	}
 
@@ -1191,7 +1191,7 @@ void APressureHUD::DrawVitals()
 		for (int32 t = 0; t < (Tier >= 6 ? 3 : Tier); ++t) // tier as marks too, not just colour
 		{
 			const FVector2D Dot = P(Cx + 14.f, 57.f);
-			DrawRect(TierColor(Tier), Dot.X + t * S(7.f), Dot.Y, S(5.f), S(3.f));
+			DrawRect(TierColor(Tier), Dot.X + (i >= 4 ? -t : t) * S(7.f), Dot.Y, S(5.f), S(3.f)); // slots 5-7 grow left so they stay inside the box
 		}
 		for (int32 c = 0; c < Max && Max > 1; ++c) // charges: a small stack on the left, bottom one first
 		{
@@ -1244,7 +1244,7 @@ void APressureHUD::DrawVitals()
 	const float Ready = Move->GrappleCooldown > 0.f ? 1.f - FMath::Clamp(Remaining / Move->GrappleCooldown, 0.f, 1.f) : 1.f;
 	Panel(Frame(568.f, 600.f, 118.f, 180.f, 10.f, 5.f));
 	{
-		const float y0 = 126.f, y1 = 172.f, Lean = 6.f;
+		const float y0 = 126.f, y1 = 172.f, Lean = 7.2f; // matches the box's lean (+1.5 degrees)
 		auto At = [&](float x, float y) { return P(x + Lean * (y1 - y) / (y1 - y0), y); };
 		const float yf = y1 - (y1 - y0) * Ready;
 		Quad(At(576.f, y0), At(590.f, y0), At(590.f, y1), At(576.f, y1), BarDark);

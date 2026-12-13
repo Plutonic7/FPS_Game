@@ -182,6 +182,12 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 	// ---- movement fills D to C, and shows a word for each move at D and C only
 	const bool bNow[] = { Move->IsWallRunning(), Move->IsSliding(), Move->IsGrappling() };
 	const bool bLatched = bNow[2] && !bWasMoving[2];
+	if (!bNow[2] && bWasMoving[2] && State.bTree)
+	{
+		// Using the grapple in a combo gives it straight back (Quinn 2026-12-13).
+		Me->ClearGrappleCooldown();
+		ClientGrappleRestored();
+	}
 	for (int32 i = 0; i < FPressureRules::NumHeldMoves; ++i)
 	{
 		if (bNow[i])
@@ -637,6 +643,15 @@ void UPressureComboComponent::ClientWarn_Implementation(float Seconds, const FSt
 	if (APressureHUD* HUD = HudOf(Character()))
 	{
 		HUD->ShowWarning(Word, Seconds);
+	}
+}
+
+void UPressureComboComponent::ClientGrappleRestored_Implementation()
+{
+	if (APressureCharacter* Me = Character())
+	{
+		Me->ClearGrappleCooldownLocal();
+		if (APressureHUD* HUD = HudOf(Me)) { HUD->ShowNotice(TEXT("GRAPPLE RESTORED")); }
 	}
 }
 

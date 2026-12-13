@@ -39,6 +39,10 @@ public:
 	/** Reload the test arena (no key now) (the ship hub it used to return to was removed). Does nothing aboard a ship hub. */
 	void ReturnToShip();
 	void DebugHurt() { ConsoleCommand(TEXT("PressureDamage 20")); } // F7, debug
+	/** Debug only: F6 or the console command "PressureRangeRings" draws labelled blue rings on the floor every 3 units (1 unit = 1 m) out to 15. */
+	UFUNCTION(Exec) void PressureRangeRings() { bRangeRings = !bRangeRings; }
+	void ToggleRangeRings() { ConsoleCommand(TEXT("PressureRangeRings")); } // F6, debug
+	bool bRangeRings = false;
 	void ToggleThirdPerson() { ConsoleCommand(TEXT("PressureThirdPerson")); } // F3, debug
 	bool IsOnShipHub() const;
 

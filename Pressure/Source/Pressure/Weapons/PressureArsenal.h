@@ -203,7 +203,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::Knives:
 			// A little twirl on the finger: one full turn, then a tilt to show the edge.
 			P.Offset = FVector(-4.f, 0.f, 4.f) * E;
-			P.Rotation = FRotator(10.f * E, 360.f * FMath::SmoothStep(0.15f, 0.6f, A), 20.f * E * FMath::Sin(PI * U));
+			P.Rotation = FRotator(10.f * E, 360.f * FMath::SmoothStep(0.15f, 0.15f + 0.45f / 1.35f, A), 20.f * E * FMath::Sin(PI * U)); // spin 35% quicker
 			break;
 		case EPressureWeapon::ChainWhip:
 		{

@@ -71,7 +71,7 @@ void UPressureGameUserSettings::ResetPressureSettings()
 	bCrosshairOutline = true;
 	bShowHitMarker = true;
 
-	MasterVolume = 1.f;
+	MasterVolume = 0.75f;
 }
 
 const TArray<FName>& UPressureGameUserSettings::GetRebindableActions()

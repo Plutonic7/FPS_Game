@@ -119,6 +119,8 @@ private:
 	void ClientWarn(float Seconds, const FString& Word);
 	UFUNCTION(Client, Reliable)
 	void ClientRestored();
+	UFUNCTION(Client, Reliable)
+	void ClientGrappleRestored();
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastCyclone(AActor* Target);
 
