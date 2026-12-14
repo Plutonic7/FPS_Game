@@ -889,6 +889,18 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		// Others see the same weapon in the hand, pointing where the player aims, with the arm posed to hold it.
 		const FQuat Aim = Owner->GetBaseAimRotation().Quaternion();
 		BodyBlock->SetWorldRotation(Aim * InView.Quaternion());
+		// The kusarigama's handle sits in the middle of the fist (not at the wrist) and its pommel end is toward you, so the free hand on the coil is well clear.
+		if (Switch.Weapon == EPressureWeapon::ChainWhip)
+		{
+			USkeletalMeshComponent* Mesh = Owner->GetMesh();
+			const FName HandBone = Hand < 0 ? TEXT("hand_l") : TEXT("hand_r"), ForearmBone = Hand < 0 ? TEXT("lowerarm_l") : TEXT("lowerarm_r");
+			if (Mesh->GetBoneIndex(HandBone) != INDEX_NONE && Mesh->GetBoneIndex(ForearmBone) != INDEX_NONE)
+			{
+				const FVector Wrist = Mesh->GetBoneLocation(HandBone);
+				const FVector Fist = Wrist + (Wrist - Mesh->GetBoneLocation(ForearmBone)).GetSafeNormal() * 7.f;
+				BodyBlock->SetWorldLocation(Fist + BodyBlock->GetForwardVector() * 9.f); // the handle's middle is 9 cm behind the model's origin
+			}
+		}
 		if (BodyModule) { BodyModule->SetWorldRotation(Aim * InView.Quaternion()); }
 		if (UPressureBodyMesh* BodyMesh = Cast<UPressureBodyMesh>(Owner->GetMesh()))
 		{
