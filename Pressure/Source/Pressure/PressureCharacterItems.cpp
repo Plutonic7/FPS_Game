@@ -9,6 +9,7 @@
 //   from your running/jumping pose), then eases back onto the head.
 
 #include "PressureCharacter.h"
+#include "PressureViewArms.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -280,7 +281,7 @@ void APressureCharacter::TickItems(float DeltaSeconds)
 	if (bShow != bArmsShown)
 	{
 		bArmsShown = bShow;
-		GetFirstPersonMesh()->SetHiddenInGame(!bShow);
+		Cast<UPressureViewArms>(GetFirstPersonMesh())->SetFullBody(bShow); // arms-only otherwise (see Arsenal)
 		RefreshItemMeshes(); // visibility only, unless the level changed
 	}
 }

@@ -17,6 +17,7 @@
 #include "PressureGameUserSettings.h"
 #include "PressureAirPuff.h"
 #include "PressureBodyMesh.h"
+#include "PressureViewArms.h"
 #include "PressureMovementComponent.h"
 #include "PressurePlayerController.h"
 #include "PressureHUD.h"
@@ -45,7 +46,7 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	GetCapsuleComponent()->InitCapsuleSize(55.f, 96.0f);
 	
 	// Create the first person mesh that will be viewed only by this character's owner
-	FirstPersonMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("First Person Mesh"));
+	FirstPersonMesh = CreateDefaultSubobject<UPressureViewArms>(TEXT("First Person Mesh"));
 
 	FirstPersonMesh->SetupAttachment(GetMesh());
 	FirstPersonMesh->SetOnlyOwnerSee(true);

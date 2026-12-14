@@ -21,6 +21,7 @@
 #include "Sound/SoundBase.h"
 #include "Net/UnrealNetwork.h"
 #include "PressureBodyMesh.h"
+#include "PressureViewArms.h"
 #include "PressureCharacter.h"
 #include "PressureMovementComponent.h"
 #include "PressureGameUserSettings.h"
@@ -167,14 +168,13 @@ void UPressureArsenalComponent::BeginPlay()
 	ShotoHand->SetOnlyOwnerSee(true);
 	ShotoHand->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
 	ShotoHand->SetHiddenInGame(true);
-	if (UStaticMesh* Glove = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/LeftHand/SM_LeftHand_Rough"))) { ShotoHand->SetStaticMesh(Glove); }
-	else { ShotoHand->SetVisibility(false); }
+	ShotoHand->SetVisibility(false); // only marks where your real left hand grips (UPressureViewArms reaches it there)
 	// F inspect: your free hand comes up (the same glove as the Shoto draw) and, for the kusarigama, a ball it tosses.
 	InspectHand = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
 	InspectHand->SetOnlyOwnerSee(true);
 	InspectHand->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
 	InspectHand->SetHiddenInGame(true);
-	if (ShotoHand) { InspectHand->SetStaticMesh(ShotoHand->GetStaticMesh()); }
+	InspectHand->SetVisibility(false); // a marker: the mannequin's own hand is reached to it
 	// The very ball on the kusarigama's chain (same mesh, same black and gold materials), at the size it is held.
 	UStaticMesh* BallMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/KusaBall/SM_KusaBall_Rough"));
 	InspectBall = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
@@ -918,13 +918,24 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		ViewBlock->SetRelativeScale3D(bCalm ? Full * Alpha : Full);
 		BodyBlock->SetWorldScale3D(Full * Alpha);
 		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->IsLocallyControlled());
-		// The kusarigama rests with its spare chain coiled in the free hand, which holds it loosely.
-		if (InspectHand && Switch.Weapon == EPressureWeapon::ChainWhip && Insp.Hand <= 0.01f && !ViewBlock->bHiddenInGame)
+		// Your own mannequin arms: one hand grips the weapon, the free hand holds the kusarigama's coil (loosely), the inspect
+		// marker or the Shoto's grip. They are reached there, so nothing floats and no hand is invented.
+		if (UPressureViewArms* Arms = Cast<UPressureViewArms>(Owner->GetFirstPersonMesh()))
 		{
-			const FTransform BlockToCam = ViewBlock->GetComponentTransform() * Owner->GetFirstPersonCameraComponent()->GetComponentTransform().Inverse();
-			InspectHand->SetRelativeLocationAndRotation(BlockToCam.TransformPosition(FPressureArsenalRules::KusaCoilCentre() + KusaGrip), FRotator(10.f, 30.f * Side, 0.f));
-			InspectHand->SetRelativeScale3D(FVector(1.f, Side, 1.f) * 0.28f);
-			InspectHand->SetHiddenInGame(false);
+			Arms->Release();
+			const bool bView = !ViewBlock->bHiddenInGame;
+			Arms->SetHolding(bView);
+			if (bView)
+			{
+				const int32 Hold = Hand < 0 ? 0 : 1;
+				const FVector Grip = ViewBlock->GetComponentLocation();
+				Arms->Reach(Hold, Grip);
+				if (Hand == 0) { Arms->Reach(0, Grip + ViewBlock->GetForwardVector() * 12.f); } // two-handed: the left steadies it ahead
+				const bool bKusaRest = Switch.Weapon == EPressureWeapon::ChainWhip && Insp.Hand <= 0.01f;
+				if (bKusaRest) { Arms->Reach(1 - Hold, ViewBlock->GetComponentTransform().TransformPosition(FPressureArsenalRules::KusaCoilCentre() + KusaGrip)); }
+				else if (!InspectHand->bHiddenInGame) { Arms->Reach(1 - Hold, InspectHand->GetComponentLocation()); }
+				if (!ShotoHand->bHiddenInGame) { Arms->Reach(0, ShotoHand->GetComponentLocation()); }
+			}
 		}
 		const float SwingAge = Now - FireSwingStart;
 		const bool bBladeWeapon = Switch.Weapon == EPressureWeapon::Greatsword || Switch.Weapon == EPressureWeapon::Axe;

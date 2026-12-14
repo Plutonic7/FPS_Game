@@ -22,6 +22,7 @@ One folder for every weapon in the game (the names are the `EPressureWeapon` val
 - Both come from `Characters/build_characters.py`.
 - **The dummy comes from `Dummy.blend`.** `build_characters.py` also writes each part to `Dummy/Parts/SM_Dummy_<Part>.fbx`; `Scripts/import_dummy.py` imports them to `/Game/Pressure/Dummy/`, and `APressureTarget` builds the dummy from those meshes. After editing the `.blend`, re-export the parts and re-run the import (editor closed).
 - The player is not read yet: the game uses the mannequin asset in the project, so editing `Player.blend` changes nothing until it is re-imported.
+- Your own first-person hands are the mannequin's real arms (`PressureViewArms`): they are reached to the weapon grip and the kusarigama coil each frame, so no hand model is invented. The old glove mesh (`LeftHand`) is no longer drawn.
 - The slash that melee weapons cut in walls (`M_WallDent`) and the bullet holes guns leave (`M_BulletHole`) are made by `Scripts/make_wall_dent_material.py`.
 
 ## Animations: `Animations/`
