@@ -300,6 +300,8 @@ public:
 	USkeletalMeshComponent* GetFirstPersonMesh() const { return FirstPersonMesh; }
 	/** Debug third person: hold the middle mouse button and move the mouse to spin the camera round your character (aim is untouched). */
 	void SetOrbiting(bool bOn) { bOrbiting = bOn && bThirdPerson; }
+	/** True while your own eyes are the camera: the first-person arms, weapon and effects draw only then (not in the F3 camera, where the full body shows). */
+	bool SeesFirstPerson() const { return IsLocallyControlled() && !bThirdPerson; }
 
 	/** Returns first person camera component **/
 	UCameraComponent* GetFirstPersonCameraComponent() const { return FirstPersonCameraComponent; }

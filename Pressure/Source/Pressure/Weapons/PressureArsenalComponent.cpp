@@ -811,7 +811,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		using R = FPressureArsenalRules;
 		const float t = ShotoFreeze >= 0.f ? ShotoFreeze : Now - ShotoSwipeStart;
 		const float Total = R::ShotoDrawTime + R::ShotoSwipeTime + R::ShotoSheatheTime;
-		const bool bShow = Owner->IsLocallyControlled() && !Owner->IsDead() && t >= 0.f && t <= Total;
+		const bool bShow = Owner->SeesFirstPerson() && !Owner->IsDead() && t >= 0.f && t <= Total;
 		ShotoView->SetHiddenInGame(!bShow);
 		if (ShotoHand) { ShotoHand->SetHiddenInGame(!bShow); }
 		if (bShow)
@@ -897,6 +897,9 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			BodyMesh->Lift = 25.f * Insp.Lift;
 			BodyMesh->Draw = FMath::Clamp((Now - Switch.StartTime) / FPressureArsenalRules::PulloutTime, 0.f, 1.f); // same clock as the first-person pullout
 			BodyMesh->OffReach = Insp.Hand;
+			// The kusarigama's free hand holds its coil (the same grip as in your own view).
+			BodyMesh->Release();
+			if (Switch.Weapon == EPressureWeapon::ChainWhip && !Owner->IsDead() && Insp.Hand <= 0.01f) { BodyMesh->Reach(Hand < 0 ? 1 : 0, BodyBlock->GetComponentTransform().TransformPosition(FPressureArsenalRules::KusaCoilCentre())); }
 		}
 		// The free hand (left, or right for the left-handed knives) and the kusarigama ball.
 		if (InspectHand && InspectBall && BodyBall)
@@ -904,10 +907,10 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			const FVector HandAt = FMath::Lerp(FVector(30.f, -40.f, -70.f), FPressureArsenalRules::InspectHandRest() + Insp.HandOffset, Insp.Hand);
 			InspectHand->SetRelativeLocationAndRotation(FVector(HandAt.X, HandAt.Y * Side, HandAt.Z), FRotator(10.f, 30.f * Side, 0.f)); // forearm trailing back, fist toward the weapon
 			InspectHand->SetRelativeScale3D(FVector(1.f, Side, 1.f) * 0.28f); // the Shoto glove at the size it is drawn with; mirrored for a right hand
-			InspectHand->SetHiddenInGame(!Owner->IsLocallyControlled() || Insp.Hand <= 0.01f);
+			InspectHand->SetHiddenInGame(!Owner->SeesFirstPerson() || Insp.Hand <= 0.01f);
 			const bool bBall = Insp.Ball >= 0.f && Insp.Hand > 0.01f;
 			InspectBall->SetRelativeLocation(FVector(HandAt.X, HandAt.Y * Side, HandAt.Z + Insp.Ball - FPressureArsenalRules::InspectBallSeat)); // in the fist at rest, thrown up out of it and caught
-			InspectBall->SetHiddenInGame(!Owner->IsLocallyControlled() || !bBall);
+			InspectBall->SetHiddenInGame(!Owner->SeesFirstPerson() || !bBall);
 			const FName FreeHand = Side < 0.f ? TEXT("hand_r") : TEXT("hand_l");
 			if (bBall && Owner->GetMesh()->GetBoneIndex(FreeHand) != INDEX_NONE)
 			{
@@ -916,8 +919,8 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			BodyBall->SetHiddenInGame(!bBall);
 		}
 		ViewBlock->SetRelativeScale3D(bCalm ? Full * Alpha : Full);
-		BodyBlock->SetWorldScale3D(Full * Alpha);
-		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->IsLocallyControlled());
+		BodyBlock->SetWorldScale3D((Switch.Weapon == EPressureWeapon::ChainWhip ? FVector::OneVector : Full) * Alpha); // on the full-size body the kusarigama is drawn at model size
+		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->SeesFirstPerson());
 		// Your own mannequin arms: one hand grips the weapon, the free hand holds the kusarigama's coil (loosely), the inspect
 		// marker or the Shoto's grip. They are reached there, so nothing floats and no hand is invented.
 		if (UPressureViewArms* Arms = Cast<UPressureViewArms>(Owner->GetFirstPersonMesh()))
@@ -955,9 +958,9 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		const float A = (Now - FireSwingStart) / R::FireSwingTime(EPressureWeapon::ChainWhip, FireVariant);
 		// F inspect: the tossed "ball" is the weapon's own sickle head, still on its chain, not a stand-in sphere.
 		const float InspAge = (Now - InspectStart) / R::InspectTime;
-		const bool bInsp = Switch.Weapon == EPressureWeapon::ChainWhip && InspectWeapon == Switch.Weapon && Owner->IsLocallyControlled() && !Owner->IsDead()
+		const bool bInsp = Switch.Weapon == EPressureWeapon::ChainWhip && InspectWeapon == Switch.Weapon && Owner->SeesFirstPerson() && !Owner->IsDead()
 			&& InspAge >= 0.f && InspAge < 1.f && InspectBall && !InspectBall->bHiddenInGame;
-		const bool bThrow = bInsp || (Switch.Weapon == EPressureWeapon::ChainWhip && Owner->IsLocallyControlled() && !Owner->IsDead() && A >= 0.f && A < 1.f);
+		const bool bThrow = bInsp || (Switch.Weapon == EPressureWeapon::ChainWhip && Owner->SeesFirstPerson() && !Owner->IsDead() && A >= 0.f && A < 1.f);
 		if (bThrow != bKusaThrown)
 		{
 			bKusaThrown = bThrow;

@@ -277,7 +277,7 @@ void APressureCharacter::TickItems(float DeltaSeconds)
 	}
 
 	const float Pitch = GetControlRotation().Pitch;
-	const bool bShow = FPressureItemRules::ShouldShowArms(InspectEndTime > 0.f, Pitch, ArmsLookDownPitch);
+	const bool bShow = !bThirdPerson && FPressureItemRules::ShouldShowArms(InspectEndTime > 0.f, Pitch, ArmsLookDownPitch);
 	if (bShow != bArmsShown)
 	{
 		bArmsShown = bShow;

@@ -23,6 +23,16 @@ public:
 	float Draw = 1.f;      // 0..1 through the weapon pullout: the hand starts at the hip pocket and brings the weapon up (1 = held)
 	float OffReach = 0.f;  // 0..1: the free hand reaching in to the weapon (inspect)
 
+	/** Reach the left (0) or right (1) hand so the fist closes around World (two-bone IK after the pose); cleared with Release. */
+	void Reach(int32 Side, const FVector& World) { ReachTarget[Side] = World; bReach[Side] = true; }
+	void Release() { bReach[0] = bReach[1] = false; }
+	/** Centimetres from the wrist to the middle of the fist, and the size the hand bone is drawn at. */
+	float GripBack = 7.f;
+	float HandScale = 1.f;
+
 protected:
+	void ApplyReach();
+	FVector ReachTarget[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	bool bReach[2] = { false, false };
 	virtual void FinalizeBoneTransform() override;
 };
