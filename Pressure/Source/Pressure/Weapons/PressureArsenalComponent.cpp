@@ -1272,11 +1272,11 @@ void UPressureArsenalComponent::MulticastWallHit_Implementation(FVector_NetQuant
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, Sound, FVector(Point), 0.7f, W == EPressureWeapon::Shoto ? 1.7f : 1.25f); // a dull thud
 	}
-	// A dent that stays for 15 s, fading out over the last second.
+	// A slash cut that stays for 15 s, fading out over the last second, rolled to a random diagonal.
 	if (UMaterialInterface* Dent = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Effects/M_WallDent")))
 	{
-		const FRotator Facing = FRotationMatrix::MakeFromX(-FVector(Normal)).Rotator();
-		if (UDecalComponent* Mark = UGameplayStatics::SpawnDecalAtLocation(World, Dent, FVector(8.f, 18.f, 18.f), FVector(Point), Facing, 0.f))
+		const FQuat Facing = FRotationMatrix::MakeFromX(-FVector(Normal)).ToQuat() * FQuat(FVector::ForwardVector, FMath::DegreesToRadians(FMath::FRandRange(-60.f, 60.f)));
+		if (UDecalComponent* Mark = UGameplayStatics::SpawnDecalAtLocation(World, Dent, FVector(6.f, 45.f, 45.f), FVector(Point), Facing.Rotator(), 0.f))
 		{
 			Mark->SetFadeOut(14.f, 1.f, true);
 		}
