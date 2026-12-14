@@ -8,7 +8,7 @@ Writes next to this script:
   <Name>/<Name>.png     a small workbench render, just to tell them apart
 
 Also writes <Name>/SM_<Name>_Rough.fbx, which Scripts/import_weapon_blockouts.py brings into the game as the held placeholder. Units are metres; the origin is the grip / attach point and +X is forward
-(the barrel or blade points along +X, +Z is up). The Grapple and the retired Yoyo have their own files (build_weapons.py).
+(the barrel or blade points along +X, +Z is up). The Grapple has its own file (build_weapons.py). The kusarigama's parts and the Shoto's sheath and glove are in <Weapon>/Parts/.
 """
 import math
 import os
@@ -18,6 +18,14 @@ from mathutils import Euler, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLOURS = {"body": (0.09, 0.10, 0.11, 1.0), "trim": (0.85, 0.36, 0.08, 1.0)}  # gunmetal and worn orange, as in build_weapons.py
+
+
+PARENT = {"KusaHandle": "ChainWhip", "KusaSickle": "ChainWhip", "KusaBall": "ChainWhip", "KusaLink": "ChainWhip", "KusaLinkGold": "ChainWhip",
+          "ShotoSheath": "Shoto", "LeftHand": "Shoto"}  # a weapon's extra parts live in <Weapon>/Parts/<Part>/
+
+
+def folder_of(root, name):
+    return os.path.join(root, PARENT[name], "Parts", name) if name in PARENT else os.path.join(root, name)
 
 
 def material(slot):
@@ -371,7 +379,7 @@ def main():
         w = Weapon(name)
         build(w)
         obj = w.join()
-        folder = os.path.join(HERE, name)
+        folder = folder_of(HERE, name)
         os.makedirs(folder, exist_ok=True)
         render_preview(obj, os.path.join(folder, name + ".png"))
         for image in list(bpy.data.images):  # the render leaves a "Render Result" image behind: not a texture

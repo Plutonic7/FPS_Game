@@ -10,7 +10,6 @@ For each item and level it writes, next to this script:
 
 Units are metres (Unreal converts to cm on import). Each mesh's origin is its attach point:
   Grapple: the wrist launcher sits on the forearm; +X runs from elbow to wrist, +Z is the back of the forearm.
-  Yoyo:    the yoyo's axle centre; the axle runs along Y.
 Look: grimy industrial gunmetal (body), worn safety orange (trim), and a glowing accent (glow) that
 changes with level: dim amber -> teal -> hot pink. See the design notes in the vault.
 """
@@ -165,37 +164,6 @@ def build_grapple(level):
     return b.finish("SM_Grapple_L%d" % level, level)
 
 
-# ---------------------------------------------------------------- Twin Orbit yoyo (right hand)
-
-def build_yoyo(level):
-    b = Builder()
-    gap = 0.006  # string groove between the two halves
-    for side in (-1, 1):
-        y = side * (gap / 2 + 0.011)
-        # Each half tapers from the wide outer face in to the string groove (butterfly shape).
-        # create_cone puts radius1 at local -Z; rotated onto Y that end faces +Y.
-        inner, outer = 0.014, 0.033
-        r1, r2 = (inner, outer) if side < 0 else (outer, inner)
-        b.cylinder(r1, 0.022, Vector((0.0, y, 0.0)), axis="Y", segments=32, radius2=r2)  # half
-        b.torus(0.032, 0.0045, Vector((0.0, side * (gap / 2 + 0.022), 0.0)), axis="Y", seg=32, ring=8)  # outer rim
-        b.cylinder(0.012, 0.004, Vector((0.0, side * (gap / 2 + 0.0235), 0.0)), axis="Y", slot="trim", segments=16)  # hub cap
-        b.box((0.004, 0.003, 0.003), Vector((0.0, side * (gap / 2 + 0.026), 0.0)), slot="glow")       # hub light
-    b.cylinder(0.006, gap + 0.004, Vector((0.0, 0.0, 0.0)), axis="Y", slot="trim", segments=12)   # axle
-
-    if level >= 2:
-        # Energy ring floating around the groove.
-        b.torus(0.04, 0.0025, Vector((0.0, 0.0, 0.0)), axis="Y", slot="glow", seg=32, ring=6)
-    if level >= 3:
-        # Four orbiting blade fins on each face.
-        for side in (-1, 1):
-            for k in range(4):
-                a = 2 * math.pi * k / 4 + (math.pi / 4 if side > 0 else 0.0)
-                loc = Vector((math.cos(a) * 0.036, side * (gap / 2 + 0.017), math.sin(a) * 0.036))
-                rot = Matrix.Rotation(-a, 3, "Y") @ Matrix.Rotation(math.radians(20), 3, "Z")
-                b.box((0.03, 0.003, 0.01), loc, slot="trim", rot=rot)
-    return b.finish("SM_Yoyo_L%d" % level, level)
-
-
 # ---------------------------------------------------------------- export + render
 
 def export_fbx(obj, path):
@@ -267,4 +235,3 @@ def build_item(item, build_fn):
 
 
 build_item("Grapple", build_grapple)
-build_item("Yoyo", build_yoyo)
