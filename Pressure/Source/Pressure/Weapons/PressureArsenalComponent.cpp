@@ -928,7 +928,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			if (bView)
 			{
 				const int32 Hold = Hand < 0 ? 0 : 1;
-				const FVector Grip = ViewBlock->GetComponentLocation();
+				const FVector Grip = ViewBlock->GetComponentTransform().TransformPosition(Switch.Weapon == EPressureWeapon::ChainWhip ? FVector(-9.f, 0.f, 0.f) : FVector::ZeroVector); // the kusarigama is held by the handle, toward the pommel, leaving the coil clear
 				Arms->Reach(Hold, Grip);
 				if (Hand == 0) { Arms->Reach(0, Grip + ViewBlock->GetForwardVector() * 12.f); } // two-handed: the left steadies it ahead
 				const bool bKusaRest = Switch.Weapon == EPressureWeapon::ChainWhip && Insp.Hand <= 0.01f;
