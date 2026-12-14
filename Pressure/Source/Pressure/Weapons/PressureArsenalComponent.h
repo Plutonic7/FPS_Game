@@ -53,6 +53,8 @@ public:
 	void RequestCycle(int32 Dir);
 	void FirePressed();
 	void FireReleased() { bTriggerHeld = false; }
+	/** Server: bullets (or nails) that struck the level leave holes in it on every machine. */
+	void ShowBulletHoles(const TArray<FVector_NetQuantize>& Points, const TArray<FVector_NetQuantizeNormal>& Normals) { MulticastBulletHoles(Points, Normals); }
 	/** V: parry, else smack the axe, else parry the coin, else swing. */
 	void ShotoPressed();
 	/** F: look the held weapon over (cosmetic, everyone sees it). Shooting or switching ends it. */
@@ -101,7 +103,13 @@ private:
 	void WallStrike(const FVector& Origin, const FVector& Dir, float Reach, EPressureWeapon W);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastWallHit(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, EPressureWeapon W);
-	float WallKickStart = -10.f; // when a melee weapon last struck a wall: the held weapon rebounds
+	/** A decal that fades out over 15 s (slash cuts and bullet holes). */
+	static void MarkWall(UWorld* World, const TCHAR* MaterialPath, const FVector& Size, const FVector& Point, const FVector& Normal);
+	/** Bullets that struck the level: a hole in it on every machine. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastBulletHoles(const TArray<FVector_NetQuantize>& Points, const TArray<FVector_NetQuantizeNormal>& Normals);
+	float WallKickStart = -10.f;
+	FVector KusaGrip = FVector(0.f, 0.f, 0.f); // where the free hand sits against the coil, from its centre (mesh space) // when a melee weapon last struck a wall: the held weapon rebounds
 	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale = 1.f);
 	/** The greatsword: a fast dash along the aim that cuts everything on the way (like a swift strike). */
 	void ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W);

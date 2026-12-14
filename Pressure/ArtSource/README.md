@@ -8,7 +8,7 @@ One folder for every weapon in the game (the names are the `EPressureWeapon` val
 | Folder | What it is | Extra parts (`Parts/`) |
 |---|---|---|
 | `Saw`, `HandCannon`, `Shotgun`, `SuperShotgun`, `Nailgun`, `RocketArm`, `Railcannon`, `FlameArm`, `Axe`, `Coin`, `Greatsword`, `Knives` | one model each | none |
-| `ChainWhip` | the kusarigama, whole | `KusaHandle` (handle, stays in your hand when it is thrown), `KusaSickle` (the thrown sickle), `KusaBall` (the black weight tossed in the F inspect), `KusaLink` and `KusaLinkGold` (chain links) |
+| `ChainWhip` | the kusarigama, whole, with a 30-link chain (6 from the pommel to a coil, 18 coiled for the left hand, 6 hanging to the ball). The layout is `kusa_chain_points()` in the build script and `KusaCoilLink` etc. in `PressureArsenal.h`; keep them in step | `KusaHandle` (handle, stays in your hand when it is thrown), `KusaSickle` (the thrown sickle), `KusaBall` (the black weight tossed in the F inspect), `KusaLink` and `KusaLinkGold` (chain links) |
 | `Shoto` | the Shoto blade | `ShotoSheath` (the back sheath), `LeftHand` (the glove for the draw and inspects) |
 | `Grapple` | the wrist launcher, three levels (`SM_Grapple_L1` to `L3`) | none |
 
@@ -22,7 +22,7 @@ One folder for every weapon in the game (the names are the `EPressureWeapon` val
 - Both come from `Characters/build_characters.py`.
 - **The dummy comes from `Dummy.blend`.** `build_characters.py` also writes each part to `Dummy/Parts/SM_Dummy_<Part>.fbx`; `Scripts/import_dummy.py` imports them to `/Game/Pressure/Dummy/`, and `APressureTarget` builds the dummy from those meshes. After editing the `.blend`, re-export the parts and re-run the import (editor closed).
 - The player is not read yet: the game uses the mannequin asset in the project, so editing `Player.blend` changes nothing until it is re-imported.
-- The wall dent that melee weapons leave uses `/Game/Pressure/Effects/M_WallDent`, created by `Scripts/make_wall_dent_material.py`.
+- The slash that melee weapons cut in walls (`M_WallDent`) and the bullet holes guns leave (`M_BulletHole`) are made by `Scripts/make_wall_dent_material.py`.
 
 ## Animations: `Animations/`
 `A_Inspect_LeftHand`, `A_Inspect_RightHand` (the F inspect) and `A_ShotoDraw` (third person), each `.blend` plus `.fbx`. Built by `build_inspect_anims.py` / `build_attack_anims.py`; imported by `Scripts/import_inspect_anims.py` / `Scripts/import_attack_anims.py`. `Mannequin/` holds the exported mannequin and its idle clip.

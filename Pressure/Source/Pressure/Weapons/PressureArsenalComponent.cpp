@@ -918,6 +918,14 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		ViewBlock->SetRelativeScale3D(bCalm ? Full * Alpha : Full);
 		BodyBlock->SetWorldScale3D(Full * Alpha);
 		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->IsLocallyControlled());
+		// The kusarigama rests with its spare chain coiled in the free hand, which holds it loosely.
+		if (InspectHand && Switch.Weapon == EPressureWeapon::ChainWhip && Insp.Hand <= 0.01f && !ViewBlock->bHiddenInGame)
+		{
+			const FTransform BlockToCam = ViewBlock->GetComponentTransform() * Owner->GetFirstPersonCameraComponent()->GetComponentTransform().Inverse();
+			InspectHand->SetRelativeLocationAndRotation(BlockToCam.TransformPosition(FPressureArsenalRules::KusaCoilCentre() + KusaGrip), FRotator(10.f, 30.f * Side, 0.f));
+			InspectHand->SetRelativeScale3D(FVector(1.f, Side, 1.f) * 0.28f);
+			InspectHand->SetHiddenInGame(false);
+		}
 		const float SwingAge = Now - FireSwingStart;
 		const bool bBladeWeapon = Switch.Weapon == EPressureWeapon::Greatsword || Switch.Weapon == EPressureWeapon::Axe;
 		if (bBladeWeapon && Owner->IsLocallyControlled() && SwingAge >= 0.f && SwingAge < FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant))
@@ -952,7 +960,11 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			const float Out = FMath::SmoothStep(0.f, 1.f, A / 0.45f);
 			const float Back = FMath::SmoothStep(0.f, 1.f, (A - 0.55f) / 0.45f);
 			const float E = A < 0.5f ? Out : 1.f - Back;
-			const FVector Hand(60.f, 24.f, -22.f);
+			// The chain comes off the coil the left hand holds (the model's own coil of links): a throw pulls links off it, never all of them.
+			const FTransform BlockToWorld = ViewBlock->GetComponentTransform(), CamToWorld = Owner->GetFirstPersonCameraComponent()->GetComponentTransform();
+			auto ToCam = [&](const FVector& P) { return CamToWorld.InverseTransformPosition(BlockToWorld.TransformPosition(P)); };
+			const int32 Coiled = bInsp ? 12 : R::KusaCoil - FMath::RoundToInt(8.f * E);
+			const FVector Hand = ToCam(R::KusaCoilLink(Coiled - 1));
 			const FVector Bulge = (FireVariant == 0 ? FVector(0.f, 70.f, 0.f) : FireVariant == 1 ? FVector(0.f, -70.f, 0.f) : FVector(0.f, 0.f, 70.f)) * FMath::Sin(E * PI);
 			const FVector Pos = bInsp ? InspectBall->GetRelativeLocation() : Hand + FVector(FMath::Max(60.f, ThrowDist) * E, 0.f, 0.f) + Bulge;
 			SickleView->SetRelativeLocationAndRotation(Pos, FRotator(0.f, 0.f, A * 720.f));
@@ -971,6 +983,15 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 				const float T = (i + 0.5f) / Links;
 				const FVector Along = (OnChain(T + 0.5f / Links) - OnChain(T - 0.5f / Links)).GetSafeNormal();
 				(i % 4 == 3 ? Gold : Chain).Add(FTransform(FRotationMatrix::MakeFromX(Along).ToQuat() * FQuat(FVector::XAxisVector, (i % 2) * HALF_PI), OnChain(T), FVector(1.5f)));
+			}
+			TArray<FVector> Pts; // the links from the pommel to the coil, and the ones still coiled
+			for (int32 i = 0; i < R::KusaConnector; ++i) { Pts.Add(FMath::Lerp(R::KusaPommel(), R::KusaCoilLink(0), (i + 0.5f) / R::KusaConnector)); }
+			for (int32 k = 0; k < Coiled; ++k) { Pts.Add(R::KusaCoilLink(k)); }
+			for (int32 i = 0; i < Pts.Num(); ++i)
+			{
+				const FVector Tangent = (Pts[FMath::Min(i + 1, Pts.Num() - 1)] - Pts[FMath::Max(i - 1, 0)]).GetSafeNormal();
+				const FQuat Local = FRotationMatrix::MakeFromX(Tangent).ToQuat() * FQuat(FVector::XAxisVector, (i % 2) * HALF_PI);
+				(i % 4 == 3 ? Gold : Chain).Add(FTransform(CamToWorld.GetRotation().Inverse() * BlockToWorld.GetRotation() * Local, ToCam(Pts[i]), BlockToWorld.GetScale3D()));
 			}
 			ChainView->ClearInstances();
 			ChainView->AddInstances(Chain, false);
@@ -1155,7 +1176,8 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 	// Pellets are added up per victim, so one trigger pull is one hit.
 	struct FTally { AActor* Victim; int32 Pellets; FHitResult Hit; FVector Dir; };
 	TArray<FTally, TInlineAllocator<4>> Tallies;
-	TArray<FVector_NetQuantize> TracerEnds;
+	TArray<FVector_NetQuantize> TracerEnds, HolePoints;
+	TArray<FVector_NetQuantizeNormal> HoleNormals;
 	for (int32 Pellet = 0; Pellet < Spec.Pellets; ++Pellet)
 	{
 		const FVector Aim = Spec.SpreadDeg > 0.f ? Random.VRandCone(Dir, FMath::DegreesToRadians(Spec.SpreadDeg)) : Dir;
@@ -1164,6 +1186,11 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 		if (GetWorld()->LineTraceSingleByChannel(Wall, Origin, End, ECC_Visibility, Params))
 		{
 			End = Wall.ImpactPoint;
+			if (!Cast<APawn>(Wall.GetActor())) // a bullet that struck the level leaves a hole
+			{
+				HolePoints.Add(Wall.ImpactPoint);
+				HoleNormals.Add(Wall.ImpactNormal);
+			}
 		}
 		TracerEnds.Add(End);
 		TArray<FHitResult> Hits; // object query: every pawn along the line, nearest first
@@ -1190,6 +1217,7 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 		}
 	}
 	MulticastTracers(W, TracerEnds);
+	if (HolePoints.Num() > 0) { MulticastBulletHoles(HolePoints, HoleNormals); }
 	const int32 Rank = Owner->GetCombo()->GetRank(); // all victims take the rank the shot was made at
 	for (int32 i = 0; i < Tallies.Num(); ++i)
 	{
@@ -1273,13 +1301,31 @@ void UPressureArsenalComponent::MulticastWallHit_Implementation(FVector_NetQuant
 		UGameplayStatics::PlaySoundAtLocation(this, Sound, FVector(Point), 0.7f, W == EPressureWeapon::Shoto ? 1.7f : 1.25f); // a dull thud
 	}
 	// A slash cut that stays for 15 s, fading out over the last second, rolled to a random diagonal.
-	if (UMaterialInterface* Dent = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Effects/M_WallDent")))
+	MarkWall(World, TEXT("/Game/Pressure/Effects/M_WallDent"), FVector(6.f, 45.f, 45.f), FVector(Point), FVector(Normal));
+}
+
+void UPressureArsenalComponent::MarkWall(UWorld* World, const TCHAR* MaterialPath, const FVector& Size, const FVector& Point, const FVector& Normal)
+{
+	if (UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, MaterialPath))
 	{
-		const FQuat Facing = FRotationMatrix::MakeFromX(-FVector(Normal)).ToQuat() * FQuat(FVector::ForwardVector, FMath::DegreesToRadians(FMath::FRandRange(-60.f, 60.f)));
-		if (UDecalComponent* Mark = UGameplayStatics::SpawnDecalAtLocation(World, Dent, FVector(6.f, 45.f, 45.f), FVector(Point), Facing.Rotator(), 0.f))
+		const FQuat Facing = FRotationMatrix::MakeFromX(-Normal).ToQuat() * FQuat(FVector::ForwardVector, FMath::DegreesToRadians(FMath::FRandRange(-60.f, 60.f)));
+		if (UDecalComponent* Mark = UGameplayStatics::SpawnDecalAtLocation(World, Material, Size, Point, Facing.Rotator(), 0.f))
 		{
 			Mark->SetFadeOut(14.f, 1.f, true);
 		}
+	}
+}
+
+void UPressureArsenalComponent::MulticastBulletHoles_Implementation(const TArray<FVector_NetQuantize>& Points, const TArray<FVector_NetQuantizeNormal>& Normals)
+{
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	for (int32 i = 0; i < Points.Num() && i < Normals.Num(); ++i)
+	{
+		MarkWall(World, TEXT("/Game/Pressure/Effects/M_BulletHole"), FVector(4.f, 4.5f, 4.5f), FVector(Points[i]) + FVector(Normals[i]) * 0.2f, FVector(Normals[i]));
 	}
 }
 
