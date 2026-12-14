@@ -44,6 +44,8 @@ public:
 	void ToggleRangeRings() { ConsoleCommand(TEXT("PressureRangeRings")); } // F6, debug
 	bool bRangeRings = false;
 	void ToggleThirdPerson() { ConsoleCommand(TEXT("PressureThirdPerson")); } // F3, debug
+	void OrbitOn(); // middle mouse, debug third person
+	void OrbitOff();
 	bool IsOnShipHub() const;
 
 	/** Rebuilds the runtime input mapping from the saved key bindings. */

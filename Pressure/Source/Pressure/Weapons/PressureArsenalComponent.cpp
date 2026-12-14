@@ -906,7 +906,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			InspectHand->SetRelativeScale3D(FVector(1.f, Side, 1.f) * 0.28f); // the Shoto glove at the size it is drawn with; mirrored for a right hand
 			InspectHand->SetHiddenInGame(!Owner->IsLocallyControlled() || Insp.Hand <= 0.01f);
 			const bool bBall = Insp.Ball >= 0.f && Insp.Hand > 0.01f;
-			InspectBall->SetRelativeLocation(FVector(HandAt.X, HandAt.Y * Side, HandAt.Z + Insp.Ball));
+			InspectBall->SetRelativeLocation(FVector(HandAt.X, HandAt.Y * Side, HandAt.Z + Insp.Ball - FPressureArsenalRules::InspectBallSeat)); // in the fist at rest, thrown up out of it and caught
 			InspectBall->SetHiddenInGame(!Owner->IsLocallyControlled() || !bBall);
 			const FName FreeHand = Side < 0.f ? TEXT("hand_r") : TEXT("hand_l");
 			if (bBall && Owner->GetMesh()->GetBoneIndex(FreeHand) != INDEX_NONE)

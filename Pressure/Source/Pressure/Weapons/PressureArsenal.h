@@ -63,7 +63,7 @@ struct PRESSURE_API FPressureArsenalRules
 	/** How a weapon rests in your view, on top of the pullout and firing motion. The greatsword is held across the body like a backslash, tip up and to the left. */
 	static FPulloutPose HeldPose(EPressureWeapon W)
 	{
-		if (W == EPressureWeapon::ChainWhip) { return FPulloutPose{ FVector(0.f, -12.f, 16.f), FRotator::ZeroRotator }; } // raised and drawn in so the coil in the left hand is in view
+		if (W == EPressureWeapon::ChainWhip) { return FPulloutPose{ FVector(0.f, -4.f, 4.f), FRotator::ZeroRotator }; } // a little raised and drawn in so the coil in the left hand is in view
 		return W == EPressureWeapon::Greatsword ? FPulloutPose{ FVector(-6.f, 8.f, -16.f), FRotator(40.f, -34.f, 0.f) } : FPulloutPose{ FVector::ZeroVector, FRotator::ZeroRotator };
 	}
 	static FPulloutStyle PulloutStyle(EPressureWeapon W)

@@ -24,6 +24,8 @@ public:
 
 	/** Centimetres from the wrist to the middle of the fist. */
 	float GripBack = 7.f;
+	/** The hand bone is drawn at this size (the mannequin's hands are big next to the weapon models). */
+	float HandScale = 0.8f;
 
 protected:
 	virtual void FinalizeBoneTransform() override;

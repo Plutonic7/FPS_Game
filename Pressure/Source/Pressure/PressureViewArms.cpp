@@ -61,15 +61,17 @@ void UPressureViewArms::FinalizeBoneTransform()
 				const FVector Elbow = U + Dir * Along + Bend * Out;
 				Point(Upper, Lower, (Elbow - U).GetSafeNormal());
 				Point(Lower, Hand, (U + Dir * D - Space[Lower].GetLocation()).GetSafeNormal());
-				// Out of reach: the hand carries on to the target and the forearm skin stretches to meet it.
+				// Out of reach: the hand carries on to the target and the forearm skin stretches to meet it. The hand is drawn a little small so it
+				// does not fill the view.
 				const FVector Gap = Dir * static_cast<float>(Reach.Size() - D);
+				Space[Hand].AddToTranslation(Gap);
+				Space[Hand].SetScale3D(Space[Hand].GetScale3D() * HandScale);
 				TBitArray<> Below(false, Space.Num());
 				Below[Hand] = true;
-				for (int32 i = Hand; i < Space.Num(); ++i)
+				for (int32 i = Hand + 1; i < Space.Num(); ++i)
 				{
-					if (i != Hand && !(Ref.GetParentIndex(i) != INDEX_NONE && Below[Ref.GetParentIndex(i)])) { continue; }
-					Below[i] = true;
-					Space[i].AddToTranslation(Gap);
+					const int32 Parent = Ref.GetParentIndex(i);
+					if (Parent != INDEX_NONE && Below[Parent]) { Below[i] = true; Space[i] = Local[i] * Space[Parent]; }
 				}
 			}
 		}
