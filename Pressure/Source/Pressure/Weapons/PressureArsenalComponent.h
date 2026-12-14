@@ -97,6 +97,11 @@ private:
 	void Equip(EPressureWeapon W);
 	void Shoot(EPressureWeapon W);
 	void ServerHitscan(const FVector& Origin, const FVector& Dir, EPressureWeapon W, int32 Seed);
+	/** A melee swing that reaches a wall: the weapon stops there (never passes through). Tells every machine to thud, kick back and dent the wall. */
+	void WallStrike(const FVector& Origin, const FVector& Dir, float Reach, EPressureWeapon W);
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastWallHit(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, EPressureWeapon W);
+	float WallKickStart = -10.f; // when a melee weapon last struck a wall: the held weapon rebounds
 	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale = 1.f);
 	/** The greatsword: a fast dash along the aim that cuts everything on the way (like a swift strike). */
 	void ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W);

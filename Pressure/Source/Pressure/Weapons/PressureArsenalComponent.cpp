@@ -6,6 +6,7 @@
 #include "Combat/PressureComboComponent.h"
 #include "Weapons/PressureLoadout.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/DecalComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -876,11 +877,14 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		const float InspectAge = (Now - InspectStart) / FPressureArsenalRules::InspectTime;
 		const FPressureArsenalRules::FInspectPose Insp = InspectWeapon == Switch.Weapon && !Owner->IsDead() && InspectAge >= 0.f && InspectAge < 1.f
 			? FPressureArsenalRules::InspectPose(Switch.Weapon, InspectAge) : FPressureArsenalRules::FInspectPose();
-		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset * Big) + FVector(-4.f, 12.f, -34.f) * Stow + Insp.Offset;
+		// A melee swing that struck a wall rebounds: the weapon kicks back toward you and its tip comes up, then settles.
+		const float WallAge = (Now - WallKickStart) / 0.28f;
+		const float Kick = WallAge >= 0.f && WallAge < 1.f ? FMath::Sin(WallAge * PI) * (1.f - WallAge) * 2.f : 0.f;
+		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset * Big) + FVector(-4.f, 12.f, -34.f) * Stow + Insp.Offset + FVector(-12.f, 0.f, 2.f) * Kick;
 		ViewBlock->SetRelativeLocation(FVector(55.f, Hand == 0 ? 4.f : 24.f * Side, Hand == 0 ? -26.f : -22.f) + FVector(Moved.X, Moved.Y * Side, Moved.Z));
 		const FRotator InView = FRotator(Held.Rotation.Pitch - 28.f * Stow, Held.Rotation.Yaw * Side, Held.Rotation.Roll * Side)
 			+ (bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch * Big, (Pose.Rotation.Yaw + Swing.Rotation.Yaw * Big) * Side, (Pose.Rotation.Roll + Swing.Rotation.Roll * Big) * Side))
-			+ FRotator(Insp.Rotation.Pitch, Insp.Rotation.Yaw * Side, Insp.Rotation.Roll * Side);
+			+ FRotator(Insp.Rotation.Pitch, Insp.Rotation.Yaw * Side, Insp.Rotation.Roll * Side) + FRotator(14.f * Kick, 0.f, 0.f);
 		ViewBlock->SetRelativeRotation(InView);
 		// Others see the same weapon in the hand, pointing where the player aims, with the arm posed to hold it.
 		const FQuat Aim = Owner->GetBaseAimRotation().Quaternion();
@@ -1218,6 +1222,7 @@ void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector
 	// radius. Every step reaches the same front edge, so the base range never depends on which strike it is (Quinn 2026-12-13).
 	const float Radius = DamageScale > 1.f ? SwingRadius * 3.3f : SwingRadius;
 	const float Reach = Spec.Range + (SwingRadius * 3.3f - Radius);
+	WallStrike(Origin, Dir, Reach, W);
 	GetWorld()->SweepMultiByObjectType(Hits, Origin, Origin + Dir * Reach, FQuat::Identity,
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(Radius), Params);
 	const int32 Rank = Owner->GetCombo()->GetRank();
@@ -1242,6 +1247,42 @@ void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector
 	}
 }
 
+void UPressureArsenalComponent::WallStrike(const FVector& Origin, const FVector& Dir, float Reach, EPressureWeapon W)
+{
+	// Only the level counts: pawns and dummies are not walls.
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureWallStrike), false, GetOwner());
+	for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { Params.AddIgnoredActor(*It); }
+	for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { Params.AddIgnoredActor(*It); }
+	FHitResult Wall;
+	if (GetWorld()->LineTraceSingleByChannel(Wall, Origin, Origin + Dir * Reach, ECC_Visibility, Params))
+	{
+		MulticastWallHit(Wall.ImpactPoint, Wall.ImpactNormal, W);
+	}
+}
+
+void UPressureArsenalComponent::MulticastWallHit_Implementation(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, EPressureWeapon W)
+{
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	WallKickStart = World->GetTimeSeconds();
+	if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/Weapons/S_Heavy")))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, FVector(Point), 0.7f, W == EPressureWeapon::Shoto ? 1.7f : 1.25f); // a dull thud
+	}
+	// A dent that stays for 15 s, fading out over the last second.
+	if (UMaterialInterface* Dent = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Effects/M_WallDent")))
+	{
+		const FRotator Facing = FRotationMatrix::MakeFromX(-FVector(Normal)).Rotator();
+		if (UDecalComponent* Mark = UGameplayStatics::SpawnDecalAtLocation(World, Dent, FVector(8.f, 18.f, 18.f), FVector(Point), Facing, 0.f))
+		{
+			Mark->SetFadeOut(14.f, 1.f, true);
+		}
+	}
+}
+
 void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W)
 {
 	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
@@ -1256,6 +1297,7 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 	for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { WallParams.AddIgnoredActor(*It); }
 	if (GetWorld()->LineTraceSingleByChannel(Wall, Origin, End, ECC_Visibility, WallParams))
 	{
+		MulticastWallHit(Wall.ImpactPoint, Wall.ImpactNormal, W);
 		End = Wall.ImpactPoint - Dir * 60.f;
 	}
 	const float Distance = FMath::Max(0.f, FVector::Dist(Origin, End));

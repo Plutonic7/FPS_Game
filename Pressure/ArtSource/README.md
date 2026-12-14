@@ -20,7 +20,9 @@ One folder for every weapon in the game (the names are the `EPressureWeapon` val
 - `Dummy/Dummy.blend` is the training dummy, one named object per part (robe, hood, belt, arms, ...), same sizes as `Source/Pressure/Weapons/PressureTarget.cpp`. `SM_Dummy.fbx` and `Dummy.png` are beside it.
 - `Player/Player.blend` is the player body: the Unreal mannequin with its armature, taken from `Animations/Mannequin/SKM_Manny_Simple.fbx`.
 - Both come from `Characters/build_characters.py`.
-- **The game does not read these files yet.** The dummy is still assembled in code from Unreal's basic shapes and the player uses the mannequin asset in the project, so editing a `.blend` changes nothing in game until it is imported (a mesh swap in `APressureTarget`, or a re-import of the skeletal mesh).
+- **The dummy comes from `Dummy.blend`.** `build_characters.py` also writes each part to `Dummy/Parts/SM_Dummy_<Part>.fbx`; `Scripts/import_dummy.py` imports them to `/Game/Pressure/Dummy/`, and `APressureTarget` builds the dummy from those meshes. After editing the `.blend`, re-export the parts and re-run the import (editor closed).
+- The player is not read yet: the game uses the mannequin asset in the project, so editing `Player.blend` changes nothing until it is re-imported.
+- The wall dent that melee weapons leave uses `/Game/Pressure/Effects/M_WallDent`, created by `Scripts/make_wall_dent_material.py`.
 
 ## Animations: `Animations/`
 `A_Inspect_LeftHand`, `A_Inspect_RightHand` (the F inspect) and `A_ShotoDraw` (third person), each `.blend` plus `.fbx`. Built by `build_inspect_anims.py` / `build_attack_anims.py`; imported by `Scripts/import_inspect_anims.py` / `Scripts/import_attack_anims.py`. `Mannequin/` holds the exported mannequin and its idle clip.

@@ -5,12 +5,13 @@ Builds the two character files you can edit by hand:
 
   Dummy/Dummy.blend    the training dummy, every part its own named object (same names and sizes as the parts built in
                        Source/Pressure/Weapons/PressureTarget.cpp). Units are metres, origin on the floor, +X is the way it faces.
-                       Also writes Dummy/SM_Dummy.fbx.
+                       Also writes Dummy/SM_Dummy.fbx (the whole figure) and Dummy/Parts/SM_Dummy_<Part>.fbx (what the game imports).
   Player/Player.blend  the player body: the UE mannequin (SKM_Manny_Simple) with its armature, from
                        ArtSource/Animations/Mannequin/SKM_Manny_Simple.fbx (made by Scripts/export_mannequin.py).
 
-The game still builds the dummy in code and uses the mannequin asset in the project: editing these files changes nothing in game
-until the result is imported into Unreal (see ArtSource/README.md). Running this again overwrites both .blend files.
+The game builds the dummy from the part meshes imported by Scripts/import_dummy.py, so after editing Dummy.blend: export the parts (File > Export or
+re-run this script if you only changed the build), then run the import script. The player file is for reference/editing; the game uses the mannequin asset.
+Running this script overwrites both .blend files.
 """
 import os
 
@@ -74,9 +75,33 @@ def build_dummy():
     out = os.path.join(HERE, "Dummy")
     os.makedirs(out, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "Dummy.blend"))
+    export_parts(out)
     bpy.ops.object.select_all(action="SELECT")
-    bpy.ops.export_scene.fbx(filepath=os.path.join(out, "SM_Dummy.fbx"), use_selection=True, axis_forward="-Y", axis_up="Z", global_scale=1.0)
+    bpy.ops.export_scene.fbx(filepath=os.path.join(out, "SM_Dummy.fbx"), use_selection=True, axis_forward="X", axis_up="Z", apply_scale_options="FBX_SCALE_UNITS",
+                             bake_space_transform=True, add_leaf_bones=False)
     print("BUILT Dummy", len([o for o in bpy.data.objects if o.type == "MESH"]), "parts")
+
+
+def export_parts(out):
+    """One FBX per part, the way the game uses them: every part is its own mesh with its vertices already in place (origin on the floor),
+    except the arms, which hang from a shoulder pivot (the game turns the pivot) so theirs are relative to it. Scripts/import_dummy.py
+    imports these as /Game/Pressure/Dummy/SM_Dummy_<Part>."""
+    folder = os.path.join(out, "Parts")
+    os.makedirs(folder, exist_ok=True)
+    for part in [o for o in bpy.data.objects if o.type == "MESH"]:
+        copy = part.copy()
+        copy.data = part.data.copy()
+        copy.parent = None
+        bpy.context.scene.collection.objects.link(copy)
+        copy.matrix_world = part.matrix_basis.copy() if part.name.startswith("Arm") else part.matrix_world.copy()
+        bpy.ops.object.select_all(action="DESELECT")
+        copy.select_set(True)
+        bpy.context.view_layer.objects.active = copy
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        copy.name = "SM_Dummy_" + part.name
+        bpy.ops.export_scene.fbx(filepath=os.path.join(folder, copy.name + ".fbx"), use_selection=True, object_types={"MESH"}, mesh_smooth_type="FACE",
+                                 apply_scale_options="FBX_SCALE_UNITS", axis_forward="X", axis_up="Z", bake_space_transform=True, add_leaf_bones=False)
+        bpy.data.objects.remove(copy)
 
 
 def build_player():
