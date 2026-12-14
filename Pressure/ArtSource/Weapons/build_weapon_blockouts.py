@@ -242,11 +242,11 @@ def kusa_ball(w):
     w.disc((0, 0, 0), 0.012, 0.061, slot="trim")
 
 
-# The kusarigama's chain is 30 links: 6 from the pommel to a coil, 18 in the coil (held loosely by the left hand), 6 hanging to the ball.
+# The kusarigama's chain is 30 links: 8 from the pommel to a coil, 16 in the coil (held loosely by the left hand, well forward of the right), 6 hanging to the ball.
 # PressureArsenal.h (FKusaChain) repeats this layout in cm with Y mirrored; keep the two in step.
-KUSA_CONNECTOR, KUSA_COIL, KUSA_HANG = 6, 18, 6
+KUSA_CONNECTOR, KUSA_COIL, KUSA_HANG = 8, 16, 6
 KUSA_POMMEL = Vector((-0.135, 0.0, -0.012))
-KUSA_COIL_CENTRE = Vector((0.13, 0.08, -0.07))
+KUSA_COIL_CENTRE = Vector((0.20, 0.08, -0.07))
 KUSA_COIL_RADIUS, KUSA_COIL_PITCH = 0.06, 0.028
 
 

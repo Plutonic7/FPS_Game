@@ -179,12 +179,12 @@ struct PRESSURE_API FPressureArsenalRules
 	static constexpr float InspectTime = 2.4f;
 	/** Where the free hand rests in your view (camera space) when it comes up for an inspect. The crosshair is the line Z = 0. */
 	static FVector InspectHandRest() { return FVector(48.f, -22.f, -15.f); }
-	/** The kusarigama's 30-link chain in the weapon mesh's space (cm; Blender's Y mirrored): 6 links from the pommel to a coil, 18 in the coil held loosely
+	/** The kusarigama's 30-link chain in the weapon mesh's space (cm; Blender's Y mirrored): 8 links from the pommel to a coil, 16 in the coil held loosely
 	 *  in the left hand, 6 hanging to the ball. Repeats kusa_chain_points() in ArtSource/Weapons/build_weapon_blockouts.py: keep the two in step. */
-	enum { KusaConnector = 6, KusaCoil = 18, KusaHang = 6 };
+	enum { KusaConnector = 8, KusaCoil = 16, KusaHang = 6 };
 	static_assert(KusaConnector + KusaCoil + KusaHang == 30, "the kusarigama chain is 30 links");
 	static FVector KusaPommel() { return FVector(-13.5f, 0.f, -1.2f); }
-	static FVector KusaCoilCentre() { return FVector(13.f, -8.f, -7.f); }
+	static FVector KusaCoilCentre() { return FVector(20.f, -8.f, -7.f); }
 	static FVector KusaCoilLink(int32 K)
 	{
 		const float Theta = HALF_PI + K * 2.8f / 6.f; // 2.8 cm between links round a 6 cm radius

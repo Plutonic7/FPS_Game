@@ -898,7 +898,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			{
 				const FVector Wrist = Mesh->GetBoneLocation(HandBone);
 				const FVector Fist = Wrist + (Wrist - Mesh->GetBoneLocation(ForearmBone)).GetSafeNormal() * 7.f;
-				BodyBlock->SetWorldLocation(Fist + BodyBlock->GetForwardVector() * 9.f); // the handle's middle is 9 cm behind the model's origin
+				BodyBlock->SetWorldLocation(Fist + BodyBlock->GetForwardVector() * 4.f); // the right fist is 4 cm behind the model's origin, near the pommel end
 			}
 		}
 		if (BodyModule) { BodyModule->SetWorldRotation(Aim * InView.Quaternion()); }
@@ -911,6 +911,9 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			BodyMesh->OffReach = Insp.Hand;
 			// The kusarigama's free hand holds its coil (the same grip as in your own view).
 			BodyMesh->Release();
+			BodyMesh->SetCurl(0, 0.f);
+			BodyMesh->SetCurl(1, 0.f);
+			if (Switch.Weapon == EPressureWeapon::ChainWhip && !Owner->IsDead()) { BodyMesh->SetCurl(Hand < 0 ? 0 : 1, 1.f); BodyMesh->SetCurl(Hand < 0 ? 1 : 0, 0.6f); } // fingers closed round the handle, loosely round the coil
 			if (Switch.Weapon == EPressureWeapon::ChainWhip && !Owner->IsDead() && Insp.Hand <= 0.01f) { BodyMesh->Reach(Hand < 0 ? 1 : 0, BodyBlock->GetComponentTransform().TransformPosition(FPressureArsenalRules::KusaCoilCentre())); }
 		}
 		// The free hand (left, or right for the left-handed knives) and the kusarigama ball.
@@ -938,15 +941,18 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		if (UPressureViewArms* Arms = Cast<UPressureViewArms>(Owner->GetFirstPersonMesh()))
 		{
 			Arms->Release();
+			Arms->SetCurl(0, 0.f);
+			Arms->SetCurl(1, 0.f);
 			const bool bView = !ViewBlock->bHiddenInGame;
 			Arms->SetHolding(bView);
 			if (bView)
 			{
 				const int32 Hold = Hand < 0 ? 0 : 1;
-				const FVector Grip = ViewBlock->GetComponentTransform().TransformPosition(Switch.Weapon == EPressureWeapon::ChainWhip ? FVector(-9.f, 0.f, 0.f) : FVector::ZeroVector); // the kusarigama is held by the handle, toward the pommel, leaving the coil clear
+				const FVector Grip = ViewBlock->GetComponentTransform().TransformPosition(Switch.Weapon == EPressureWeapon::ChainWhip ? FVector(-4.f, 0.f, 0.f) : FVector::ZeroVector); // the kusarigama is held by the handle, toward the pommel, leaving the coil clear
 				Arms->Reach(Hold, Grip);
 				if (Hand == 0) { Arms->Reach(0, Grip + ViewBlock->GetForwardVector() * 12.f); } // two-handed: the left steadies it ahead
 				const bool bKusaRest = Switch.Weapon == EPressureWeapon::ChainWhip && Insp.Hand <= 0.01f;
+				if (Switch.Weapon == EPressureWeapon::ChainWhip) { Arms->SetCurl(Hold, 1.f); Arms->SetCurl(1 - Hold, bKusaRest ? 0.6f : 0.f); }
 				if (bKusaRest) { Arms->Reach(1 - Hold, ViewBlock->GetComponentTransform().TransformPosition(FPressureArsenalRules::KusaCoilCentre() + KusaGrip)); }
 				else if (!InspectHand->bHiddenInGame) { Arms->Reach(1 - Hold, InspectHand->GetComponentLocation()); }
 				if (!ShotoHand->bHiddenInGame) { Arms->Reach(0, ShotoHand->GetComponentLocation()); }
