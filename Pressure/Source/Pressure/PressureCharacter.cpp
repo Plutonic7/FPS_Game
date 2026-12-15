@@ -17,6 +17,7 @@
 #include "PressureGameUserSettings.h"
 #include "PressureAirPuff.h"
 #include "PressureBodyMesh.h"
+#include "PressureViewArms.h"
 #include "PressureMovementComponent.h"
 #include "PressurePlayerController.h"
 #include "PressureHUD.h"
@@ -45,7 +46,7 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	GetCapsuleComponent()->InitCapsuleSize(55.f, 96.0f);
 	
 	// Create the first person mesh that will be viewed only by this character's owner
-	FirstPersonMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("First Person Mesh"));
+	FirstPersonMesh = CreateDefaultSubobject<UPressureViewArms>(TEXT("First Person Mesh"));
 
 	FirstPersonMesh->SetupAttachment(GetMesh());
 	FirstPersonMesh->SetOnlyOwnerSee(true);
@@ -356,6 +357,8 @@ void APressureCharacter::PressureThirdPerson()
 		return;
 	}
 	bThirdPerson = !bThirdPerson;
+	bOrbiting = false;
+	OrbitOffset = FRotator::ZeroRotator;
 	GetMesh()->SetOwnerNoSee(!bThirdPerson);
 	// The body is drawn as a "world space representation" of a first-person view; in the debug camera it must draw like any mesh.
 	GetMesh()->SetFirstPersonPrimitiveType(bThirdPerson ? EFirstPersonPrimitiveType::None : EFirstPersonPrimitiveType::WorldSpaceRepresentation);
@@ -376,7 +379,7 @@ void APressureCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult
 	{
 		return;
 	}
-	const FRotator Look = GetControlRotation();
+	const FRotator Look = GetControlRotation() + OrbitOffset;
 	const FVector Pivot = GetActorLocation() + FVector(0.f, 0.f, 60.f);
 	FVector Eye = Pivot - Look.Vector() * 260.f + FRotationMatrix(Look).GetScaledAxis(EAxis::Y) * 40.f;
 	FHitResult Wall;
@@ -925,6 +928,12 @@ void APressureCharacter::DoAim(float Yaw, float Pitch)
 {
 	if (GetController())
 	{
+		if (bOrbiting)
+		{
+			OrbitOffset.Yaw += Yaw * 2.5f;
+			OrbitOffset.Pitch = FMath::Clamp(OrbitOffset.Pitch - Pitch * 2.5f, -80.f, 80.f);
+			return;
+		}
 		// pass the rotation inputs
 		AddControllerYawInput(Yaw);
 		AddControllerPitchInput(Pitch);

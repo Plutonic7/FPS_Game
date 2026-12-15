@@ -112,6 +112,8 @@ void APressurePlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::F7, IE_Pressed, this, &APressurePlayerController::DebugHurt); // debug: take 20 damage
 	InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &APressurePlayerController::ToggleRangeRings); // debug: unit-range rings
 	InputComponent->BindKey(EKeys::F3, IE_Pressed, this, &APressurePlayerController::ToggleThirdPerson); // debug camera
+	InputComponent->BindKey(EKeys::MiddleMouseButton, IE_Pressed, this, &APressurePlayerController::OrbitOn).bConsumeInput = false;
+	InputComponent->BindKey(EKeys::MiddleMouseButton, IE_Released, this, &APressurePlayerController::OrbitOff).bConsumeInput = false;
 	// shortcut: F is fixed, not in the rebind list; add an Inspect action to UPressureGameUserSettings if players ask to move it.
 	InputComponent->BindKey(EKeys::F, IE_Pressed, this, &APressurePlayerController::Inspect).bConsumeInput = false;
 
@@ -432,3 +434,6 @@ void APressurePlayerController::ServerRequestForceStart_Implementation(bool bNee
 		}
 	}
 }
+
+void APressurePlayerController::OrbitOn() { if (APressureCharacter* C = Cast<APressureCharacter>(GetPawn())) { C->SetOrbiting(true); } }
+void APressurePlayerController::OrbitOff() { if (APressureCharacter* C = Cast<APressureCharacter>(GetPawn())) { C->SetOrbiting(false); } }

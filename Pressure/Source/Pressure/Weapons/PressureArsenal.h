@@ -63,6 +63,7 @@ struct PRESSURE_API FPressureArsenalRules
 	/** How a weapon rests in your view, on top of the pullout and firing motion. The greatsword is held across the body like a backslash, tip up and to the left. */
 	static FPulloutPose HeldPose(EPressureWeapon W)
 	{
+		if (W == EPressureWeapon::ChainWhip) { return FPulloutPose{ FVector(0.f, -4.f, 4.f), FRotator::ZeroRotator }; } // a little raised and drawn in so the coil in the left hand is in view
 		return W == EPressureWeapon::Greatsword ? FPulloutPose{ FVector(-6.f, 8.f, -16.f), FRotator(40.f, -34.f, 0.f) } : FPulloutPose{ FVector::ZeroVector, FRotator::ZeroRotator };
 	}
 	static FPulloutStyle PulloutStyle(EPressureWeapon W)
@@ -178,6 +179,18 @@ struct PRESSURE_API FPressureArsenalRules
 	static constexpr float InspectTime = 2.4f;
 	/** Where the free hand rests in your view (camera space) when it comes up for an inspect. The crosshair is the line Z = 0. */
 	static FVector InspectHandRest() { return FVector(48.f, -22.f, -15.f); }
+	/** The kusarigama's 30-link chain in the weapon mesh's space (cm; Blender's Y mirrored): 8 links from the pommel to a coil, 16 in the coil held loosely
+	 *  in the left hand, 6 hanging to the ball. Repeats kusa_chain_points() in ArtSource/Weapons/build_weapon_blockouts.py: keep the two in step. */
+	enum { KusaConnector = 8, KusaCoil = 16, KusaHang = 6 };
+	static_assert(KusaConnector + KusaCoil + KusaHang == 30, "the kusarigama chain is 30 links");
+	static FVector KusaPommel() { return FVector(-13.5f, 0.f, -1.2f); }
+	static FVector KusaCoilCentre() { return FVector(20.f, -8.f, -7.f); }
+	static FVector KusaCoilLink(int32 K)
+	{
+		const float Theta = HALF_PI + K * 2.8f / 6.f; // 2.8 cm between links round a 6 cm radius
+		const FVector C = KusaCoilCentre();
+		return FVector(C.X - 1.f + 4.f * K / (KusaCoil - 1), C.Y - 6.f * FMath::Cos(Theta), C.Z + 6.f * FMath::Sin(Theta));
+	}
 	/** The kusarigama's ball: how high above the free hand it is tossed at most. Kept under the crosshair (user, 2026-12-12). */
 	static constexpr float InspectBallApex = 10.f; // 8 -> 9.2 -> 10 (Quinn 2026-12-13)
 	static constexpr float InspectBallSeat = 4.f; // resting on the palm

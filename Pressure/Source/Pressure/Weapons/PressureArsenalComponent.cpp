@@ -6,6 +6,7 @@
 #include "Combat/PressureComboComponent.h"
 #include "Weapons/PressureLoadout.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/DecalComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -20,6 +21,7 @@
 #include "Sound/SoundBase.h"
 #include "Net/UnrealNetwork.h"
 #include "PressureBodyMesh.h"
+#include "PressureViewArms.h"
 #include "PressureCharacter.h"
 #include "PressureMovementComponent.h"
 #include "PressureGameUserSettings.h"
@@ -166,14 +168,13 @@ void UPressureArsenalComponent::BeginPlay()
 	ShotoHand->SetOnlyOwnerSee(true);
 	ShotoHand->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
 	ShotoHand->SetHiddenInGame(true);
-	if (UStaticMesh* Glove = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/LeftHand/SM_LeftHand_Rough"))) { ShotoHand->SetStaticMesh(Glove); }
-	else { ShotoHand->SetVisibility(false); }
+	ShotoHand->SetVisibility(false); // only marks where your real left hand grips (UPressureViewArms reaches it there)
 	// F inspect: your free hand comes up (the same glove as the Shoto draw) and, for the kusarigama, a ball it tosses.
 	InspectHand = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
 	InspectHand->SetOnlyOwnerSee(true);
 	InspectHand->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
 	InspectHand->SetHiddenInGame(true);
-	if (ShotoHand) { InspectHand->SetStaticMesh(ShotoHand->GetStaticMesh()); }
+	InspectHand->SetVisibility(false); // a marker: the mannequin's own hand is reached to it
 	// The very ball on the kusarigama's chain (same mesh, same black and gold materials), at the size it is held.
 	UStaticMesh* BallMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/KusaBall/SM_KusaBall_Rough"));
 	InspectBall = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
@@ -810,7 +811,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		using R = FPressureArsenalRules;
 		const float t = ShotoFreeze >= 0.f ? ShotoFreeze : Now - ShotoSwipeStart;
 		const float Total = R::ShotoDrawTime + R::ShotoSwipeTime + R::ShotoSheatheTime;
-		const bool bShow = Owner->IsLocallyControlled() && !Owner->IsDead() && t >= 0.f && t <= Total;
+		const bool bShow = Owner->SeesFirstPerson() && !Owner->IsDead() && t >= 0.f && t <= Total;
 		ShotoView->SetHiddenInGame(!bShow);
 		if (ShotoHand) { ShotoHand->SetHiddenInGame(!bShow); }
 		if (bShow)
@@ -876,15 +877,30 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		const float InspectAge = (Now - InspectStart) / FPressureArsenalRules::InspectTime;
 		const FPressureArsenalRules::FInspectPose Insp = InspectWeapon == Switch.Weapon && !Owner->IsDead() && InspectAge >= 0.f && InspectAge < 1.f
 			? FPressureArsenalRules::InspectPose(Switch.Weapon, InspectAge) : FPressureArsenalRules::FInspectPose();
-		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset * Big) + FVector(-4.f, 12.f, -34.f) * Stow + Insp.Offset;
+		// A melee swing that struck a wall rebounds: the weapon kicks back toward you and its tip comes up, then settles.
+		const float WallAge = (Now - WallKickStart) / 0.28f;
+		const float Kick = WallAge >= 0.f && WallAge < 1.f ? FMath::Sin(WallAge * PI) * (1.f - WallAge) * 2.f : 0.f;
+		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset * Big) + FVector(-4.f, 12.f, -34.f) * Stow + Insp.Offset + FVector(-12.f, 0.f, 2.f) * Kick;
 		ViewBlock->SetRelativeLocation(FVector(55.f, Hand == 0 ? 4.f : 24.f * Side, Hand == 0 ? -26.f : -22.f) + FVector(Moved.X, Moved.Y * Side, Moved.Z));
 		const FRotator InView = FRotator(Held.Rotation.Pitch - 28.f * Stow, Held.Rotation.Yaw * Side, Held.Rotation.Roll * Side)
 			+ (bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch * Big, (Pose.Rotation.Yaw + Swing.Rotation.Yaw * Big) * Side, (Pose.Rotation.Roll + Swing.Rotation.Roll * Big) * Side))
-			+ FRotator(Insp.Rotation.Pitch, Insp.Rotation.Yaw * Side, Insp.Rotation.Roll * Side);
+			+ FRotator(Insp.Rotation.Pitch, Insp.Rotation.Yaw * Side, Insp.Rotation.Roll * Side) + FRotator(14.f * Kick, 0.f, 0.f);
 		ViewBlock->SetRelativeRotation(InView);
 		// Others see the same weapon in the hand, pointing where the player aims, with the arm posed to hold it.
 		const FQuat Aim = Owner->GetBaseAimRotation().Quaternion();
 		BodyBlock->SetWorldRotation(Aim * InView.Quaternion());
+		// The kusarigama's handle sits in the middle of the fist (not at the wrist) and its pommel end is toward you, so the free hand on the coil is well clear.
+		if (Switch.Weapon == EPressureWeapon::ChainWhip)
+		{
+			USkeletalMeshComponent* Mesh = Owner->GetMesh();
+			const FName HandBone = Hand < 0 ? TEXT("hand_l") : TEXT("hand_r"), ForearmBone = Hand < 0 ? TEXT("lowerarm_l") : TEXT("lowerarm_r");
+			if (Mesh->GetBoneIndex(HandBone) != INDEX_NONE && Mesh->GetBoneIndex(ForearmBone) != INDEX_NONE)
+			{
+				const FVector Wrist = Mesh->GetBoneLocation(HandBone);
+				const FVector Fist = Wrist + (Wrist - Mesh->GetBoneLocation(ForearmBone)).GetSafeNormal() * 7.f;
+				BodyBlock->SetWorldLocation(Fist + BodyBlock->GetForwardVector() * 4.f); // the right fist is 4 cm behind the model's origin, near the pommel end
+			}
+		}
 		if (BodyModule) { BodyModule->SetWorldRotation(Aim * InView.Quaternion()); }
 		if (UPressureBodyMesh* BodyMesh = Cast<UPressureBodyMesh>(Owner->GetMesh()))
 		{
@@ -893,6 +909,12 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			BodyMesh->Lift = 25.f * Insp.Lift;
 			BodyMesh->Draw = FMath::Clamp((Now - Switch.StartTime) / FPressureArsenalRules::PulloutTime, 0.f, 1.f); // same clock as the first-person pullout
 			BodyMesh->OffReach = Insp.Hand;
+			// The kusarigama's free hand holds its coil (the same grip as in your own view).
+			BodyMesh->Release();
+			BodyMesh->SetCurl(0, 0.f);
+			BodyMesh->SetCurl(1, 0.f);
+			if (Switch.Weapon == EPressureWeapon::ChainWhip && !Owner->IsDead()) { BodyMesh->SetCurl(Hand < 0 ? 0 : 1, 1.f); BodyMesh->SetCurl(Hand < 0 ? 1 : 0, 0.6f); } // fingers closed round the handle, loosely round the coil
+			if (Switch.Weapon == EPressureWeapon::ChainWhip && !Owner->IsDead() && Insp.Hand <= 0.01f) { BodyMesh->Reach(Hand < 0 ? 1 : 0, BodyBlock->GetComponentTransform().TransformPosition(FPressureArsenalRules::KusaCoilCentre())); }
 		}
 		// The free hand (left, or right for the left-handed knives) and the kusarigama ball.
 		if (InspectHand && InspectBall && BodyBall)
@@ -900,10 +922,10 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			const FVector HandAt = FMath::Lerp(FVector(30.f, -40.f, -70.f), FPressureArsenalRules::InspectHandRest() + Insp.HandOffset, Insp.Hand);
 			InspectHand->SetRelativeLocationAndRotation(FVector(HandAt.X, HandAt.Y * Side, HandAt.Z), FRotator(10.f, 30.f * Side, 0.f)); // forearm trailing back, fist toward the weapon
 			InspectHand->SetRelativeScale3D(FVector(1.f, Side, 1.f) * 0.28f); // the Shoto glove at the size it is drawn with; mirrored for a right hand
-			InspectHand->SetHiddenInGame(!Owner->IsLocallyControlled() || Insp.Hand <= 0.01f);
+			InspectHand->SetHiddenInGame(!Owner->SeesFirstPerson() || Insp.Hand <= 0.01f);
 			const bool bBall = Insp.Ball >= 0.f && Insp.Hand > 0.01f;
-			InspectBall->SetRelativeLocation(FVector(HandAt.X, HandAt.Y * Side, HandAt.Z + Insp.Ball));
-			InspectBall->SetHiddenInGame(!Owner->IsLocallyControlled() || !bBall);
+			InspectBall->SetRelativeLocation(FVector(HandAt.X, HandAt.Y * Side, HandAt.Z + Insp.Ball - FPressureArsenalRules::InspectBallSeat)); // in the fist at rest, thrown up out of it and caught
+			InspectBall->SetHiddenInGame(!Owner->SeesFirstPerson() || !bBall);
 			const FName FreeHand = Side < 0.f ? TEXT("hand_r") : TEXT("hand_l");
 			if (bBall && Owner->GetMesh()->GetBoneIndex(FreeHand) != INDEX_NONE)
 			{
@@ -912,8 +934,30 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			BodyBall->SetHiddenInGame(!bBall);
 		}
 		ViewBlock->SetRelativeScale3D(bCalm ? Full * Alpha : Full);
-		BodyBlock->SetWorldScale3D(Full * Alpha);
-		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->IsLocallyControlled());
+		BodyBlock->SetWorldScale3D((Switch.Weapon == EPressureWeapon::ChainWhip ? FVector::OneVector : Full) * Alpha); // on the full-size body the kusarigama is drawn at model size
+		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->SeesFirstPerson());
+		// Your own mannequin arms: one hand grips the weapon, the free hand holds the kusarigama's coil (loosely), the inspect
+		// marker or the Shoto's grip. They are reached there, so nothing floats and no hand is invented.
+		if (UPressureViewArms* Arms = Cast<UPressureViewArms>(Owner->GetFirstPersonMesh()))
+		{
+			Arms->Release();
+			Arms->SetCurl(0, 0.f);
+			Arms->SetCurl(1, 0.f);
+			const bool bView = !ViewBlock->bHiddenInGame;
+			Arms->SetHolding(bView);
+			if (bView)
+			{
+				const int32 Hold = Hand < 0 ? 0 : 1;
+				const FVector Grip = ViewBlock->GetComponentTransform().TransformPosition(Switch.Weapon == EPressureWeapon::ChainWhip ? FVector(-4.f, 0.f, 0.f) : FVector::ZeroVector); // the kusarigama is held by the handle, toward the pommel, leaving the coil clear
+				Arms->Reach(Hold, Grip);
+				if (Hand == 0) { Arms->Reach(0, Grip + ViewBlock->GetForwardVector() * 12.f); } // two-handed: the left steadies it ahead
+				const bool bKusaRest = Switch.Weapon == EPressureWeapon::ChainWhip && Insp.Hand <= 0.01f;
+				if (Switch.Weapon == EPressureWeapon::ChainWhip) { Arms->SetCurl(Hold, 1.f); Arms->SetCurl(1 - Hold, bKusaRest ? 0.6f : 0.f); }
+				if (bKusaRest) { Arms->Reach(1 - Hold, ViewBlock->GetComponentTransform().TransformPosition(FPressureArsenalRules::KusaCoilCentre() + KusaGrip)); }
+				else if (!InspectHand->bHiddenInGame) { Arms->Reach(1 - Hold, InspectHand->GetComponentLocation()); }
+				if (!ShotoHand->bHiddenInGame) { Arms->Reach(0, ShotoHand->GetComponentLocation()); }
+			}
+		}
 		const float SwingAge = Now - FireSwingStart;
 		const bool bBladeWeapon = Switch.Weapon == EPressureWeapon::Greatsword || Switch.Weapon == EPressureWeapon::Axe;
 		if (bBladeWeapon && Owner->IsLocallyControlled() && SwingAge >= 0.f && SwingAge < FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant))
@@ -932,9 +976,9 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		const float A = (Now - FireSwingStart) / R::FireSwingTime(EPressureWeapon::ChainWhip, FireVariant);
 		// F inspect: the tossed "ball" is the weapon's own sickle head, still on its chain, not a stand-in sphere.
 		const float InspAge = (Now - InspectStart) / R::InspectTime;
-		const bool bInsp = Switch.Weapon == EPressureWeapon::ChainWhip && InspectWeapon == Switch.Weapon && Owner->IsLocallyControlled() && !Owner->IsDead()
+		const bool bInsp = Switch.Weapon == EPressureWeapon::ChainWhip && InspectWeapon == Switch.Weapon && Owner->SeesFirstPerson() && !Owner->IsDead()
 			&& InspAge >= 0.f && InspAge < 1.f && InspectBall && !InspectBall->bHiddenInGame;
-		const bool bThrow = bInsp || (Switch.Weapon == EPressureWeapon::ChainWhip && Owner->IsLocallyControlled() && !Owner->IsDead() && A >= 0.f && A < 1.f);
+		const bool bThrow = bInsp || (Switch.Weapon == EPressureWeapon::ChainWhip && Owner->SeesFirstPerson() && !Owner->IsDead() && A >= 0.f && A < 1.f);
 		if (bThrow != bKusaThrown)
 		{
 			bKusaThrown = bThrow;
@@ -948,7 +992,11 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			const float Out = FMath::SmoothStep(0.f, 1.f, A / 0.45f);
 			const float Back = FMath::SmoothStep(0.f, 1.f, (A - 0.55f) / 0.45f);
 			const float E = A < 0.5f ? Out : 1.f - Back;
-			const FVector Hand(60.f, 24.f, -22.f);
+			// The chain comes off the coil the left hand holds (the model's own coil of links): a throw pulls links off it, never all of them.
+			const FTransform BlockToWorld = ViewBlock->GetComponentTransform(), CamToWorld = Owner->GetFirstPersonCameraComponent()->GetComponentTransform();
+			auto ToCam = [&](const FVector& P) { return CamToWorld.InverseTransformPosition(BlockToWorld.TransformPosition(P)); };
+			const int32 Coiled = bInsp ? 12 : R::KusaCoil - FMath::RoundToInt(8.f * E);
+			const FVector Hand = ToCam(R::KusaCoilLink(Coiled - 1));
 			const FVector Bulge = (FireVariant == 0 ? FVector(0.f, 70.f, 0.f) : FireVariant == 1 ? FVector(0.f, -70.f, 0.f) : FVector(0.f, 0.f, 70.f)) * FMath::Sin(E * PI);
 			const FVector Pos = bInsp ? InspectBall->GetRelativeLocation() : Hand + FVector(FMath::Max(60.f, ThrowDist) * E, 0.f, 0.f) + Bulge;
 			SickleView->SetRelativeLocationAndRotation(Pos, FRotator(0.f, 0.f, A * 720.f));
@@ -967,6 +1015,15 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 				const float T = (i + 0.5f) / Links;
 				const FVector Along = (OnChain(T + 0.5f / Links) - OnChain(T - 0.5f / Links)).GetSafeNormal();
 				(i % 4 == 3 ? Gold : Chain).Add(FTransform(FRotationMatrix::MakeFromX(Along).ToQuat() * FQuat(FVector::XAxisVector, (i % 2) * HALF_PI), OnChain(T), FVector(1.5f)));
+			}
+			TArray<FVector> Pts; // the links from the pommel to the coil, and the ones still coiled
+			for (int32 i = 0; i < R::KusaConnector; ++i) { Pts.Add(FMath::Lerp(R::KusaPommel(), R::KusaCoilLink(0), (i + 0.5f) / R::KusaConnector)); }
+			for (int32 k = 0; k < Coiled; ++k) { Pts.Add(R::KusaCoilLink(k)); }
+			for (int32 i = 0; i < Pts.Num(); ++i)
+			{
+				const FVector Tangent = (Pts[FMath::Min(i + 1, Pts.Num() - 1)] - Pts[FMath::Max(i - 1, 0)]).GetSafeNormal();
+				const FQuat Local = FRotationMatrix::MakeFromX(Tangent).ToQuat() * FQuat(FVector::XAxisVector, (i % 2) * HALF_PI);
+				(i % 4 == 3 ? Gold : Chain).Add(FTransform(CamToWorld.GetRotation().Inverse() * BlockToWorld.GetRotation() * Local, ToCam(Pts[i]), BlockToWorld.GetScale3D()));
 			}
 			ChainView->ClearInstances();
 			ChainView->AddInstances(Chain, false);
@@ -1151,7 +1208,8 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 	// Pellets are added up per victim, so one trigger pull is one hit.
 	struct FTally { AActor* Victim; int32 Pellets; FHitResult Hit; FVector Dir; };
 	TArray<FTally, TInlineAllocator<4>> Tallies;
-	TArray<FVector_NetQuantize> TracerEnds;
+	TArray<FVector_NetQuantize> TracerEnds, HolePoints;
+	TArray<FVector_NetQuantizeNormal> HoleNormals;
 	for (int32 Pellet = 0; Pellet < Spec.Pellets; ++Pellet)
 	{
 		const FVector Aim = Spec.SpreadDeg > 0.f ? Random.VRandCone(Dir, FMath::DegreesToRadians(Spec.SpreadDeg)) : Dir;
@@ -1160,6 +1218,11 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 		if (GetWorld()->LineTraceSingleByChannel(Wall, Origin, End, ECC_Visibility, Params))
 		{
 			End = Wall.ImpactPoint;
+			if (!Cast<APawn>(Wall.GetActor())) // a bullet that struck the level leaves a hole
+			{
+				HolePoints.Add(Wall.ImpactPoint);
+				HoleNormals.Add(Wall.ImpactNormal);
+			}
 		}
 		TracerEnds.Add(End);
 		TArray<FHitResult> Hits; // object query: every pawn along the line, nearest first
@@ -1186,6 +1249,7 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 		}
 	}
 	MulticastTracers(W, TracerEnds);
+	if (HolePoints.Num() > 0) { MulticastBulletHoles(HolePoints, HoleNormals); }
 	const int32 Rank = Owner->GetCombo()->GetRank(); // all victims take the rank the shot was made at
 	for (int32 i = 0; i < Tallies.Num(); ++i)
 	{
@@ -1218,6 +1282,7 @@ void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector
 	// radius. Every step reaches the same front edge, so the base range never depends on which strike it is (Quinn 2026-12-13).
 	const float Radius = DamageScale > 1.f ? SwingRadius * 3.3f : SwingRadius;
 	const float Reach = Spec.Range + (SwingRadius * 3.3f - Radius);
+	WallStrike(Origin, Dir, Reach, W);
 	GetWorld()->SweepMultiByObjectType(Hits, Origin, Origin + Dir * Reach, FQuat::Identity,
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(Radius), Params);
 	const int32 Rank = Owner->GetCombo()->GetRank();
@@ -1242,6 +1307,60 @@ void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector
 	}
 }
 
+void UPressureArsenalComponent::WallStrike(const FVector& Origin, const FVector& Dir, float Reach, EPressureWeapon W)
+{
+	// Only the level counts: pawns and dummies are not walls.
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureWallStrike), false, GetOwner());
+	for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { Params.AddIgnoredActor(*It); }
+	for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { Params.AddIgnoredActor(*It); }
+	FHitResult Wall;
+	if (GetWorld()->LineTraceSingleByChannel(Wall, Origin, Origin + Dir * Reach, ECC_Visibility, Params))
+	{
+		MulticastWallHit(Wall.ImpactPoint, Wall.ImpactNormal, W);
+	}
+}
+
+void UPressureArsenalComponent::MulticastWallHit_Implementation(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, EPressureWeapon W)
+{
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	WallKickStart = World->GetTimeSeconds();
+	if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/Weapons/S_Heavy")))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, FVector(Point), 0.7f, W == EPressureWeapon::Shoto ? 1.7f : 1.25f); // a dull thud
+	}
+	// A slash cut that stays for 15 s, fading out over the last second, rolled to a random diagonal.
+	MarkWall(World, TEXT("/Game/Pressure/Effects/M_WallDent"), FVector(6.f, 45.f, 45.f), FVector(Point), FVector(Normal));
+}
+
+void UPressureArsenalComponent::MarkWall(UWorld* World, const TCHAR* MaterialPath, const FVector& Size, const FVector& Point, const FVector& Normal)
+{
+	if (UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, MaterialPath))
+	{
+		const FQuat Facing = FRotationMatrix::MakeFromX(-Normal).ToQuat() * FQuat(FVector::ForwardVector, FMath::DegreesToRadians(FMath::FRandRange(-60.f, 60.f)));
+		if (UDecalComponent* Mark = UGameplayStatics::SpawnDecalAtLocation(World, Material, Size, Point, Facing.Rotator(), 0.f))
+		{
+			Mark->SetFadeOut(14.f, 1.f, true);
+		}
+	}
+}
+
+void UPressureArsenalComponent::MulticastBulletHoles_Implementation(const TArray<FVector_NetQuantize>& Points, const TArray<FVector_NetQuantizeNormal>& Normals)
+{
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	for (int32 i = 0; i < Points.Num() && i < Normals.Num(); ++i)
+	{
+		MarkWall(World, TEXT("/Game/Pressure/Effects/M_BulletHole"), FVector(4.f, 4.5f, 4.5f), FVector(Points[i]) + FVector(Normals[i]) * 0.2f, FVector(Normals[i]));
+	}
+}
+
 void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W)
 {
 	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
@@ -1256,6 +1375,7 @@ void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector&
 	for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { WallParams.AddIgnoredActor(*It); }
 	if (GetWorld()->LineTraceSingleByChannel(Wall, Origin, End, ECC_Visibility, WallParams))
 	{
+		MulticastWallHit(Wall.ImpactPoint, Wall.ImpactNormal, W);
 		End = Wall.ImpactPoint - Dir * 60.f;
 	}
 	const float Distance = FMath::Max(0.f, FVector::Dist(Origin, End));

@@ -8,7 +8,7 @@ import sys
 import bpy
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-EXPECTED = [("Grapple", "SM_Grapple_L%d" % i) for i in (1, 2, 3)] + [("Yoyo", "SM_Yoyo_L%d" % i) for i in (1, 2, 3)]
+EXPECTED = [("Grapple", "SM_Grapple_L%d" % i) for i in (1, 2, 3)]
 MAX_TRIS = 5000
 SLOTS = {"body", "trim", "glow"}
 

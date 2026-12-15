@@ -15,6 +15,14 @@ DEST_ROOT = "/Game/Pressure/Arsenal"
 NAMES = ("Saw", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "RocketArm", "Railcannon", "Knives", "ChainWhip",
          "FlameArm", "Axe", "Coin", "Greatsword", "Shoto", "ShotoSheath", "LeftHand", "KusaHandle", "KusaSickle", "KusaBall", "KusaLink", "KusaLinkGold")
 
+PARENT = {"KusaHandle": "ChainWhip", "KusaSickle": "ChainWhip", "KusaBall": "ChainWhip", "KusaLink": "ChainWhip", "KusaLinkGold": "ChainWhip",
+          "ShotoSheath": "Shoto", "LeftHand": "Shoto"}  # a weapon's extra parts live in <Weapon>/Parts/<Part>/
+
+
+def folder_of(root, name):
+    return os.path.join(root, PARENT[name], "Parts", name) if name in PARENT else os.path.join(root, name)
+
+
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 eal = unreal.EditorAssetLibrary
 
@@ -88,7 +96,7 @@ def main():
         if only and item not in only:
             continue
         name = "SM_{}_Rough".format(item)
-        mesh = import_mesh(os.path.join(ART, item, name + ".fbx"), "{}/{}".format(DEST_ROOT, item), name)
+        mesh = import_mesh(os.path.join(folder_of(ART, item), name + ".fbx"), "{}/{}".format(DEST_ROOT, item), name)
         slots = kusarigama_materials() if item in ("ChainWhip", "KusaHandle", "KusaSickle", "KusaBall", "KusaLink", "KusaLinkGold") else by_slot
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             key = str(slot.get_editor_property("material_slot_name")).lower()
