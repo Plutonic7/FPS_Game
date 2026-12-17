@@ -53,9 +53,9 @@ def test_ui_and_combo_sounds(ns):
 
 def test_finisher_sounds(ns):
     s = ns["make_finisher_sounds"]()
-    names = ["S_FinTheme_%d" % i for i in range(15)] + ["S_FinShape_%d" % i for i in range(4)] + \
+    names = ["S_FinTheme_%d" % i for i in range(20)] + ["S_FinShape_%d" % i for i in range(4)] + \
             ["S_FinEffect_%d" % i for i in range(4)] + ["S_FinSpecial_%d" % i for i in range(5)]
-    assert sorted(s) == sorted(names), "expected exactly the 28 finisher sounds, got {}".format(sorted(set(s) ^ set(names)))
+    assert sorted(s) == sorted(names), "expected exactly the 33 finisher sounds, got {}".format(sorted(set(s) ^ set(names)))
     for name in names:
         peak = max(abs(x) for x in s[name])
         assert 0.05 < peak <= 0.36, "{} peak {:.2f} must be audible but quiet".format(name, peak)

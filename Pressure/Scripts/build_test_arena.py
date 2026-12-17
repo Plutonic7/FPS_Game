@@ -313,7 +313,7 @@ def station(x, y, kind, label, folder):
 
 
 def target(x, y, label, folder):
-    """An APressureTarget: shoot it, saw it, punch it."""
+    """An APressureTarget: shoot it, cut it, punch it."""
     return _finish(actors.spawn_actor_from_class(unreal.PressureTarget, unreal.Vector(x, y, 0), unreal.Rotator(0, 0, 0)), label, folder)
 
 
@@ -437,8 +437,9 @@ def build_weapon_rack():
     f = "Stations/WeaponRack"
     x0 = -XI
     # y stays within 450 so no weapon is in reach of the stations on the side walls.
-    for i, name in enumerate(("HAND_CANNON", "SUPER_SHOTGUN", "NAILGUN", "ROCKET_ARM", "AXE", "COIN")):
-        a = actors.spawn_actor_from_class(unreal.PressureWeaponPickup, unreal.Vector(x0 + 60, -450 + 180 * i, 0),
+    rack = ("HAND_CANNON", "SUPER_SHOTGUN", "NAILGUN", "ROCKET_ARM", "AXE", "COIN", "GRENADE_LAUNCHER", "STAKE_GUN")
+    for i, name in enumerate(rack):
+        a = actors.spawn_actor_from_class(unreal.PressureWeaponPickup, unreal.Vector(x0 + 60, -450 + 900 * i / (len(rack) - 1), 0),
                                           unreal.Rotator(roll=0, pitch=0, yaw=90))
         a.set_editor_property("weapon", getattr(unreal.PressureWeapon, name))
         _finish(a, "Rack_" + name, f)
@@ -492,7 +493,7 @@ def build_dummies():
     """Training targets for punches (they register within 2.6 m, APressureCharacter::StrikeDummy)."""
     f = "Stations/Dummies"
     cx, cy = -XI + 500, -1550
-    sign("DUMMIES: punch inside the ring, or saw and shoot them", cx, cy - 650, 300, f, facing="+Y", size=24, color=WHITE)
+    sign("DUMMIES: punch inside the ring, or shoot them", cx, cy - 650, 300, f, facing="+Y", size=24, color=WHITE)
     for i, (x, y) in enumerate(((cx, cy), (cx + 600, cy + 250))):
         target(x, y, "Dummy_{}".format(i + 1), f)
         strip(x - 40, x + 40, y - 40, y + 40, 0, 2, "Dummy_{}_Base".format(i + 1), f, "e_red")

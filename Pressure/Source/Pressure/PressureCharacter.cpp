@@ -32,6 +32,7 @@
 #include "Engine/DamageEvents.h"
 #include "GameFramework/DamageType.h"
 #include "Materials/MaterialInterface.h"
+#include "PressureShake.h"
 
 APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UPressureMovementComponent>(ACharacter::CharacterMovementComponentName)
@@ -161,6 +162,7 @@ void APressureCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			EnhancedInputComponent->BindAction(PC->GetWeaponNextAction(), ETriggerEvent::Started, this, &APressureCharacter::WeaponNext);
 			EnhancedInputComponent->BindAction(PC->GetWeaponPrevAction(), ETriggerEvent::Started, this, &APressureCharacter::WeaponPrev);
 			EnhancedInputComponent->BindAction(PC->GetMeleeAction(), ETriggerEvent::Started, this, &APressureCharacter::MeleePressed);
+			EnhancedInputComponent->BindAction(PC->GetAltFireAction(), ETriggerEvent::Started, this, &APressureCharacter::AltFirePressed);
 		}
 	}
 	else
@@ -700,8 +702,10 @@ void APressureCharacter::Tick(float DeltaSeconds)
 		const UPressureMovementComponent* PressureMovement = GetPressureMovement();
 		const bool bSliding = PressureMovement && PressureMovement->IsSliding();
 		CurrentFOVKick = FMath::FInterpTo(CurrentFOVKick, bSliding ? SlideFOVKick : 0.f, DeltaSeconds, 8.f);
+		FOVPunch = FMath::FInterpTo(FOVPunch, 0.f, DeltaSeconds, FPressureShakeRules::PunchSettle);
 		const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
-		FirstPersonCameraComponent->SetFieldOfView((Settings ? Settings->FieldOfView : 90.f) + CurrentFOVKick);
+		// The heavy-shot punch scales with the screen shake setting (and Reduce motion).
+		FirstPersonCameraComponent->SetFieldOfView((Settings ? Settings->FieldOfView : 90.f) + CurrentFOVKick + FOVPunch * (Settings ? Settings->GetShakeScale() : 1.f));
 	}
 }
 

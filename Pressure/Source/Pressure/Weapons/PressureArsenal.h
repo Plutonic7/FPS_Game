@@ -6,18 +6,20 @@
 #include "PressureArsenal.generated.h"
 
 /**
- *  Every attack in the game. The first seven keep their old values; Shoto (V) and Grapple (Q) use no slot
- *  but are attacks for the combo.
+ *  Every attack in the game. The first seven keep their old values (the Assault Rifle took the Saw's, 2026-12-16); Shoto (V)
+ *  and Grapple (Q) use no slot but are attacks for the combo. New weapons go on the end, before Count.
  */
 UENUM(BlueprintType)
 enum class EPressureWeapon : uint8
 {
-	Saw, HandCannon, Shotgun, SuperShotgun, Nailgun, RocketArm, Railcannon,
-	Knives, ChainWhip, FlameArm, Axe, Coin, Greatsword, Shoto, Grapple,
+	AssaultRifle, HandCannon, Shotgun, SuperShotgun, Nailgun, RocketArm, Railcannon,
+	Knives, ChainWhip, FlameArm, Axe, Coin, Greatsword, Shoto, Grapple, LightningGun,
+	GrenadeLauncher, StakeGun, ReactorOrb, TrickCleaver, // 2026-12-16: Quake's grenades, Painkiller's stakes, DOOM's BFG, Bloodborne's trick weapons
 	Count UMETA(Hidden)
 };
 
-enum class EPressureFireMode : uint8 { Melee, Hitscan, Projectile, Burst, Axe, Coin, Harpoon, Dash, None };
+/** Beam: held down, it traces every Interval like a short hitscan, but counts as a combo hit only every BeamHitEvery seconds. */
+enum class EPressureFireMode : uint8 { Melee, Hitscan, Projectile, Burst, Axe, Coin, Harpoon, Dash, None, Beam };
 
 struct FPressureWeaponSpec
 {
@@ -35,6 +37,8 @@ struct FPressureWeaponSpec
 	float SelfSplash;      // damage your own blast does to you (before the 1/4 scale)
 	float SplashRadius;
 	float ProjectileSpeed; // cm/s
+	float DamageScale = 1.f; // of the rank's damage per hit: fast-firing guns deal less per shot
+	float ComboScale = 1.f;  // of a hit's combo points: fast-firing guns charge the meter less per hit
 };
 
 struct PRESSURE_API FPressureArsenalRules
@@ -51,10 +55,12 @@ struct PRESSURE_API FPressureArsenalRules
 	/** What the combo feed shouts when this weapon lands a hit: a plain verb at low rank, a nastier one once the combo is hot (rank 2+). */
 	static const TCHAR* HitWord(EPressureWeapon W, int32 Rank)
 	{
-		static const TCHAR* Plain[] = { TEXT("SAWN"), TEXT("SHOT DOWN"), TEXT("BLASTED"), TEXT("OBLITERATED"), TEXT("NAILED"), TEXT("DETONATED"), TEXT("PIERCED"),
-			TEXT("SHREDDED"), TEXT("LASHED"), TEXT("SCORCHED"), TEXT("CLEAVED"), TEXT("BANKED"), TEXT("CARVED"), TEXT("SLICED"), TEXT("HOOKED") };
-		static const TCHAR* Hot[] = { TEXT("SAWN IN HALF"), TEXT("GUNNED DOWN"), TEXT("POINT BLANK"), TEXT("ANNIHILATED"), TEXT("PINNED TO THE WALL"), TEXT("VAPORIZED"), TEXT("SKEWERED"),
-			TEXT("BUTCHERED"), TEXT("FLAYED"), TEXT("INCINERATED"), TEXT("SPLIT OPEN"), TEXT("JACKPOT"), TEXT("CUT IN TWO"), TEXT("OPENED UP"), TEXT("YANKED") };
+		static const TCHAR* Plain[] = { TEXT("RIDDLED"), TEXT("SHOT DOWN"), TEXT("BLASTED"), TEXT("OBLITERATED"), TEXT("NAILED"), TEXT("DETONATED"), TEXT("PIERCED"),
+			TEXT("SHREDDED"), TEXT("LASHED"), TEXT("SCORCHED"), TEXT("CLEAVED"), TEXT("BANKED"), TEXT("CARVED"), TEXT("SLICED"), TEXT("HOOKED"), TEXT("SHOCKED"),
+			TEXT("BOMBED"), TEXT("STAKED"), TEXT("IRRADIATED"), TEXT("HACKED") };
+		static const TCHAR* Hot[] = { TEXT("SWISS CHEESED"), TEXT("GUNNED DOWN"), TEXT("POINT BLANK"), TEXT("ANNIHILATED"), TEXT("PINNED TO THE WALL"), TEXT("VAPORIZED"), TEXT("SKEWERED"),
+			TEXT("BUTCHERED"), TEXT("FLAYED"), TEXT("INCINERATED"), TEXT("SPLIT OPEN"), TEXT("JACKPOT"), TEXT("CUT IN TWO"), TEXT("OPENED UP"), TEXT("YANKED"), TEXT("FRIED"),
+			TEXT("BLOWN APART"), TEXT("IMPALED"), TEXT("MELTED DOWN"), TEXT("CARVED UP") };
 		static_assert(UE_ARRAY_COUNT(Plain) == static_cast<int32>(EPressureWeapon::Count) && UE_ARRAY_COUNT(Hot) == UE_ARRAY_COUNT(Plain), "one word per weapon");
 		const int32 I = FMath::Min(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1);
 		return Rank >= 2 ? Hot[I] : Plain[I];
@@ -69,7 +75,7 @@ struct PRESSURE_API FPressureArsenalRules
 	static FPulloutStyle PulloutStyle(EPressureWeapon W)
 	{
 		static const FPulloutStyle Styles[] = {
-			{ {-10, 10, -60}, {0, 0, 0}, 0.f, 1.f, 1.2f },       // Saw: spins end over end like a thrown disc
+			{ {-20, 25, -50}, {-50, -20, 0}, 0.f, 0.f, 1.8f },   // AssaultRifle: brought up from the hip and shouldered
 			{ {-20, 20, -45}, {-60, 0, 15}, 0.f, 1.f, 1.5f },    // HandCannon: a gunslinger twirl
 			{ {-25, 15, -55}, {-80, 0, 0}, 0.f, 0.f, 2.2f },     // Shotgun: cocked up with a kick
 			{ {-30, 25, -60}, {-90, 10, 0}, 0.f, 0.f, 2.2f },    // SuperShotgun: heavier cock and kick
@@ -84,6 +90,11 @@ struct PRESSURE_API FPressureArsenalRules
 			{ {-40, 50, -50}, {-20, -70, 40}, 0.25f, 0.f, 1.5f },// Greatsword: a wide sweep
 			{ {-10, 15, -50}, {0, -30, 0}, 1.f, 0.f, 1.5f },     // Shoto: a quick flick
 			{ {0, 40, -30}, {0, -60, 0}, 0.5f, 0.f, 1.8f },      // Grapple: thrown in with a half turn
+			{ {-25, 0, -55}, {-70, 0, 0}, 0.f, 0.f, 1.2f },      // LightningGun: hoisted up from below, heavy
+			{ {-15, 20, -50}, {-60, 0, -20}, 0.f, 0.f, 2.0f },   // GrenadeLauncher: snapped shut, a hard click
+			{ {-30, 10, -45}, {-40, -15, 0}, 0.f, 0.f, 1.6f },   // StakeGun: levered up, a stake slid in
+			{ {-20, 0, -65}, {-50, 0, 0}, 0.f, 0.f, 0.9f },      // ReactorOrb: heaved up, slow and heavy
+			{ {-15, 35, -40}, {0, -40, 45}, 0.75f, 0.f, 1.8f },  // TrickCleaver: spun up into a reverse grip, then flipped forward
 		};
 		static_assert(UE_ARRAY_COUNT(Styles) == static_cast<int32>(EPressureWeapon::Count), "one style per attack");
 		return Styles[FMath::Min<int32>(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1)];
@@ -123,6 +134,18 @@ struct PRESSURE_API FPressureArsenalRules
 		static const FFireKey Flick[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-8, 10, -5}, {5, 0, 30}}, {0.55f, {25, 0, 5}, {-3, 0, -30}},
 			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Knives: a wrist flick
 		static const FFireKey Recoil[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {-6, 0, 1}, {4, 0, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		static const FFireKey Kick[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.2f, {-14, 0, 4}, {12, 0, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} }; // heavy launchers buck harder
+		// The trick cleaver: a short overhead cleave; the long form's wide flat sweep; and the flip, a snap out and round as it changes form.
+		static const FFireKey Cleave[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.28f, {-12, 15, 40}, {55, -10, 15}}, {0.55f, {45, -5, -30}, {-60, 10, -10}},
+			{1.f, {0, 0, 0}, {0, 0, 0}} };
+		static const FFireKey Sweep[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-20, 55, 10}, {5, -75, 20}}, {0.6f, {60, -55, -5}, {-5, 85, -25}},
+			{0.8f, {40, -45, -5}, {0, 65, -20}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		static const FFireKey Flip[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {-10, 20, -10}, {0, -30, 180}}, {0.5f, {55, 0, 0}, {-20, 0, 360}},
+			{1.f, {0, 0, 0}, {0, 0, 0}} };
+		if (W == EPressureWeapon::TrickCleaver)
+		{
+			return Variant == CleaverFlip ? TArrayView<const FFireKey>(Flip) : Variant == CleaverLong ? TArrayView<const FFireKey>(Sweep) : TArrayView<const FFireKey>(Cleave);
+		}
 		switch (W)
 		{
 		case EPressureWeapon::ChainWhip:   return Whip;
@@ -130,6 +153,9 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::Greatsword:  return Lunge;
 		case EPressureWeapon::Axe:         return Chop;
 		case EPressureWeapon::Knives:      return Flick;
+		case EPressureWeapon::GrenadeLauncher:
+		case EPressureWeapon::StakeGun:
+		case EPressureWeapon::ReactorOrb:  return Kick;
 		default:                           return Recoil;
 		}
 	}
@@ -141,7 +167,9 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::Knives:        return -1; // thrown from the left (2026-12-12)
 		case EPressureWeapon::Greatsword:
 		case EPressureWeapon::Railcannon:
-		case EPressureWeapon::SuperShotgun:  return 0;
+		case EPressureWeapon::SuperShotgun:
+		case EPressureWeapon::ReactorOrb:
+		case EPressureWeapon::StakeGun:      return 0;
 		default:                             return 1;
 		}
 	}
@@ -155,6 +183,10 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::Shoto:       return 0.32f;
 		case EPressureWeapon::Greatsword:  return 0.75f;
 		case EPressureWeapon::Knives:      return 0.22f;
+		case EPressureWeapon::TrickCleaver: return Variant == CleaverLong ? 0.6f : Variant == CleaverFlip ? 0.4f : 0.32f;
+		case EPressureWeapon::GrenadeLauncher:
+		case EPressureWeapon::StakeGun:
+		case EPressureWeapon::ReactorOrb:  return 0.3f;
 		default:                           return 0.14f;
 		}
 	}
@@ -240,8 +272,12 @@ struct PRESSURE_API FPressureArsenalRules
 		return P;
 	}
 	/** Swing commitment: the chain whip slows you while it winds up and while it recovers, not while the cut is live. 1 = full speed. */
-	static float SwingSpeedScale(EPressureWeapon W, float Alpha)
+	static float SwingSpeedScale(EPressureWeapon W, float Alpha, int32 Variant = 0)
 	{
+		if (W == EPressureWeapon::TrickCleaver && Variant == CleaverLong && Alpha > 0.f && Alpha < 1.f)
+		{
+			return 0.8f; // the long form's sweep is heavy: you slow for the whole swing
+		}
 		if (W != EPressureWeapon::ChainWhip || Alpha <= 0.f || Alpha >= 1.f)
 		{
 			return 1.f;
@@ -254,12 +290,88 @@ struct PRESSURE_API FPressureArsenalRules
 	static constexpr float WhipFinisherCooldown = 0.8f;
 	static int32 NextWhipStep(int32 Previous, float SecondsSince) { return SecondsSince < WhipComboWindow ? (Previous + 1) % 3 : 0; }
 	/** How long a landed hit freezes your weapon, in seconds. */
-	static float HitStopSeconds(EPressureWeapon W) { return W == EPressureWeapon::ChainWhip ? 0.08f : 0.f; }
+	/** A landed hit freezes your weapon's motion this long: longer for heavier blows (2026-12-17). Variant: the cleaver's form. */
+	static float HitStopSeconds(EPressureWeapon W, int32 Variant = 0)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::ChainWhip:    return 0.08f;
+		case EPressureWeapon::TrickCleaver: return Variant == 1 ? 0.11f : 0.07f; // CleaverLong
+		case EPressureWeapon::Greatsword:   return 0.1f;
+		case EPressureWeapon::Axe:          return 0.08f;
+		case EPressureWeapon::SuperShotgun: return 0.06f;
+		case EPressureWeapon::StakeGun:     return 0.07f;
+		case EPressureWeapon::Railcannon:   return 0.06f;
+		default:                            return 0.f;
+		}
+	}
 	/** The V cut: the blade in your view and the HUD's green slash both last this long, and start together. */
 	static constexpr float ShotoSwipeTime = 0.22f;
 	static constexpr float ShotoDrawTime = 0.12f;    // the left hand reaches the right hip and draws the blade
 	static constexpr float ShotoSheatheTime = 0.16f; // the blade goes back in the right hip and the hand withdraws
 	static constexpr float FireAllowedAfter = 0.12f;
+	/** The lightning gun's beam deals damage every Interval, but counts as a combo hit only this often (Quinn 2026-12-16). */
+	static constexpr float BeamHitEvery = 0.5f;
+	/** True when a beam tick at Now should count as a combo hit; LastCounted is the last one that did. */
+	static bool BeamCountsHit(float& LastCounted, float Now)
+	{
+		if (Now - LastCounted < BeamHitEvery - KINDA_SMALL_NUMBER)
+		{
+			return false;
+		}
+		LastCounted = Now;
+		return true;
+	}
+
+	// ---- the 2026-12-16 arsenal: grenade launcher, stake gun, reactor orb, trick cleaver (docs/plans/weapon-roadmap.md)
+	/** Grenades fall, bounce off walls and go off after GrenadeFuse, or at once on an enemy. Shooting one in the air with your
+	 *  own hitscan sets it off early in a bigger blast: a trick, like the rocket redirect. */
+	static constexpr float GrenadeFuse = 1.6f;
+	static constexpr float GrenadeBounciness = 0.45f;
+	static constexpr float GrenadeGravity = 1.f;
+	/** A grenade or reactor orb set off by your own shot blasts this much wider. */
+	static constexpr float ShotDetonationRadius = 1.5f;
+	/** How close to your aim line your own grenade or orb has to be for a shot to set it off (cm). */
+	static constexpr float ShotDetonationReach = 70.f;
+	/** The stake knocks its victim back along the shot; with a wall this close behind them, they are pinned to it. */
+	static constexpr float StakeKnockback = 900.f;
+	static constexpr float StakePinWallDistance = 300.f;
+	static constexpr float StakePinTime = 0.7f;
+	static bool StakePins(bool bWallBehind, float WallDistance) { return bWallBehind && WallDistance <= StakePinWallDistance; }
+	/** The reactor orb arcs to the nearest few enemies around it as it flies, then bursts where it lands. */
+	static constexpr float OrbZapEvery = 0.25f;
+	static constexpr float OrbZapRange = 700.f;
+	static constexpr int32 OrbZapMax = 3;
+	static constexpr float OrbZapDamageScale = 0.2f;
+	/** Who the orb zaps this pulse: the indices of the nearest OrbZapMax enemies within OrbZapRange, nearest first. */
+	static TArray<int32> OrbZapTargets(const FVector& Orb, TArrayView<const FVector> Enemies)
+	{
+		TArray<int32> In;
+		for (int32 i = 0; i < Enemies.Num(); ++i)
+		{
+			if (FVector::DistSquared(Orb, Enemies[i]) <= FMath::Square(OrbZapRange)) { In.Add(i); }
+		}
+		In.Sort([&](int32 A, int32 B) { return FVector::DistSquared(Orb, Enemies[A]) < FVector::DistSquared(Orb, Enemies[B]); });
+		if (In.Num() > OrbZapMax) { In.SetNum(OrbZapMax); }
+		return In;
+	}
+	/** The trick cleaver's two forms: short is a quick cleave, long a slow, wide sweep. Alt-fire flips between them, and the
+	 *  flip itself is an attack in the new form (Bloodborne's trick weapons). */
+	static float CleaverReach(bool bLong) { return bLong ? 450.f : 250.f; }
+	static float CleaverInterval(bool bLong) { return bLong ? 0.75f : 0.4f; }
+	static constexpr float CleaverTransformCooldown = 0.8f;
+	static constexpr float CleaverLongDamage = 1.5f; // the long form's sweep hits harder, as it is slower
+	/** The shotgun's alt fire (2026-12-17, after ULTRAKILL's core eject): a lobbed core that bursts on whatever it touches, or
+	 * after CoreFuse. Shoot it in the air for a 1.5x blast (the Grenade trick, like a grenade). */
+	static constexpr float CoreCooldown = 3.f;
+	static constexpr float CoreSpeed = 1800.f;
+	static constexpr float CoreLift = 0.2f;      // added to the aim's up, so it arcs
+	static constexpr float CoreFuse = 1.2f;
+	static constexpr float CoreGravity = 1.2f;
+	static constexpr float CoreRadius = 260.f;
+	static constexpr float CoreSelfSplash = 40.f; // before the 1/4 self scale: a core jump costs about 10
+	/** FireKeys / FireSwingTime variants for the cleaver. */
+	enum { CleaverShort = 0, CleaverLong = 1, CleaverFlip = 2 };
 	static constexpr float DamagePerCharge = 100.f;
 	/** A charge comes back this often, so empty weapons recover even without landing damage. */
 	static constexpr float ChargeRegenTime = 8.f;
@@ -302,7 +414,7 @@ struct PRESSURE_API FPressureArsenalRules
 /** What is on the arm and since when. Switching drops anything that was about to fire. */
 struct FPressureSwitchState
 {
-	EPressureWeapon Weapon = EPressureWeapon::Saw;
+	EPressureWeapon Weapon = EPressureWeapon::AssaultRifle;
 	float StartTime = -100.f;
 	bool bChargeUpPending = false;
 
@@ -323,7 +435,8 @@ struct PRESSURE_API FPressureCharges
 	/** False when a power weapon is empty. Unlimited weapons always succeed. */
 	bool TrySpend(EPressureWeapon W);
 	void AddDamage(float Dealt);
-	void OnKill(bool bStyleRankSOrHigher, bool bSawKill);
+	/** A kill with the assault rifle (the Saw's perk until 2026-12-16) refills every power weapon. */
+	void OnKill(bool bStyleRankSOrHigher, bool bRifleKill);
 	void RefillAll();
 	/** One more of every power weapon. */
 	void AddToAll();

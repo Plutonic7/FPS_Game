@@ -216,8 +216,8 @@ def delayed(samples, delay):
 def make_finisher_sounds():
     """
     Finisher sounds, layered from the choices that made the S word (Combat/PressureRules.h, FinisherSoundNames):
-      S_FinTheme_<0-14>  the opening hit's weapon (bleed, armour break, knockback, stun, slow, burn, verdict, poison, chain,
-                         flame, axe, coin, requiem, heal, hook), low and mid, soft
+      S_FinTheme_<0-19>  the opening hit's weapon (bleed, armour break, knockback, stun, slow, burn, verdict, poison, chain,
+                         flame, axe, coin, requiem, heal, hook, shock, shrapnel, pin, radiation, trick), low and mid, soft
       S_FinShape_<0-3>   the parent finisher's group (basic, intermediate, advanced, shoto/grapple)
       S_FinEffect_<0-3>  the variation's effect (bleed, armour break, mark, heal), arriving a moment after the others
       S_FinSpecial_<0-4> SMITE, GUILLOTINE, RENEWAL, SURGE, CYCLONE
@@ -256,6 +256,20 @@ def make_finisher_sounds():
         mix(*(scale(sine_sweep(seconds(0.5), f, f * 1.03, 2.5), 1.0) for f in (330, 415, 494))),
         # 14 hook: a string twang
         mix(click(seconds(0.3), 0.5, 0.004), scale(sine_sweep(seconds(0.35), 220, 214, 6.0), 0.9), scale(sine_sweep(seconds(0.35), 440, 428, 9.0), 0.4)),
+        # 15 shock (the lightning gun, 2026-12-16): a buzzing electric arc with a few sharp snaps
+        mix(scale(highpass(noise_burst(0.35, 0.3, 0.01, 0.8), 0.5), 0.35), scale(sine_sweep(seconds(0.35), 120, 110, 4.0), 0.5),
+            *(delayed(scale(click(seconds(0.02), 0.9, 0.002), 0.6), 0.05 * i) for i in range(5))),
+        # 16 shrapnel (the grenade launcher, 2026-12-16): a muffled blast with a patter of fragments after it
+        mix(thump(110, 40, 0.35, 9.0), scale(noise_burst(0.3, 0.08, 0.005, 0.5), 0.6),
+            *(delayed(scale(click(seconds(0.015), 0.7, 0.002), 0.35), 0.08 + 0.035 * i) for i in range(6))),
+        # 17 pin (the stake gun): a hard wooden thunk that stops dead
+        mix(click(seconds(0.2), 0.8, 0.003), thump(240, 170, 0.2, 22.0), scale(sine_sweep(seconds(0.2), 600, 590, 30.0), 0.3)),
+        # 18 radiation (the reactor orb): a deep swelling hum with a slow wobble
+        mix(scale(sine_sweep(seconds(0.55), 55, 58, 1.5), 0.8), scale(sine_sweep(seconds(0.55), 110, 104, 2.5), 0.5),
+            scale(lowpass(noise_burst(0.55, 0.04, 0.2, 0.6), lambda i: 0.2), 0.4)),
+        # 19 trick (the trick cleaver): a ratchet clack, then a heavy blade settling
+        mix(*(delayed(scale(click(seconds(0.03), 0.8, 0.002), 0.5), 0.03 * i) for i in range(3)),
+            delayed(mix(thump(160, 90, 0.25, 12.0), scale(bell(740, 0.2, 18.0), 0.3)), 0.1)),
     ]
     for i, samples in enumerate(themes):
         n = len(samples)

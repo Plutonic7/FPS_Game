@@ -44,13 +44,13 @@ bool FSettingsLoadout::RunTest(const FString&)
 	W Got[FPressureLoadoutRules::LoadoutSize];
 	Settings->Loadout.Empty(); // the object starts with the machine's saved ini; this case is "nothing saved"
 	Settings->GetLoadout(Got);
-	TestTrue(TEXT("nothing saved: the default"), Got[0] == W::Saw && Got[1] == W::Shotgun && Got[2] == W::Knives && Got[3] == W::ChainWhip);
-	Settings->Loadout = { W::FlameArm, W::Knives, W::Saw, W::Shotgun };
+	TestTrue(TEXT("nothing saved: the default"), Got[0] == W::AssaultRifle && Got[1] == W::Shotgun && Got[2] == W::Knives && Got[3] == W::ChainWhip);
+	Settings->Loadout = { W::FlameArm, W::Knives, W::AssaultRifle, W::Shotgun };
 	Settings->GetLoadout(Got);
-	TestTrue(TEXT("a saved pick comes back"), Got[0] == W::FlameArm && Got[1] == W::Knives && Got[2] == W::Saw && Got[3] == W::Shotgun);
-	Settings->Loadout = { W::Saw, W::Saw };
+	TestTrue(TEXT("a saved pick comes back"), Got[0] == W::FlameArm && Got[1] == W::Knives && Got[2] == W::AssaultRifle && Got[3] == W::Shotgun);
+	Settings->Loadout = { W::AssaultRifle, W::AssaultRifle };
 	Settings->GetLoadout(Got);
-	TestTrue(TEXT("a broken save: the default"), Got[0] == W::Saw && Got[1] == W::Shotgun && Got[2] == W::Knives && Got[3] == W::ChainWhip);
+	TestTrue(TEXT("a broken save: the default"), Got[0] == W::AssaultRifle && Got[1] == W::Shotgun && Got[2] == W::Knives && Got[3] == W::ChainWhip);
 	return true;
 }
 

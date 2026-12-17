@@ -1,7 +1,9 @@
-// PRESSURE - the S words tree: opening hit x 2nd group (parent finisher) x 3rd group (variation) = 240 S words.
+// PRESSURE - the S words tree: opening hit x 2nd group (parent finisher) x 3rd group (variation) = 256 S words (240 written).
 // Generated from "60 Projects/Pressure/S Words Tree.svg" (the user's tree, 2026-12-11; the words are drafts to rename).
-// Groups: 0 Basic (Saw, Shotgun, Knives, Chain Whip, Flame Arm), 1 Intermediate (Hand Cannon, Super Shotgun, Nailgun,
-// Rocket Arm, Axe, Coin), 2 Advanced (Railcannon, Greatsword), 3 Shoto / Grapple. The 3rd group also adds an effect:
+// One row per EPressureWeapon, in its order: row 0 was the Saw's and is now the Assault Rifle's; rows 15-19 (Lightning Gun, Grenade Launcher,
+// Stake Gun, Reactor Orb, Trick Cleaver; 2026-12-16) are still to write.
+// Groups: 0 Basic (Assault Rifle, Shotgun, Knives, Chain Whip, Flame Arm, Lightning Gun, Trick Cleaver), 1 Intermediate (Hand Cannon, Super Shotgun,
+// Nailgun, Rocket Arm, Axe, Coin, Grenade Launcher, Stake Gun), 2 Advanced (Railcannon, Greatsword, Reactor Orb), 3 Shoto / Grapple. The 3rd group also adds an effect:
 // 0 bleed, 1 armour break, 2 mark, 3 heal (effects are NOT built as game mechanics yet; they pick the sound and the word).
 
 #pragma once
@@ -10,7 +12,7 @@
 
 namespace PressureSWordData
 {
-	inline const TCHAR* const Parents[15][4] = {
+	inline const TCHAR* const Parents[20][4] = {
 		{ TEXT("WILDFIRE"), TEXT("HEMORRHAGE"), TEXT("EXSANGUINATE"), TEXT("BLOODLETTING") },
 		{ TEXT("FRACTURE"), TEXT("DEMOLISH"), TEXT("OBLITERATE"), TEXT("UNDOING") },
 		{ TEXT("SQUALL"), TEXT("MONSOON"), TEXT("TYPHOON"), TEXT("WHIRLWIND") },
@@ -26,8 +28,15 @@ namespace PressureSWordData
 		{ TEXT("ELEGY"), TEXT("DIRGE"), TEXT("FUNERAL"), TEXT("EULOGY") },
 		{ TEXT("GRACE"), TEXT("PENANCE"), TEXT("ABSOLUTION"), TEXT("SOLACE") },
 		{ TEXT("ENTRAP"), TEXT("NOOSE"), TEXT("DRAGNET"), TEXT("ABDUCT") },
+		// TODO(Quinn): the Lightning Gun's parents (added 2026-12-16, not in the tree yet). Null = the HUD falls back to ElementWord (OVERLOAD).
+		{ nullptr, nullptr, nullptr, nullptr },
+		// TODO(Quinn): the Grenade Launcher's, Stake Gun's, Reactor Orb's and Trick Cleaver's parents (2026-12-16). Null = ElementWord.
+		{ nullptr, nullptr, nullptr, nullptr },
+		{ nullptr, nullptr, nullptr, nullptr },
+		{ nullptr, nullptr, nullptr, nullptr },
+		{ nullptr, nullptr, nullptr, nullptr },
 	};
-	inline const TCHAR* const Words[15][4][4] = {
+	inline const TCHAR* const Words[20][4][4] = {
 		{
 			{ TEXT("BRUSHFIRE"), TEXT("SPARKFALL"), TEXT("FLASHOVER"), TEXT("TINDERBOX") },
 			{ TEXT("BLEEDOUT"), TEXT("ARTERIAL"), TEXT("CLOTTING"), TEXT("TRANSFUSION") },
@@ -117,6 +126,37 @@ namespace PressureSWordData
 			{ TEXT("HANGMAN"), TEXT("SLIPKNOT"), TEXT("GIBBET"), TEXT("TIGHTROPE") },
 			{ TEXT("TRAWLER"), TEXT("SEINE"), TEXT("SWEEPNET"), TEXT("HAUL") },
 			{ TEXT("KIDNAP"), TEXT("ABSCOND"), TEXT("SNATCH"), TEXT("RENDITION") },
+		},
+		{ // TODO(Quinn): the Lightning Gun's 16 S words. Null = the finisher falls back to the parent word, then ElementWord.
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+		},
+		// TODO(Quinn): the S words for the Grenade Launcher, Stake Gun, Reactor Orb and Trick Cleaver, in that order (2026-12-16).
+		{
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+		},
+		{
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+		},
+		{
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+		},
+		{
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
 		},
 	};
 }

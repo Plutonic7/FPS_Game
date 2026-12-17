@@ -14,6 +14,8 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "PressureCameraManager.h"
+#include "PressureShake.h"
 #include "PressureCharacter.h"
 #include "PressureGameUserSettings.h"
 #include "PressureMovementComponent.h"
@@ -277,6 +279,7 @@ void APressureHUD::UpdateCombat(float DeltaTime)
 	if (LastHealth >= 0.f && Health < LastHealth - 0.5f)
 	{
 		DamageFlashTime = Time;
+		APressureCameraManager::ShakePawn(Character, FPressureShakeRules::HurtTrauma(LastHealth - Health)); // getting hit jolts your view
 	}
 	else if (LastHealth >= 0.f && Health > LastHealth + 0.5f)
 	{

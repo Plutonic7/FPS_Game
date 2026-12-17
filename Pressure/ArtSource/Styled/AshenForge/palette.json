@@ -1,0 +1,44 @@
+{
+  "AF_Iron": {
+    "base_color": "#393130",
+    "roughness": 0.43,
+    "metallic": 0.67,
+    "emissive_color": "#000000",
+    "emissive_strength": 0
+  },
+  "AF_Copper": {
+    "base_color": "#693F31",
+    "roughness": 0.34,
+    "metallic": 0.76,
+    "emissive_color": "#000000",
+    "emissive_strength": 0
+  },
+  "AF_Edge": {
+    "base_color": "#7D6A5B",
+    "roughness": 0.29,
+    "metallic": 0.76,
+    "emissive_color": "#000000",
+    "emissive_strength": 0
+  },
+  "AF_Ember": {
+    "base_color": "#FF3302",
+    "roughness": 0.25,
+    "metallic": 0.15,
+    "emissive_color": "#FF3302",
+    "emissive_strength": 2.45
+  },
+  "AF_Rune": {
+    "base_color": "#FF9F18",
+    "roughness": 0.27,
+    "metallic": 0.04,
+    "emissive_color": "#FF9F18",
+    "emissive_strength": 7
+  },
+  "AF_Grip": {
+    "base_color": "#302125",
+    "roughness": 0.61,
+    "metallic": 0.06,
+    "emissive_color": "#000000",
+    "emissive_strength": 0
+  }
+}

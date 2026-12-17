@@ -13,6 +13,8 @@
 #include "Net/UnrealNetwork.h"
 #include "PressureCharacter.h"
 #include "PressureHUD.h"
+#include "PressureCameraManager.h"
+#include "PressureShake.h"
 #include "PressureMovementComponent.h"
 #include "Weapons/PressureArsenalComponent.h"
 #include "Weapons/PressureHarpoonComponent.h"
@@ -420,6 +422,10 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 			const FString Label = Strike.bSmacked ? TEXT("AXE SMACK")
 				: Strike.Trick == EPressureTrick::Rocket ? TEXT("ROCKET SHOT")
 				: Strike.Trick == EPressureTrick::Greatsword ? TEXT("SWORD SHOT")
+				: Strike.Trick == EPressureTrick::Grenade ? TEXT("GRENADE SHOT")
+				: Strike.Trick == EPressureTrick::Orb ? TEXT("ORB SHOT")
+				: Strike.Bonus == EPressureTrick::Pin ? TEXT("PINNED")
+				: Strike.Bonus == EPressureTrick::Transform ? TEXT("TRICK CLEAVE")
 				: FString(FPressureArsenalRules::HitWord(Strike.Attack, State.Rank));
 			ClientFeed(Strike.Attack, Strike.Landed, Strike.Bonus != EPressureTrick::Count || Strike.Trick != EPressureTrick::Count, Label);
 		}
@@ -633,6 +639,10 @@ void UPressureComboComponent::ClientFinisher_Implementation(const FString& Word,
 		Sound.Effect = Effect;
 		Sound.Special = Special;
 		HUD->ShowFinisher(Word, bShatter, Sound);
+	}
+	if (!bShatter) // a real S finisher lands with a jolt; a weak one doesn't
+	{
+		APressureCameraManager::ShakePawn(Character(), FPressureShakeRules::FinisherTrauma);
 	}
 }
 

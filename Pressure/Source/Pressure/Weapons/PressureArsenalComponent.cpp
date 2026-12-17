@@ -17,6 +17,7 @@
 #include "Weapons/PressureTarget.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/PackageName.h"
 #include "Sound/SoundBase.h"
 #include "Net/UnrealNetwork.h"
@@ -26,7 +27,10 @@
 #include "PressureMovementComponent.h"
 #include "PressureGameUserSettings.h"
 #include "PressureHUD.h"
+#include "PressureCameraManager.h"
+#include "PressureShake.h"
 #include "PressureTracer.h"
+#include "Components/PointLightComponent.h"
 #include "TimerManager.h"
 #include "Weapons/PressureArsenalSockets.h"
 #include "Weapons/PressureBlood.h"
@@ -53,8 +57,9 @@ namespace
 	constexpr float DashStuckTime = 0.15f;  // the blade sticks in the first enemy
 
 	// Placeholder block per weapon (cm: length, width, height), so you can tell them apart until the art exists.
-	const FVector BlockSizes[] = { {26, 3, 18}, {34, 7, 7}, {30, 14, 9}, {38, 18, 10}, {30, 12, 16}, {48, 14, 14}, {60, 8, 6},
-		{20, 2, 5}, {16, 10, 10}, {32, 12, 12}, {28, 4, 22}, {8, 8, 2}, {70, 3, 10}, {40, 2, 4}, {10, 10, 10} };
+	const FVector BlockSizes[] = { {44, 4, 14}, {34, 7, 7}, {30, 14, 9}, {38, 18, 10}, {30, 12, 16}, {48, 14, 14}, {60, 8, 6},
+		{20, 2, 5}, {16, 10, 10}, {32, 12, 12}, {28, 4, 22}, {8, 8, 2}, {70, 3, 10}, {40, 2, 4}, {10, 10, 10}, {30, 12, 14},
+		{36, 14, 16}, {56, 8, 12}, {50, 18, 18}, {40, 4, 18} };
 	static_assert(UE_ARRAY_COUNT(BlockSizes) == static_cast<int32>(EPressureWeapon::Count), "one block per attack");
 
 	FString AssetPath(EPressureWeapon W, const TCHAR* Prefix, const TCHAR* Suffix)
@@ -68,7 +73,7 @@ UPressureArsenalComponent::UPressureArsenalComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	SetIsReplicatedByDefault(true);
-	RepSlots = { EPressureWeapon::Saw, EPressureWeapon::Shotgun, EPressureWeapon::Knives,
+	RepSlots = { EPressureWeapon::AssaultRifle, EPressureWeapon::Shotgun, EPressureWeapon::Knives,
 		EPressureWeapon::Count, EPressureWeapon::Count, EPressureWeapon::Count };
 }
 
@@ -296,6 +301,7 @@ void UPressureArsenalComponent::ShowWeapon()
 	BlockScale = Rough ? (Switch.Weapon == EPressureWeapon::ChainWhip ? FVector(0.605f) : FVector::OneVector) : BlockSizes[static_cast<int32>(Switch.Weapon)] / 100.f;
 	ViewBlock->SetStaticMesh(Shape);
 	BodyBlock->SetStaticMesh(Shape);
+	if (Switch.Weapon == EPressureWeapon::TrickCleaver) { ShowCleaverForm(); }
 	const FString Deploy = AssetPath(Switch.Weapon, TEXT("A_"), TEXT("_Deploy"));
 	if (UAnimSequenceBase* Clip = Module && FPackageName::DoesPackageExist(Deploy) ? LoadObject<UAnimSequenceBase>(nullptr, *Deploy) : nullptr)
 	{
@@ -309,7 +315,7 @@ float UPressureArsenalComponent::GetSwingSpeedScale() const
 	const UWorld* World = GetWorld();
 	if (!World) { return 1.f; }
 	const float Alpha = (World->GetTimeSeconds() - FireSwingStart) / FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant);
-	return FPressureArsenalRules::SwingSpeedScale(Switch.Weapon, Alpha);
+	return FPressureArsenalRules::SwingSpeedScale(Switch.Weapon, Alpha, FireVariant);
 }
 
 void UPressureArsenalComponent::InspectPressed()
@@ -365,18 +371,43 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 		FireVariant = FPressureArsenalRules::NextWhipStep(FireVariant, FireSwingStart - LastWhipFire);
 		LastWhipFire = FireSwingStart;
 	}
+	else if (W == EPressureWeapon::TrickCleaver)
+	{
+		FireVariant = bCleaverLong ? FPressureArsenalRules::CleaverLong : FPressureArsenalRules::CleaverShort;
+	}
+	// Your own shot kicks your view (a held weapon only up to its cap, so holding the trigger never builds a huge shake).
+	if (APressureCharacter* Shooter = Character(); Shooter && Shooter->IsLocallyControlled())
+	{
+		APressureCameraManager::ShakePawn(Shooter, FPressureShakeRules::FireTrauma(W), FPressureShakeRules::HeldCap(W));
+		Shooter->AddFOVPunch(FPressureShakeRules::FirePunch(W)); // heavy shots punch the view out for a moment
+	}
+	FlashMuzzle(W);
 	{
 		struct FFireSound { const TCHAR* Name; float Pitch; };
-		static const FFireSound Sounds[] = { {TEXT("S_Shot"), 0.9f}, {TEXT("S_Shot"), 0.75f}, {TEXT("S_Blast"), 1.f}, {TEXT("S_Blast"), 0.75f}, {TEXT("S_Shot"), 1.5f}, {TEXT("S_Blast"), 0.6f},
-			{TEXT("S_Rail"), 1.f}, {TEXT("S_Throw"), 1.2f}, {TEXT("S_Whip"), 1.f}, {TEXT("S_Flame"), 1.f}, {TEXT("S_Throw"), 0.7f}, {TEXT("S_Throw"), 1.6f}, {TEXT("S_Heavy"), 1.f} };
+		static const FFireSound Sounds[] = { {TEXT("S_Shot"), 1.15f}, {TEXT("S_Shot"), 0.75f}, {TEXT("S_Blast"), 1.f}, {TEXT("S_Blast"), 0.75f}, {TEXT("S_Shot"), 1.5f}, {TEXT("S_Blast"), 0.6f},
+			{TEXT("S_Rail"), 1.f}, {TEXT("S_Throw"), 1.2f}, {TEXT("S_Whip"), 1.f}, {TEXT("S_Flame"), 1.f}, {TEXT("S_Throw"), 0.7f}, {TEXT("S_Throw"), 1.6f}, {TEXT("S_Heavy"), 1.f},
+			{nullptr, 1.f}, {nullptr, 1.f}, {nullptr, 1.f}, // Shoto (ParrySwipe), Grapple, LightningGun (Beam below)
+			{TEXT("S_Blast"), 1.35f}, {TEXT("S_Rail"), 1.6f}, {TEXT("S_Rail"), 0.55f}, {TEXT("S_Whip"), 0.7f} }; // grenade thump, stake crack, orb roar, cleaver
+		static_assert(UE_ARRAY_COUNT(Sounds) == static_cast<int32>(EPressureWeapon::Count), "one fire sound per weapon (null = none)");
+		// The lightning gun ticks 20 times a second: a high, quiet crackle at most every BeamSoundGap, not a sound per tick.
+		static const FFireSound Beam = { TEXT("S_Flame"), 2.2f };
+		constexpr float BeamSoundGap = 0.2f;
 		const int32 I = static_cast<int32>(W);
+		const bool bBeam = W == EPressureWeapon::LightningGun;
+		const FFireSound* Fire = bBeam ? &Beam : I < UE_ARRAY_COUNT(Sounds) && Sounds[I].Name ? &Sounds[I] : nullptr;
 		const APressureCharacter* Shooter = Character();
-		if (I < UE_ARRAY_COUNT(Sounds) && Shooter && GetWorld() && GetNetMode() != NM_DedicatedServer) // the Shoto has its own (ParrySwipe)
+		if (bBeam && FireSwingStart - LastBeamSound < BeamSoundGap)
 		{
-			if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, *(FString(TEXT("/Game/Pressure/Audio/Weapons/")) + Sounds[I].Name)))
+			Fire = nullptr;
+		}
+		if (Fire && Shooter && GetWorld() && GetNetMode() != NM_DedicatedServer) // the Shoto has its own (ParrySwipe)
+		{
+			if (bBeam) { LastBeamSound = FireSwingStart; }
+			if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, *(FString(TEXT("/Game/Pressure/Audio/Weapons/")) + Fire->Name)))
 			{
-				if (Shooter->IsLocallyControlled()) { UGameplayStatics::PlaySound2D(this, Sound, 0.9f, Sounds[I].Pitch); }
-				else { UGameplayStatics::PlaySoundAtLocation(this, Sound, Shooter->GetActorLocation(), 0.8f, Sounds[I].Pitch); }
+				const float Volume = bBeam ? 0.6f : 1.f;
+				if (Shooter->IsLocallyControlled()) { UGameplayStatics::PlaySound2D(this, Sound, 0.9f * Volume, Fire->Pitch); }
+				else { UGameplayStatics::PlaySoundAtLocation(this, Sound, Shooter->GetActorLocation(), 0.8f * Volume, Fire->Pitch); }
 			}
 		}
 	}
@@ -429,10 +460,78 @@ void UPressureArsenalComponent::MulticastTracers_Implementation(EPressureWeapon 
 		Thickness = 5.f;
 		Life = 0.18f;
 	}
+	else if (W == EPressureWeapon::AssaultRifle)
+	{
+		Thickness = 1.f; // thin, quick streaks: it fires 9 a second
+		Life = 0.07f;
+	}
+	else if (W == EPressureWeapon::LightningGun)
+	{
+		// The beam is one continuous line held by UpdateBeam (Quinn 2026-12-16): each tick only moves its far end.
+		if (Ends.Num() > 0)
+		{
+			const bool bFresh = GetWorld()->GetTimeSeconds() - BeamSeenAt > 0.15f;
+			BeamTarget = FVector(Ends[0]);
+			if (bFresh) { BeamEnd = BeamTarget; } // a new beam starts where it lands, not swept in from the last one
+			BeamSeenAt = GetWorld()->GetTimeSeconds();
+		}
+		return;
+	}
 	for (const FVector_NetQuantize& End : Ends)
 	{
 		APressureTracer::Spawn(GetWorld(), Block->GetComponentLocation(), FVector(End), Colour, Thickness, Life);
 	}
+}
+
+void UPressureArsenalComponent::UpdateBeam(float DeltaTime)
+{
+	UWorld* World = GetWorld();
+	const APressureCharacter* Owner = Character();
+	if (!World || !Owner || World->GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	const float Now = World->GetTimeSeconds();
+	// Ticks come every 0.05 s; a little slack for network jitter before the beam counts as let go.
+	constexpr float HoldSlack = 0.12f;
+	const UStaticMeshComponent* Block = Owner->IsLocallyControlled() ? ViewBlock.Get() : BodyBlock.Get();
+	const bool bOn = Block && !Owner->IsDead() && Switch.Weapon == EPressureWeapon::LightningGun && Now - BeamSeenAt < HoldSlack;
+	if (!bOn)
+	{
+		if (BeamGlow) { BeamGlow->SetVisibility(false); }
+		if (BeamCore) { BeamCore->SetVisibility(false); }
+		return;
+	}
+	auto Make = [this](TObjectPtr<UStaticMeshComponent>& Mesh, TObjectPtr<UMaterialInstanceDynamic>& Paint, const FLinearColor& Colour)
+	{
+		if (Mesh) { return; }
+		Mesh = NewObject<UStaticMeshComponent>(GetOwner());
+		Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+		Mesh->SetCollisionProfileName(TEXT("NoCollision"));
+		Mesh->SetCastShadow(false);
+		Mesh->SetUsingAbsoluteLocation(true);
+		Mesh->SetUsingAbsoluteRotation(true);
+		Mesh->SetUsingAbsoluteScale(true);
+		Mesh->RegisterComponent();
+		Paint = APressureTracer::Paint(Mesh, Colour);
+	};
+	Make(BeamGlow, BeamGlowPaint, FLinearColor(0.15f, 0.55f, 1.f));
+	Make(BeamCore, BeamCorePaint, FLinearColor(0.75f, 0.95f, 1.f));
+	// The far end eases toward the latest tick so it sweeps smoothly as you turn; the near end is glued to the weapon.
+	BeamEnd = FMath::VInterpTo(BeamEnd, BeamTarget, DeltaTime, 30.f);
+	const FVector Start = Block->GetComponentLocation();
+	const FVector Along = BeamEnd - Start;
+	const float Length = Along.Size();
+	const float Flicker = 0.85f + 0.15f * FMath::Sin(Now * 90.f) * FMath::Sin(Now * 37.f); // an electric shimmer, no two frames alike
+	auto Place = [&](UStaticMeshComponent* Mesh, UMaterialInstanceDynamic* Paint, float Width, float Opacity)
+	{
+		Mesh->SetVisibility(Length > 10.f);
+		Mesh->SetWorldLocationAndRotation(Start + Along * 0.5f, Along.Rotation());
+		Mesh->SetWorldScale3D(FVector(Length / 100.f, Width * Flicker / 100.f, Width * Flicker / 100.f));
+		if (Paint) { Paint->SetScalarParameterValue(TEXT("Opacity"), Opacity * Flicker); }
+	};
+	Place(BeamGlow, BeamGlowPaint, 7.f, 0.45f);
+	Place(BeamCore, BeamCorePaint, 1.8f, 1.f);
 }
 
 void UPressureArsenalComponent::MulticastParried_Implementation(bool bPerfect, int32 Chain, FVector_NetQuantize Where)
@@ -478,11 +577,16 @@ float UPressureArsenalComponent::GetShotoArmed() const
 
 float UPressureArsenalComponent::GetCooldownLeft(EPressureWeapon W) const
 {
-	if (!GetWorld() || W >= EPressureWeapon::Count || FPressureArsenalRules::Spec(W).Interval <= 0.f)
+	if (!GetWorld() || W >= EPressureWeapon::Count || IntervalFor(W) <= 0.f)
 	{
 		return 0.f;
 	}
-	return FMath::Clamp((NextShot[static_cast<int32>(W)] - GetWorld()->GetTimeSeconds()) / FPressureArsenalRules::Spec(W).Interval, 0.f, 1.f);
+	return FMath::Clamp((NextShot[static_cast<int32>(W)] - GetWorld()->GetTimeSeconds()) / IntervalFor(W), 0.f, 1.f);
+}
+
+float UPressureArsenalComponent::IntervalFor(EPressureWeapon W) const
+{
+	return W == EPressureWeapon::TrickCleaver ? FPressureArsenalRules::CleaverInterval(bCleaverLong) : FPressureArsenalRules::Spec(W).Interval;
 }
 
 // ---------------------------------------------------------------- switching
@@ -740,6 +844,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	{
 		return;
 	}
+	UpdateBeam(DeltaTime);
 	if (BackSword && !bBackPinned)
 	{
 		USkeletalMeshComponent* Body = Owner->GetMesh();
@@ -803,6 +908,13 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		RegenAt = Now + FPressureArsenalRules::ChargeRegenTime;
 	}
 	if (Now < HitStopUntil) { FireSwingStart += DeltaTime; } // a landed hit freezes the swing for a moment
+	if (MuzzleLight && MuzzleLight->IsVisible())
+	{
+		const float FlashAge = (Now - MuzzleFlashStart) / FPressureShakeRules::MuzzleFlashTime;
+		const UPressureGameUserSettings* FlashSettings = UPressureGameUserSettings::Get();
+		if (FlashAge >= 1.f) { MuzzleLight->SetVisibility(false); }
+		else { MuzzleLight->SetIntensity(9000.f * MuzzleStrength * (1.f - FlashAge) * (FlashSettings && FlashSettings->bReduceMotion ? 0.3f : 1.f)); } // Reduce motion: dimmer flashes
+	}
 	// The Shoto is its own weapon: your held weapon drops away, the blade is drawn from the hip, cuts, and goes back in the hip,
 	// then the weapon returns. The HUD's green slash starts at the cut (DrawTime after the press).
 	float Stow = 0.f; // 1 = the held weapon is put away
@@ -880,12 +992,41 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		// A melee swing that struck a wall rebounds: the weapon kicks back toward you and its tip comes up, then settles.
 		const float WallAge = (Now - WallKickStart) / 0.28f;
 		const float Kick = WallAge >= 0.f && WallAge < 1.f ? FMath::Sin(WallAge * PI) * (1.f - WallAge) * 2.f : 0.f;
+		// Sway, bob and the landing dip (2026-12-17): your own weapon only, screen-space (not mirrored for the left hand).
+		FVector FeelOffset = FVector::ZeroVector;
+		FRotator FeelTurn = FRotator::ZeroRotator;
+		if (Owner->IsLocallyControlled())
+		{
+			const FRotator Look = Owner->GetControlRotation();
+			const FRotator Rate = bFeelStarted && DeltaTime > 0.f ? (Look - LastLook).GetNormalized() * (1.f / DeltaTime) : FRotator::ZeroRotator;
+			LastLook = Look;
+			bFeelStarted = true;
+			const UPressureMovementComponent* Move = Owner->GetPressureMovement();
+			const bool bFalling = Move->IsFalling();
+			float Landed = 0.f;
+			if (bFalling)
+			{
+				FallSpeed = FMath::Max(0.f, -Owner->GetVelocity().Z);
+			}
+			else if (bWasFalling)
+			{
+				Landed = FallSpeed;
+				APressureCameraManager::ShakePawn(Owner, FPressureShakeRules::LandTrauma(FallSpeed)); // only a long drop shakes
+			}
+			bWasFalling = bFalling;
+			Feel.Step(DeltaTime, Rate, Owner->GetVelocity().Size2D(), Move->IsMovingOnGround() && !Move->IsSliding(), Landed);
+			if (!bCalm)
+			{
+				FeelOffset = Feel.Offset();
+				FeelTurn = Feel.Rotation();
+			}
+		}
 		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset * Big) + FVector(-4.f, 12.f, -34.f) * Stow + Insp.Offset + FVector(-12.f, 0.f, 2.f) * Kick;
-		ViewBlock->SetRelativeLocation(FVector(55.f, Hand == 0 ? 4.f : 24.f * Side, Hand == 0 ? -26.f : -22.f) + FVector(Moved.X, Moved.Y * Side, Moved.Z));
+		ViewBlock->SetRelativeLocation(FVector(55.f, Hand == 0 ? 4.f : 24.f * Side, Hand == 0 ? -26.f : -22.f) + FVector(Moved.X, Moved.Y * Side, Moved.Z) + FeelOffset);
 		const FRotator InView = FRotator(Held.Rotation.Pitch - 28.f * Stow, Held.Rotation.Yaw * Side, Held.Rotation.Roll * Side)
 			+ (bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch * Big, (Pose.Rotation.Yaw + Swing.Rotation.Yaw * Big) * Side, (Pose.Rotation.Roll + Swing.Rotation.Roll * Big) * Side))
 			+ FRotator(Insp.Rotation.Pitch, Insp.Rotation.Yaw * Side, Insp.Rotation.Roll * Side) + FRotator(14.f * Kick, 0.f, 0.f);
-		ViewBlock->SetRelativeRotation(InView);
+		ViewBlock->SetRelativeRotation(InView + FeelTurn);
 		// Others see the same weapon in the hand, pointing where the player aims, with the arm posed to hold it.
 		const FQuat Aim = Owner->GetBaseAimRotation().Quaternion();
 		BodyBlock->SetWorldRotation(Aim * InView.Quaternion());
@@ -959,7 +1100,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			}
 		}
 		const float SwingAge = Now - FireSwingStart;
-		const bool bBladeWeapon = Switch.Weapon == EPressureWeapon::Greatsword || Switch.Weapon == EPressureWeapon::Axe;
+		const bool bBladeWeapon = Switch.Weapon == EPressureWeapon::Greatsword || Switch.Weapon == EPressureWeapon::Axe || Switch.Weapon == EPressureWeapon::TrickCleaver;
 		if (bBladeWeapon && Owner->IsLocallyControlled() && SwingAge >= 0.f && SwingAge < FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant))
 		{
 			SampleBlade(ViewBlock, Switch.Weapon, Now);
@@ -1074,7 +1215,7 @@ void UPressureArsenalComponent::Shoot(EPressureWeapon W)
 	APressureCharacter* Owner = Character();
 	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
 	CancelInspect();
-	NextShot[static_cast<int32>(W)] = GetWorld()->GetTimeSeconds() + Spec.Interval;
+	NextShot[static_cast<int32>(W)] = GetWorld()->GetTimeSeconds() + IntervalFor(W);
 	Owner->GetPressureMovement()->ClearHoming(); // using a weapon ends the dash homing
 	if (W == EPressureWeapon::ChainWhip)
 	{
@@ -1119,7 +1260,7 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 		&& FPressureArsenalRules::NextWhipStep(ServerWhipStep, GetWorld()->GetTimeSeconds() - ServerWhipTime) == 2;
 	if (Spec.Mode == EPressureFireMode::Harpoon || Spec.Mode == EPressureFireMode::None
 		|| (Spec.Mode == EPressureFireMode::Axe && OutAxe.IsValid())
-		|| !(bFinisher || FPressureArsenalRules::TakeShot(ServerNextShot[static_cast<int32>(W)], GetWorld()->GetTimeSeconds(), Spec.Interval))
+		|| !(bFinisher || FPressureArsenalRules::TakeShot(ServerNextShot[static_cast<int32>(W)], GetWorld()->GetTimeSeconds(), IntervalFor(W)))
 		|| !Charges.TrySpend(W))
 	{
 		return;
@@ -1141,6 +1282,9 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 	case EPressureFireMode::Hitscan:
 		ServerHitscan(Origin, Aim, W, Seed);
 		break;
+	case EPressureFireMode::Beam:
+		ServerBeam(Origin, Aim, W);
+		break;
 	case EPressureFireMode::Projectile:
 		Launch(W, Origin, Aim, Spec.ProjectileSpeed);
 		break;
@@ -1158,7 +1302,8 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 		ServerDash(Origin, Aim, W);
 		break;
 	default:
-		ServerSwing(Origin, Aim, W, W == EPressureWeapon::ChainWhip && ServerWhipStep == 2 ? 2.f : 1.f); // the backhand hits twice as hard
+		ServerSwing(Origin, Aim, W, W == EPressureWeapon::ChainWhip && ServerWhipStep == 2 ? 2.f // the backhand hits twice as hard
+			: W == EPressureWeapon::TrickCleaver && bCleaverLong ? FPressureArsenalRules::CleaverLongDamage : 1.f);
 		break;
 	}
 }
@@ -1262,11 +1407,48 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 		Strike.bCountHit = i == 0;
 		Strike.Landed = FMath::Max(1, Tallies[i].Pellets);
 		Strike.Volley = FPressureRules::Volley(Tallies[i].Pellets, Spec.Pellets, Rank);
+		Strike.DamageScale = Spec.DamageScale;
 		Owner->GetCombo()->ServerStrike(Strike);
 	}
 }
 
-void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale)
+void UPressureArsenalComponent::ServerBeam(const FVector& Origin, const FVector& Dir, EPressureWeapon W)
+{
+	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
+	APressureCharacter* Owner = Character();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureBeam), false, GetOwner());
+	FVector End = Origin + Dir * Spec.Range;
+	FHitResult Wall;
+	if (GetWorld()->LineTraceSingleByChannel(Wall, Origin, End, ECC_Visibility, Params))
+	{
+		End = Wall.ImpactPoint;
+	}
+	MulticastTracers(W, { FVector_NetQuantize(End) });
+	// The beam stops at the first enemy (it never pierces). No bullet holes: twenty a second would paper the wall.
+	TArray<FHitResult> Hits;
+	GetWorld()->LineTraceMultiByObjectType(Hits, Origin, End, FCollisionObjectQueryParams(ECC_Pawn), Params);
+	for (const FHitResult& Hit : Hits)
+	{
+		AActor* Victim = Hit.GetActor();
+		if (!Victim || !PressureCombat::IsEnemy(Owner, Victim) || !PressureCombat::IsAlive(Victim))
+		{
+			continue;
+		}
+		FPressureStrike Strike;
+		Strike.Victim = Victim;
+		Strike.Attack = W;
+		Strike.SourceRank = Owner->GetCombo()->GetRank();
+		Strike.Point = Hit.ImpactPoint;
+		Strike.Dir = Dir;
+		Strike.DamageScale = Spec.DamageScale;
+		// Damage every tick; a combo hit at most every BeamHitEvery (Quinn 2026-12-16), so a held beam can't flood the meter.
+		Strike.bCountHit = FPressureArsenalRules::BeamCountsHit(ServerBeamCounted, GetWorld()->GetTimeSeconds());
+		Owner->GetCombo()->ServerStrike(Strike);
+		break;
+	}
+}
+
+void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale, bool bFlip)
 {
 	// The Shoto only hurts and scores in tandem: with a coin in the air, or just after a parry. Alone it does nothing.
 	const float Now = GetWorld()->GetTimeSeconds();
@@ -1280,8 +1462,14 @@ void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector
 	TArray<FHitResult> Hits;
 	// The kusarigama's strings: the third swing is thicker (3.3x the radius, 10% more than before); the others keep the base
 	// radius. Every step reaches the same front edge, so the base range never depends on which strike it is (Quinn 2026-12-13).
-	const float Radius = DamageScale > 1.f ? SwingRadius * 3.3f : SwingRadius;
-	const float Reach = Spec.Range + (SwingRadius * 3.3f - Radius);
+	float Radius = DamageScale > 1.f ? SwingRadius * 3.3f : SwingRadius;
+	float Reach = Spec.Range + (SwingRadius * 3.3f - Radius);
+	if (W == EPressureWeapon::TrickCleaver)
+	{
+		// The cleaver's reach is its form's; the long form sweeps a wider arc.
+		Radius = bCleaverLong ? SwingRadius * 2.f : SwingRadius;
+		Reach = FPressureArsenalRules::CleaverReach(bCleaverLong);
+	}
 	WallStrike(Origin, Dir, Reach, W);
 	GetWorld()->SweepMultiByObjectType(Hits, Origin, Origin + Dir * Reach, FQuat::Identity,
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(Radius), Params);
@@ -1302,8 +1490,119 @@ void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector
 			Strike.DamageScale = DamageScale;
 			Strike.Dir = Dir;
 			Strike.bCountHit = Seen.Num() == 1;
+			if (bFlip) { Strike.Bonus = EPressureTrick::Transform; } // a transform that lands: trick points, halving with repeats
 			Owner->GetCombo()->ServerStrike(Strike);
 		}
+	}
+}
+
+// ---------------------------------------------------------------- the trick cleaver's alt fire
+
+void UPressureArsenalComponent::AltFirePressed()
+{
+	APressureCharacter* Owner = Character();
+	UWorld* World = GetWorld();
+	// The shotgun ejects a core (2026-12-17).
+	if (Owner && World && !Owner->IsDead() && Switch.Weapon == EPressureWeapon::Shotgun && Switch.CanFire(World->GetTimeSeconds()))
+	{
+		if (World->GetTimeSeconds() >= NextCore)
+		{
+			CancelInspect();
+			NextCore = World->GetTimeSeconds() + FPressureArsenalRules::CoreCooldown;
+			ServerCoreEject(Owner->GetControlRotation().Vector());
+		}
+		return;
+	}
+	if (!Owner || !World || Owner->IsDead() || Switch.Weapon != EPressureWeapon::TrickCleaver || !Switch.CanFire(World->GetTimeSeconds())
+		|| World->GetTimeSeconds() < NextCleaverFlip)
+	{
+		return;
+	}
+	CancelInspect();
+	const float Now = World->GetTimeSeconds();
+	NextCleaverFlip = Now + FPressureArsenalRules::CleaverTransformCooldown;
+	// The flip is a swing: the normal attack waits for it to finish.
+	NextShot[static_cast<int32>(EPressureWeapon::TrickCleaver)] = FMath::Max(NextShot[static_cast<int32>(EPressureWeapon::TrickCleaver)], Now + FPressureArsenalRules::FireSwingTime(EPressureWeapon::TrickCleaver, FPressureArsenalRules::CleaverFlip));
+	ServerCleaverFlip(Owner->GetControlRotation().Vector());
+}
+
+void UPressureArsenalComponent::ServerCleaverFlip_Implementation(FVector_NetQuantizeNormal Dir)
+{
+	APressureCharacter* Owner = Character();
+	const float Now = GetWorld()->GetTimeSeconds();
+	// A little early is fine (latency); spamming it is not.
+	if (!Owner || Owner->IsDead() || Current != EPressureWeapon::TrickCleaver || Now < ServerNextCleaverFlip - 0.2f)
+	{
+		return;
+	}
+	ServerNextCleaverFlip = Now + FPressureArsenalRules::CleaverTransformCooldown;
+	MulticastCleaverFlip(!bCleaverLong);
+	// The flip is an attack in the new form, if the weapon may be used right now (a lit weapon mid-combo).
+	if (Owner->GetCombo()->CanUse(EPressureWeapon::TrickCleaver))
+	{
+		ServerSwing(Owner->GetPawnViewLocation(), FVector(Dir).GetSafeNormal(), EPressureWeapon::TrickCleaver,
+			bCleaverLong ? FPressureArsenalRules::CleaverLongDamage : 1.f, true);
+	}
+}
+
+void UPressureArsenalComponent::ServerCoreEject_Implementation(FVector_NetQuantizeNormal Dir)
+{
+	APressureCharacter* Owner = Character();
+	UWorld* World = GetWorld();
+	// A little early is fine (latency); spamming it is not.
+	if (!Owner || !World || Owner->IsDead() || Current != EPressureWeapon::Shotgun || World->GetTimeSeconds() < ServerNextCore - 0.2f)
+	{
+		return;
+	}
+	ServerNextCore = World->GetTimeSeconds() + FPressureArsenalRules::CoreCooldown;
+	const FVector Aim = FVector(Dir).GetSafeNormal();
+	const FVector Lob = (Aim + FVector::UpVector * FPressureArsenalRules::CoreLift).GetSafeNormal(); // lobbed, so it arcs
+	if (APressureProjectile* Core = Launch(EPressureWeapon::Shotgun, Owner->GetPawnViewLocation() + Aim * 40.f, Lob, FPressureArsenalRules::CoreSpeed))
+	{
+		Core->SetCore();
+	}
+	MulticastFired(EPressureWeapon::Shotgun); // the shotgun's kick and sound
+}
+
+void UPressureArsenalComponent::MulticastCleaverFlip_Implementation(bool bLong)
+{
+	bCleaverLong = bLong;
+	CancelInspect();
+	if (UWorld* World = GetWorld())
+	{
+		FireSwingStart = World->GetTimeSeconds();
+		FireVariant = FPressureArsenalRules::CleaverFlip;
+		if (GetNetMode() != NM_DedicatedServer)
+		{
+			// A ratchet clack: the blade locking into its new place.
+			if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/Weapons/S_Heavy")))
+			{
+				UGameplayStatics::PlaySoundAtLocation(this, Sound, GetOwner()->GetActorLocation(), 0.7f, bLong ? 0.8f : 1.3f);
+			}
+		}
+	}
+	if (Switch.Weapon == EPressureWeapon::TrickCleaver) { ShowCleaverForm(); }
+}
+
+void UPressureArsenalComponent::ShowCleaverForm()
+{
+	if (!ViewBlock || !BodyBlock)
+	{
+		return;
+	}
+	// The long form is its own rough model (ArtSource/Weapons/TrickCleaver/Parts/TrickCleaverLong); without it, a longer block.
+	const TCHAR* Path = bCleaverLong ? TEXT("/Game/Pressure/Arsenal/TrickCleaverLong/SM_TrickCleaverLong_Rough") : TEXT("/Game/Pressure/Arsenal/TrickCleaver/SM_TrickCleaver_Rough");
+	UStaticMesh* Rough = FPackageName::DoesPackageExist(Path) ? LoadObject<UStaticMesh>(nullptr, Path) : nullptr;
+	if (Rough)
+	{
+		ViewBlock->SetStaticMesh(Rough);
+		BodyBlock->SetStaticMesh(Rough);
+		BlockScale = FVector::OneVector;
+	}
+	else
+	{
+		const FVector Size = BlockSizes[static_cast<int32>(EPressureWeapon::TrickCleaver)];
+		BlockScale = (bCleaverLong ? FVector(Size.X * 2.f, Size.Y, Size.Z) : Size) / 100.f;
 	}
 }
 
@@ -1328,6 +1627,7 @@ void UPressureArsenalComponent::MulticastWallHit_Implementation(FVector_NetQuant
 		return;
 	}
 	WallKickStart = World->GetTimeSeconds();
+	APressureCameraManager::ShakePawn(GetOwner(), FPressureShakeRules::ContactTrauma);
 	if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/Weapons/S_Heavy")))
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, Sound, FVector(Point), 0.7f, W == EPressureWeapon::Shoto ? 1.7f : 1.25f); // a dull thud
@@ -1358,6 +1658,12 @@ void UPressureArsenalComponent::MulticastBulletHoles_Implementation(const TArray
 	for (int32 i = 0; i < Points.Num() && i < Normals.Num(); ++i)
 	{
 		MarkWall(World, TEXT("/Game/Pressure/Effects/M_BulletHole"), FVector(4.f, 4.5f, 4.5f), FVector(Points[i]) + FVector(Normals[i]) * 0.2f, FVector(Normals[i]));
+		// Sparks off the wall (2026-12-17): a few short streaks, for the first few holes of a blast.
+		for (int32 k = 0; i < 6 && k < 3; ++k)
+		{
+			const FVector Out = (FVector(Normals[i]) + FMath::VRand() * 0.7f).GetSafeNormal();
+			APressureTracer::Spawn(World, FVector(Points[i]), FVector(Points[i]) + Out * FMath::FRandRange(12.f, 30.f), FLinearColor(1.f, 0.7f, 0.3f), 1.5f, 0.08f);
+		}
 	}
 }
 
@@ -1556,7 +1862,7 @@ void UPressureArsenalComponent::ServerDealt(AActor* Victim, float Damage, const 
 	Charges.AddDamage(Damage);
 	if (bKill)
 	{
-		Charges.OnKill(Character()->GetCombo()->GetRank() >= 4, Switch.Weapon == EPressureWeapon::Saw);
+		Charges.OnKill(Character()->GetCombo()->GetRank() >= 4, Switch.Weapon == EPressureWeapon::AssaultRifle);
 	}
 	SendCharges();
 	MulticastBlood(Point, Dir, Damage, bKill); // along the shot: blood leaves out the back, like CS2 (Quinn 2026-12-12)
@@ -1569,11 +1875,49 @@ void UPressureArsenalComponent::MulticastBlood_Implementation(FVector_NetQuantiz
 	APressureBlood::Spray(GetWorld(), Point + Normal * 50.f, Normal, FMath::Max(Damage, 10.f), bKill);
 }
 
+void UPressureArsenalComponent::FlashMuzzle(EPressureWeapon W)
+{
+	const FLinearColor Colour = FPressureShakeRules::MuzzleFlash(W);
+	APressureCharacter* Owner = Character();
+	if (Colour.A <= 0.f || !Owner || GetNetMode() == NM_DedicatedServer || !GetWorld())
+	{
+		return;
+	}
+	UStaticMeshComponent* Block = Owner->SeesFirstPerson() ? ViewBlock.Get() : BodyBlock.Get();
+	if (!Block)
+	{
+		return;
+	}
+	if (!MuzzleLight)
+	{
+		MuzzleLight = NewObject<UPointLightComponent>(Owner, TEXT("MuzzleLight"));
+		MuzzleLight->SetIntensityUnits(ELightUnits::Unitless);
+		MuzzleLight->SetCastShadows(false);
+		MuzzleLight->SetAttenuationRadius(450.f);
+		MuzzleLight->RegisterComponent();
+	}
+	if (MuzzleLight->GetAttachParent() != Block)
+	{
+		MuzzleLight->AttachToComponent(Block, FAttachmentTransformRules::KeepRelativeTransform);
+	}
+	// Just past the front of the model (its +X end), in the model's own space.
+	const FBox Box = Block->GetStaticMesh() ? Block->GetStaticMesh()->GetBoundingBox() : FBox(FVector(-50.f), FVector(50.f));
+	MuzzleLight->SetRelativeLocation(FVector(Box.Max.X + 4.f, Box.GetCenter().Y, Box.GetCenter().Z));
+	MuzzleLight->SetLightColor(Colour);
+	MuzzleStrength = Colour.A;
+	MuzzleFlashStart = GetWorld()->GetTimeSeconds();
+	MuzzleLight->SetVisibility(true);
+}
+
 void UPressureArsenalComponent::ClientHit_Implementation(bool bKill)
 {
 	const APressureCharacter* Owner = Character();
 	const APlayerController* PC = Owner ? Cast<APlayerController>(Owner->GetController()) : nullptr;
-	HitStopUntil = GetWorld()->GetTimeSeconds() + FPressureArsenalRules::HitStopSeconds(Switch.Weapon);
+	HitStopUntil = GetWorld()->GetTimeSeconds() + FPressureArsenalRules::HitStopSeconds(Switch.Weapon, Switch.Weapon == EPressureWeapon::TrickCleaver && bCleaverLong ? FPressureArsenalRules::CleaverLong : 0);
+	if (FPressureArsenalRules::Spec(Switch.Weapon).Mode == EPressureFireMode::Melee || Switch.Weapon == EPressureWeapon::Greatsword)
+	{
+		APressureCameraManager::ShakePawn(Owner, FPressureShakeRules::ContactTrauma); // a melee hit thuds into your view
+	}
 	if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
 	{
 		HUD->ShowHitMarker(bKill);
@@ -1603,4 +1947,24 @@ void UPressureArsenalComponent::SampleBlade(const UStaticMeshComponent* Mesh, EP
 	const FVector Tip = ToCamera.InverseTransformPosition(World.TransformPosition(LocalTip));
 	const FVector Base = ToCamera.InverseTransformPosition(World.TransformPosition(FMath::Lerp(LocalTip, LocalOther, Cover)));
 	BladeTrail.Add({ Base, Tip, Now });
+}
+
+void UPressureArsenalComponent::MulticastBlast_Implementation(FVector_NetQuantize At, float Radius, EPressureWeapon W)
+{
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	APressureCameraManager::ShakeNear(World, FVector(At), Radius);
+	// A flash: streaks thrown out from the centre, half the blast's radius long (the reactor orb's are cyan).
+	const FLinearColor Colour = W == EPressureWeapon::ReactorOrb ? FLinearColor(0.3f, 0.95f, 1.f) : FLinearColor(1.f, 0.5f, 0.1f);
+	for (int32 i = 0; i < 12; ++i)
+	{
+		APressureTracer::Spawn(World, FVector(At), FVector(At) + FMath::VRand() * Radius * FMath::FRandRange(0.35f, 0.6f), Colour, 6.f, 0.18f);
+	}
+	if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/Weapons/S_Blast")))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, FVector(At), 1.f, W == EPressureWeapon::ReactorOrb ? 0.45f : 0.7f); // a low boom
+	}
 }

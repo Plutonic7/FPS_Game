@@ -6,12 +6,15 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "PressureArsenal.h"
+#include "PressureShake.h"
 #include "PressureArsenalComponent.generated.h"
 
 class APressureCharacter;
 class APressureProjectile;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
+class UMaterialInstanceDynamic;
+class UPointLightComponent;
 
 UCLASS()
 class PRESSURE_API UPressureArsenalComponent : public UActorComponent
@@ -55,10 +58,16 @@ public:
 	void FireReleased() { bTriggerHeld = false; }
 	/** Server: bullets (or nails) that struck the level leave holes in it on every machine. */
 	void ShowBulletHoles(const TArray<FVector_NetQuantize>& Points, const TArray<FVector_NetQuantizeNormal>& Normals) { MulticastBulletHoles(Points, Normals); }
+	/** Server: one of this character's blasts (rocket, grenade, reactor orb) went off. Every machine sees a flash and nearby views shake. */
+	void ShowBlast(const FVector& At, float Radius, EPressureWeapon W) { MulticastBlast(At, Radius, W); }
 	/** V: parry, else smack the axe, else parry the coin, else swing. */
 	void ShotoPressed();
 	/** F: look the held weapon over (cosmetic, everyone sees it). Shooting or switching ends it. */
 	void InspectPressed();
+	/** Right click: the held weapon's alternate use. The trick cleaver changes form, and the change is itself a swing. */
+	void AltFirePressed();
+	/** The trick cleaver's current form (every machine). */
+	bool IsCleaverLong() const { return bCleaverLong; }
 	/** Where the blade (base and tip, in camera space) has been over the last moments of a melee swing: the HUD draws the trail from this. */
 	struct FBladeSample { FVector Base; FVector Tip; float Time; };
 	const TArray<FBladeSample>& GetBladeTrail() const { return BladeTrail; }
@@ -90,7 +99,11 @@ public:
 	void ServerSmack(APressureProjectile* Axe, FVector_NetQuantizeNormal Dir);
 	UFUNCTION(Server, Reliable)
 	void ServerCoinChoose(bool bParry, FVector_NetQuantizeNormal Dir);
-
+	UFUNCTION(Server, Reliable)
+	void ServerCleaverFlip(FVector_NetQuantizeNormal Dir);
+	/** The shotgun's alt fire: eject a core (FPressureArsenalRules::Core*). */
+	UFUNCTION(Server, Reliable)
+	void ServerCoreEject(FVector_NetQuantizeNormal Dir);
 	/** The debug third-person camera (F3) shows you the weapon other players see in your hand. */
 	void SetOwnerSeesBody(bool bSee);
 
@@ -99,6 +112,20 @@ private:
 	void Equip(EPressureWeapon W);
 	void Shoot(EPressureWeapon W);
 	void ServerHitscan(const FVector& Origin, const FVector& Dir, EPressureWeapon W, int32 Seed);
+	/** One tick of the lightning gun's beam: a short trace to the first thing in the way. Damage every tick, a combo hit every BeamHitEvery. */
+	void ServerBeam(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
+	float ServerBeamCounted = -100.f; // server: when a beam tick last counted as a combo hit
+	float LastBeamSound = -100.f;     // every machine: when the beam last crackled
+	/** The lightning gun's beam on this machine: a glow and a bright core stretched from the weapon to where the last tick ended.
+	 *  Shown while ticks keep arriving, it follows the weapon every frame. */
+	void UpdateBeam(float DeltaTime);
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BeamGlow;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BeamCore;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BeamGlowPaint;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BeamCorePaint;
+	FVector BeamEnd = FVector::ZeroVector; // where the last tick ended (eased toward on each machine)
+	FVector BeamTarget = FVector::ZeroVector;
+	float BeamSeenAt = -100.f;             // when the last tick arrived
 	/** A melee swing that reaches a wall: the weapon stops there (never passes through). Tells every machine to thud, kick back and dent the wall. */
 	void WallStrike(const FVector& Origin, const FVector& Dir, float Reach, EPressureWeapon W);
 	UFUNCTION(NetMulticast, Unreliable)
@@ -107,10 +134,35 @@ private:
 	static void MarkWall(UWorld* World, const TCHAR* MaterialPath, const FVector& Size, const FVector& Point, const FVector& Normal);
 	/** Bullets that struck the level: a hole in it on every machine. */
 	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastBlast(FVector_NetQuantize At, float Radius, EPressureWeapon W);
+	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastBulletHoles(const TArray<FVector_NetQuantize>& Points, const TArray<FVector_NetQuantizeNormal>& Normals);
 	float WallKickStart = -10.f;
 	FVector KusaGrip = FVector(0.f, 0.f, 0.f); // where the free hand sits against the coil, from its centre (mesh space) // when a melee weapon last struck a wall: the held weapon rebounds
-	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale = 1.f);
+	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale = 1.f, bool bFlip = false);
+	/** Seconds between shots of W: the trick cleaver's depend on its form. */
+	float IntervalFor(EPressureWeapon W) const;
+	/** The trick cleaver changed form: every machine swings it round and swaps its model. */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastCleaverFlip(bool bLong);
+	/** The held model for the trick cleaver's form (the long form has its own part, TrickCleaverLong). */
+	void ShowCleaverForm();
+	bool bCleaverLong = false;          // every machine: the server's flip tells everyone
+	float NextCleaverFlip = 0.f;        // owner
+	float ServerNextCleaverFlip = 0.f;  // server
+	float NextCore = 0.f;               // owner: the shotgun's core eject
+	float ServerNextCore = 0.f;         // server
+	/** A brief light at the muzzle of a shot (FPressureShakeRules::MuzzleFlash); every machine but a dedicated server. */
+	void FlashMuzzle(EPressureWeapon W);
+	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> MuzzleLight;
+	float MuzzleFlashStart = -10.f;
+	float MuzzleStrength = 0.f;
+	/** Your own weapon's sway, bob and landing dip (local only). */
+	FPressureViewFeel Feel;
+	FRotator LastLook = FRotator::ZeroRotator;
+	bool bFeelStarted = false;
+	bool bWasFalling = false;
+	float FallSpeed = 0.f;
 	/** The greatsword: a fast dash along the aim that cuts everything on the way (like a swift strike). */
 	void ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
 	APressureProjectile* Launch(EPressureWeapon W, const FVector& Origin, const FVector& Dir, float Speed);
@@ -133,7 +185,8 @@ private:
 	void ClientHit(bool bKill);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastFired(EPressureWeapon W);
-	/** Bullet tracers: one streak per pellet from the weapon to where it ended. Cosmetic. */
+	/** Bullet tracers: one streak per pellet from the weapon to where it ended (every hitscan shot has them). The lightning gun's
+	 *  ticks instead move the end of its continuous beam (UpdateBeam). Cosmetic. */
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastTracers(EPressureWeapon W, const TArray<FVector_NetQuantize>& Ends);
 	/** The parry cue: heard flat by the parrier (rising with a chain of perfect ones), from the shot by everyone else. */
@@ -146,7 +199,7 @@ private:
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastBlood(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, float Damage, bool bKill);
 
-	UPROPERTY(ReplicatedUsing=OnRep_Current) EPressureWeapon Current = EPressureWeapon::Saw;
+	UPROPERTY(ReplicatedUsing=OnRep_Current) EPressureWeapon Current = EPressureWeapon::AssaultRifle;
 	UPROPERTY(ReplicatedUsing=OnRep_Charges) TArray<uint8> RepCharges;
 	UPROPERTY(ReplicatedUsing=OnRep_Slots) TArray<EPressureWeapon> RepSlots;
 

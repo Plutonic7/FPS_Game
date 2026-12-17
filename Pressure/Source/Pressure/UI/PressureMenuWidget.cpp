@@ -354,6 +354,7 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddSectionHeader(P, LOCTEXT("View", "VIEW"));
 		AddRow(P)->InitSlider(LOCTEXT("FOV", "Field of view (horizontal)"), TEXT("FieldOfView"), 60.f, 150.f, 1.f, 0);
 		AddRow(P)->InitCheck(LOCTEXT("Tilt", "Camera tilt while wall running"), TEXT("bCameraTilt"));
+		AddRow(P)->InitSlider(LOCTEXT("Shake", "Screen shake"), TEXT("ScreenShake"), 0.f, 1.f, 0.05f, 2);
 		AddSectionHeader(P, LOCTEXT("Movement", "MOVEMENT"));
 		AddRow(P)->InitCheck(LOCTEXT("HoldHop", "Hold jump to bunny hop"), TEXT("bHoldToBunnyHop"));
 		AddRow(P)->InitCheck(LOCTEXT("ToggleGrapple", "Toggle grapple"), TEXT("bToggleGrapple"));
@@ -362,6 +363,7 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddRow(P)->InitCheck(LOCTEXT("Speedometer", "Show speedometer"), TEXT("bShowSpeedometer"));
 		AddRow(P)->InitCheck(LOCTEXT("ShowFPS", "Show FPS counter"), TEXT("bShowFPS"));
 		AddRow(P)->InitCheck(LOCTEXT("ReduceMotion", "Reduce motion and flashing"), TEXT("bReduceMotion"));
+		AddRow(P)->InitCheck(LOCTEXT("Rumble", "Controller rumble"), TEXT("bRumble"));
 	}
 
 	// ---- Controls
@@ -383,6 +385,7 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddRow(P)->InitKey(LOCTEXT("KeyGrapple", "Grapple"), S::ActionGrapple);
 		AddRow(P)->InitKey(LOCTEXT("KeyAttack", "Attack"), S::ActionAttack);
 		AddRow(P)->InitKey(LOCTEXT("KeyMelee", "Shoto / parry"), S::ActionMelee);
+		AddRow(P)->InitKey(LOCTEXT("KeyAltFire", "Alt fire (cleaver transform, shotgun core)"), S::ActionAltFire);
 		AddSectionHeader(P, LOCTEXT("Weapons", "WEAPONS"));
 		AddRow(P)->InitKey(LOCTEXT("KeyWeapon1", "Loadout weapon (1)"), S::ActionWeapon1);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeapon2", "Loadout weapon (2)"), S::ActionWeapon2);

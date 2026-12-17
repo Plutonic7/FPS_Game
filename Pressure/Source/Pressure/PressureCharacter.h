@@ -284,6 +284,8 @@ private:
 	float CurrentViewDrop = 0.f;
 	float CurrentLean = 0.f;
 	float CurrentFOVKick = 0.f;
+	/** A heavy shot's brief FOV punch (FPressureShakeRules::FirePunch), settling back to 0. */
+	float FOVPunch = 0.f;
 
 protected:
 
@@ -302,6 +304,8 @@ public:
 	void SetOrbiting(bool bOn) { bOrbiting = bOn && bThirdPerson; }
 	/** True while your own eyes are the camera: the first-person arms, weapon and effects draw only then (not in the F3 camera, where the full body shows). */
 	bool SeesFirstPerson() const { return IsLocallyControlled() && !bThirdPerson; }
+	/** Your own heavy shot: the FOV punches out this many degrees, then settles (local only). */
+	void AddFOVPunch(float Degrees) { FOVPunch = FMath::Max(FOVPunch, Degrees); }
 
 	/** Returns first person camera component **/
 	UCameraComponent* GetFirstPersonCameraComponent() const { return FirstPersonCameraComponent; }
@@ -357,7 +361,7 @@ public:
 	// ---------------------------------------------------------------- loadout + attacks (Weapons/PressureCharacterWeapons.cpp)
 
 	/**
-	 *  Server: your loadout (any 4 of the five light weapons) as your machine saved it. Sanitized, then
+	 *  Server: your loadout (any 4 of the seven light weapons) as your machine saved it. Sanitized, then
 	 *  applied now if you're not in a combo, otherwise at your next respawn.
 	 */
 	UFUNCTION(Server, Reliable)
@@ -371,6 +375,8 @@ public:
 	void AttackPressed();
 	/** V: the shoto (parry, smack, coin or cut). */
 	void MeleePressed();
+	/** Right click: the held weapon's alternate use (the trick cleaver changes form). */
+	void AltFirePressed();
 
 
 	virtual void PossessedBy(AController* NewController) override;

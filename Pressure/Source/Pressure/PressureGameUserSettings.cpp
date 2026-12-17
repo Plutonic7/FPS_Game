@@ -26,6 +26,7 @@ const FName UPressureGameUserSettings::ActionWeapon6(TEXT("Weapon6"));
 const FName UPressureGameUserSettings::ActionWeapon7(TEXT("Weapon7"));
 const FName UPressureGameUserSettings::ActionWeaponNext(TEXT("WeaponNext"));
 const FName UPressureGameUserSettings::ActionWeaponPrev(TEXT("WeaponPrev"));
+const FName UPressureGameUserSettings::ActionAltFire(TEXT("AltFire"));
 
 UPressureGameUserSettings::UPressureGameUserSettings()
 {
@@ -53,6 +54,8 @@ void UPressureGameUserSettings::ResetPressureSettings()
 	bShowSpeedometer = true;
 	bShowFPS = false;
 	bReduceMotion = false;
+	ScreenShake = 1.f;
+	bRumble = true;
 
 	MouseSensitivity = 1.f;
 	ControllerSensitivity = 1.f;
@@ -79,7 +82,7 @@ const TArray<FName>& UPressureGameUserSettings::GetRebindableActions()
 {
 	static const TArray<FName> Actions = {
 		ActionMoveForward, ActionMoveBackward, ActionMoveLeft, ActionMoveRight, ActionJump, ActionSlide, ActionDash, ActionGrapple, ActionAttack, ActionMelee, 
-		ActionWeapon1, ActionWeapon2, ActionWeapon3, ActionWeapon4, ActionWeapon5, ActionWeapon6, ActionWeapon7, ActionWeaponNext, ActionWeaponPrev };
+		ActionWeapon1, ActionWeapon2, ActionWeapon3, ActionWeapon4, ActionWeapon5, ActionWeapon6, ActionWeapon7, ActionWeaponNext, ActionWeaponPrev, ActionAltFire };
 	return Actions;
 }
 
@@ -104,6 +107,7 @@ FKey UPressureGameUserSettings::GetDefaultKey(FName Action)
 	if (Action == ActionWeapon7) return EKeys::Seven;
 	if (Action == ActionWeaponNext) return EKeys::MouseScrollUp;
 	if (Action == ActionWeaponPrev) return EKeys::MouseScrollDown;
+	if (Action == ActionAltFire)    return EKeys::RightMouseButton;
 	return EKeys::Invalid;
 }
 

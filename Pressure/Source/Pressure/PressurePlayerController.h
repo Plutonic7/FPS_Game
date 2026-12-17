@@ -32,6 +32,7 @@ public:
 	UInputAction* GetGrappleAction() const { return GrappleAction; }
 	UInputAction* GetAttackAction() const { return AttackAction; }
 	UInputAction* GetMeleeAction() const { return MeleeAction; }
+	UInputAction* GetAltFireAction() const { return AltFireAction; }
 	UInputAction* GetWeaponAction(int32 Slot) const { return WeaponActions[Slot]; }
 	UInputAction* GetWeaponNextAction() const { return WeaponNextAction; }
 	UInputAction* GetWeaponPrevAction() const { return WeaponPrevAction; }
@@ -100,6 +101,7 @@ protected:
 	UPROPERTY() TObjectPtr<UInputAction> GrappleAction;
 	UPROPERTY() TObjectPtr<UInputAction> AttackAction;
 	UPROPERTY() TObjectPtr<UInputAction> MeleeAction;
+	UPROPERTY() TObjectPtr<UInputAction> AltFireAction;
 	UPROPERTY() TArray<TObjectPtr<UInputAction>> WeaponActions;
 	UPROPERTY() TObjectPtr<UInputAction> WeaponNextAction;
 	UPROPERTY() TObjectPtr<UInputAction> WeaponPrevAction;
