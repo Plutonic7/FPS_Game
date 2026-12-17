@@ -6,7 +6,6 @@ Match Duration: Approximately 15–25 minutes
 
 Engine Recommendation: Unreal Engine 5
 
-Core Pillars: Movement Mastery, STAGGER Combat, Combo Execution, Team Synergy, Weapon Customization and Objective Control.
 
 ## Design Bible Update (17 Dec 2026, planning only)
 
