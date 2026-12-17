@@ -67,46 +67,12 @@ void UPressureMatchSubsystem::ApplyPhaseInstant()
 
 void UPressureMatchSubsystem::SetPhase(int32 NewPhase)
 {
-	NewPhase = FMath::Clamp(NewPhase, 1, 2);
-	const int32 OldPhase = Phase;
-	Phase = NewPhase;
+	// The match is one free-for-all arena now (Plan.md): there is no second phase and no reactor
+	// transformation, so the phase stays at 1 whatever is asked for.
+	(void)NewPhase;
+	Phase = 1;
 	PhaseStartTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 	GatherTaggedActors();
-
-	// Put back anything still mid-retraction from an earlier preview.
-	for (const FRetractingActor& R : Retracting)
-	{
-		if (AActor* A = R.Actor.Get())
-		{
-			A->SetActorLocation(R.StartLocation);
-		}
-	}
-	Retracting.Reset();
-	TransformRemaining = 0.f;
-
-	if (OldPhase == 1 && NewPhase == 2)
-	{
-		// The reactor transformation: Phase 1 plates lose collision at once (so you drop with them)
-		// and sink away in a wave spreading out from the reactor at the centre of the map.
-		for (const TWeakObjectPtr<AActor>& Weak : Phase1Actors)
-		{
-			if (AActor* A = Weak.Get())
-			{
-				A->SetActorEnableCollision(false);
-				if (USceneComponent* Root = A->GetRootComponent())
-				{
-					Root->SetMobility(EComponentMobility::Movable);
-				}
-				FRetractingActor R;
-				R.Actor = A;
-				R.StartLocation = A->GetActorLocation();
-				R.Delay = FMath::Clamp(FMath::Abs(R.StartLocation.X) / 7000.f, 0.f, 1.f) * 1.5f;
-				Retracting.Add(R);
-			}
-		}
-		TransformRemaining = TransformDuration;
-		return;
-	}
 	ApplyPhaseInstant();
 }
 

@@ -39,8 +39,8 @@ public:
 	int32 GetPhase() const { return Phase; }
 	/** Seconds since the current phase began. */
 	float GetPhaseElapsed() const;
-	/** Phase length used by the HUD timer (placeholder values from Plan.md: 9 min upper, 15 min ground). */
-	float GetPhaseDuration() const { return Phase == 1 ? 540.f : 900.f; }
+	/** Match length used by the HUD timer: about 15 minutes, capped at 25 (Plan.md). */
+	float GetPhaseDuration() const { return 900.f; }
 	bool IsTransforming() const { return TransformRemaining > 0.f; }
 	/** 0..1 progress of the current transformation. */
 	float GetTransformAlpha() const { return TransformDuration > 0.f ? 1.f - TransformRemaining / TransformDuration : 1.f; }

@@ -96,8 +96,8 @@ namespace PressureCombat
 		// Targets have their origin on the floor; aim at the middle of the body.
 		const FVector Middle = Cast<APressureTarget>(Who) ? Who->GetActorLocation() + FVector(0.f, 0.f, 100.f) : Who->GetActorLocation();
 		FHitResult Hit;
-		return !World->LineTraceSingleByChannel(Hit, Eye, Middle, ECC_Visibility, Params)
-			|| Cast<APawn>(Hit.GetActor()) != nullptr;
+		const bool bTraceHit = World->LineTraceSingleByChannel(Hit, Eye, Middle, ECC_Visibility, Params);
+		return FPressureRules::SightIsClear(bTraceHit, bTraceHit && Cast<APawn>(Hit.GetActor()) != nullptr);
 	}
 
 	AActor* AimedEnemy(const APressureCharacter* Me, const FVector& Eye, const FVector& Dir, float MaxDegrees, float Range)
