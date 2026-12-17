@@ -53,7 +53,7 @@ void APressureCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTi
 		const float Strength = FPressureShakeRules::RumbleFor(Trauma) * (Settings ? FMath::Clamp(Settings->ScreenShake, 0.f, 1.f) : 1.f);
 		if (Strength > 0.f)
 		{
-			PCOwner->PlayDynamicForceFeedback(Strength, FPressureShakeRules::RumbleEvery * 1.5f, true, true, true, true);
+			RumbleHandle = PCOwner->PlayDynamicForceFeedback(Strength, FPressureShakeRules::RumbleEvery * 1.5f, true, true, true, true, EDynamicForceFeedbackAction::Start, RumbleHandle);
 			NextRumble = Now + FPressureShakeRules::RumbleEvery;
 		}
 	}
