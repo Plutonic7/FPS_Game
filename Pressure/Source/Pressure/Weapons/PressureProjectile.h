@@ -28,6 +28,8 @@ public:
 	void SetLitAtFire(bool bLit) { LitAtFire = bLit ? 1 : 0; }
 	void SetVolley(int32 Id, int32 InRank, float InDamageScale);
 	void SetHomingTarget(AActor* Target) { HomingTarget = Target; }
+	/** Server: look like a small spinning shuriken (the training dummy's throw). */
+	void SetShuriken() { bShuriken = true; OnRep_Look(); }
 
 	AActor* GetSource() const { return Source; }
 	AActor* GetHomingTarget() const { return HomingTarget; }
@@ -68,6 +70,8 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USphereComponent> Sphere;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Mesh;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Trail; // the glowing streak behind it
+	UPROPERTY(ReplicatedUsing=OnRep_Look) bool bShuriken = false;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StarB; // the shuriken's second blade, crossed at 45 degrees
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> TrailPaint;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UProjectileMovementComponent> Movement;
 

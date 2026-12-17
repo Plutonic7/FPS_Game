@@ -1,14 +1,9 @@
 """
-Builds the first-person attack clips on the UE mannequin and exports them for Unreal.
+Builds the attack clips on the UE mannequin and exports them for Unreal.
 
   blender -b --factory-startup --python Pressure/ArtSource/Animations/build_attack_anims.py [-- A_Name ...]
 
-The punch chain is A_Punch (right jab), A_PunchLeft (left jab), A_PunchOverhead (right, from above).
-A_Punch      0.6 s: chamber at the ribs, straight jab, back.
-A_YoyoThrow  1.33 s, the "forward pass": hand swings back past the hip palm-back, whips forward and
-             lets go at frame 9 (FPressureLoadoutRules::YoyoRelease), waits out front, tugs at
-             frame 24 and catches palm-up at frame 29 (YoyoCatch), back to idle.
-Both start and end on MM_Idle's first frame, like the inspect clips.
+The only clip left here is A_ShotoDraw, seen on the body in third person (the punch chain and the yoyo throw were retired).
 """
 import math
 import os
@@ -111,25 +106,14 @@ def build(name, end, keys, fist_frames=(), side="r", elbow=(0.6, -0.8, -0.2)):
     print("BUILT", name)
 
 
-JAB = (
-    (3, (0.02, -0.22, 0.12), 0.0),
-    (7, (-0.14, 0.12, 0.54), -70.0),
-    (10, (-0.14, 0.12, 0.53), -70.0),
+# The Shoto draw, seen on the body in third person (0.5 s at 30 fps = the 0.12 s draw, 0.22 s cut, 0.16 s sheathe):
+# the LEFT hand reaches across the belly to the handle on the right hip, pulls the blade out, cuts right-to-left, and sheathes it again.
+SHOTO_DRAW = (
+    (3, (-0.30, -0.45, -0.10), 0.0),   # the hand closes on the handle at the right hip
+    (5, (-0.22, -0.15, 0.30), 0.0),    # the blade comes out across the belly
+    (6, (-0.30, 0.15, 0.42), 0.0),     # raised, the cut starts on the right
+    (10, (0.25, 0.05, 0.48), 0.0),     # the cut ends out on the left
+    (12, (-0.25, -0.40, 0.0), 0.0),    # back across to the hip
+    (14, (-0.30, -0.45, -0.10), 0.0),  # the blade is home
 )
-build("A_Punch", 18, JAB, fist_frames=(3, 7, 10))
-build("A_PunchLeft", 18, JAB, fist_frames=(3, 7, 10), side="l")
-build("A_PunchOverhead", 24, (
-    (6, (0.00, 0.36, 0.30), -20.0),    # fist cocked high, still in your view
-    (9, (-0.12, 0.30, 0.44), -70.0),   # coming over the top
-    (12, (-0.16, -0.04, 0.52), -90.0),  # hammered down in front
-    (16, (-0.15, -0.14, 0.46), -90.0),
-), fist_frames=(6, 9, 12, 16), elbow=(1.0, 0.1, -0.1))
-build("A_YoyoThrow", 40, (
-    (4, (0.10, -0.46, -0.20), 60.0),    # wound back past the hip, palm back
-    (7, (0.02, -0.40, 0.25), 30.0),     # swinging through
-    (9, (-0.08, 0.06, 0.50), -60.0),   # release: arm out in front, palm down
-    (22, (-0.08, 0.06, 0.48), -60.0),  # waiting on the string
-    (24, (-0.06, 0.07, 0.38), 40.0),   # tug
-    (29, (-0.08, 0.05, 0.43), 100.0),  # catch, palm up
-    (34, (-0.06, -0.12, 0.30), 80.0),
-))
+build("A_ShotoDraw", 15, SHOTO_DRAW, fist_frames=(3, 5, 6, 10, 12, 14), side="l")

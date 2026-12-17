@@ -35,15 +35,15 @@ namespace PressureHUDStyle
 
 	inline FLinearColor HudWithAlpha(FLinearColor C, float A) { C.A = A; return C; }
 
-	/** Style meter colour per rank: bone white at D, heating up through orange to deep red; the top rank is white-hot. */
+	/** Style meter accent per rank (2026-12-12 brushstroke redesign): ash, crimson, violet, magenta, gold-yellow. Gold is kept for rewards. */
 	inline FLinearColor HudRankColor(int32 Rank)
 	{
 		static const FLinearColor Colors[] = {
-			FLinearColor(0.78f, 0.76f, 0.72f), // D
-			FLinearColor(1.f, 0.9f, 0.55f),    // C
-			FLinearColor(1.f, 0.72f, 0.18f),   // B
-			FLinearColor(1.f, 0.45f, 0.05f),   // A
-			FLinearColor(1.f, 0.2f, 0.06f),    // S
+			FLinearColor(0.7f, 0.68f, 0.66f),   // D ash
+			FLinearColor(0.95f, 0.1f, 0.08f),   // C crimson
+			FLinearColor(0.72f, 0.35f, 1.f),    // B violet
+			FLinearColor(1.f, 0.15f, 0.75f),    // A magenta
+			FLinearColor(1.f, 0.78f, 0.1f),     // S gold-yellow (the user's mockup)
 			FLinearColor(0.95f, 0.06f, 0.05f), // SS
 			FLinearColor(0.8f, 0.0f, 0.08f),   // SSS
 			FLinearColor(1.f, 0.95f, 0.9f) };  // OVERPRESSURE

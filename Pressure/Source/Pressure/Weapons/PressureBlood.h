@@ -17,7 +17,7 @@ class PRESSURE_API APressureBlood : public AActor
 public:
 	APressureBlood();
 
-	/** Normal points back out of the wound. Bigger hits and kills spray more. */
+	/** Normal: the way the spray goes (the shot's direction: out the back of the victim). Bigger hits and kills spray more. */
 	static void Spray(UWorld* World, const FVector& Point, const FVector& Normal, float Damage, bool bKill);
 
 	virtual void Tick(float DeltaSeconds) override;

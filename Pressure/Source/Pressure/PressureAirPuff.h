@@ -27,7 +27,7 @@ public:
 	}
 
 	/** At the feet. bCalm (Reduce motion): the puffs stay put and only shrink away. */
-	static void Spawn(UWorld* World, const FVector& Feet, bool bCalm);
+	static void Spawn(UWorld* World, const FVector& Feet, bool bCalm, float Scale = 1.f, float Seconds = Life);
 
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -35,5 +35,7 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Mesh;
 	TArray<FVector> Directions;
 	float Age = 0.f;
+	float Size = 1.f;
+	float Lifetime = Life;
 	bool bCalm = false;
 };

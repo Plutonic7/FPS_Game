@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Weapons/PressureArsenal.h"
+#include "Combat/PressureRules.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -23,7 +24,7 @@ bool FArsenalSpecs::RunTest(const FString&)
 	using W = EPressureWeapon;
 	for (const W Basic : { W::Saw, W::Shotgun, W::Knives, W::ChainWhip, W::FlameArm })
 	{
-		TestEqual(TEXT("slots 1-3 have no cooldown"), R::Spec(Basic).Interval, 0.f);
+		TestTrue(TEXT("slots 1-3 have a fire rate, not a cooldown (under 2 s)"), R::Spec(Basic).Interval > 0.f && R::Spec(Basic).Interval < 2.f);
 		TestTrue(TEXT("and fire once per click, never every frame"), R::Spec(Basic).bPerPress);
 	}
 	for (const W Mid : { W::HandCannon, W::SuperShotgun, W::Nailgun, W::RocketArm, W::Axe, W::Coin })
@@ -177,6 +178,69 @@ bool FArsenalPullout::RunTest(const FString&)
 		}
 		TestTrue(TEXT("overshoot stays small"), Peak < 1.25f);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalSlayer, "Pressure.Arsenal.SlayerWhip", ArsenalFlags)
+bool FArsenalSlayer::RunTest(const FString&)
+{
+	using R = FPressureArsenalRules;
+	const EPressureWeapon W = EPressureWeapon::ChainWhip;
+	TestEqual(TEXT("wind-up slows"), R::SwingSpeedScale(W, 0.1f), 0.75f);
+	TestEqual(TEXT("live cut is full speed"), R::SwingSpeedScale(W, 0.4f), 1.f);
+	TestEqual(TEXT("recovery slows"), R::SwingSpeedScale(W, 0.8f), 0.85f);
+	TestEqual(TEXT("idle full speed"), R::SwingSpeedScale(W, 5.f), 1.f);
+	TestEqual(TEXT("other weapons unaffected"), R::SwingSpeedScale(EPressureWeapon::Saw, 0.1f), 1.f);
+	TestTrue(TEXT("whip freezes on a hit"), R::HitStopSeconds(W) > 0.f);
+	TestEqual(TEXT("guns do not"), R::HitStopSeconds(EPressureWeapon::Saw), 0.f);
+	TestEqual(TEXT("greatsword is two-handed"), R::Hand(EPressureWeapon::Greatsword), 0);
+	TestEqual(TEXT("knives are left-handed"), R::Hand(EPressureWeapon::Knives), -1);
+	TestEqual(TEXT("the rest are right-handed"), R::Hand(EPressureWeapon::Shotgun), 1);
+	TestTrue(TEXT("mostly melee heals"), FPressureRules::MostlyMelee(5, 8));
+	TestFalse(TEXT("half is not mostly"), FPressureRules::MostlyMelee(4, 8));
+	TestFalse(TEXT("no hits, no heal"), FPressureRules::MostlyMelee(0, 0));
+	TestEqual(TEXT("whip string: right then left"), R::NextWhipStep(0, 0.3f), 1);
+	TestEqual(TEXT("then the backhand"), R::NextWhipStep(1, 0.3f), 2);
+	TestEqual(TEXT("then it starts over"), R::NextWhipStep(2, 0.3f), 0);
+	TestEqual(TEXT("a pause resets it"), R::NextWhipStep(1, 2.f), 0);
+	TestTrue(TEXT("left swings the other way"), R::FireSwingPose(EPressureWeapon::ChainWhip, 0.22f, 1).Offset.Y * R::FireSwingPose(EPressureWeapon::ChainWhip, 0.22f, 0).Offset.Y < 0.f);
+	TestTrue(TEXT("the backhand differs from both"), !R::FireSwingPose(EPressureWeapon::ChainWhip, 0.65f, 2).Offset.Equals(R::FireSwingPose(EPressureWeapon::ChainWhip, 0.65f, 0).Offset, 1.f));
+	for (int32 i = 0; i < static_cast<int32>(EPressureWeapon::Count); ++i)
+	{
+		const EPressureWeapon Each = static_cast<EPressureWeapon>(i);
+		TestTrue(TEXT("every weapon shouts a different word when hot"), FString(R::HitWord(Each, 0)) != FString(R::HitWord(Each, 3)));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalInspect, "Pressure.Arsenal.Inspect", ArsenalFlags)
+bool FArsenalInspect::RunTest(const FString&)
+{
+	using R = FPressureArsenalRules;
+	for (int32 i = 0; i < static_cast<int32>(EPressureWeapon::Count); ++i)
+	{
+		const EPressureWeapon W = static_cast<EPressureWeapon>(i);
+		bool bMoves = false;
+		for (const float A : { 0.f, 1.f })
+		{
+			const R::FInspectPose P = R::InspectPose(W, A);
+			TestTrue(TEXT("inspect starts and ends at rest"), P.Offset.IsNearlyZero(0.01f) && P.Rotation.Quaternion().AngularDistance(FQuat::Identity) < 0.01f
+				&& P.Hand <= 0.f && P.HandOffset.IsNearlyZero(0.01f) && P.Lift <= 0.f); // the ball only shows with the hand up
+		}
+		for (float A = 0.f; A <= 1.f; A += 0.01f)
+		{
+			const R::FInspectPose P = R::InspectPose(W, A);
+			bMoves |= !P.Offset.IsNearlyZero(0.5f) || P.Rotation.Quaternion().AngularDistance(FQuat::Identity) > 0.1f;
+			if (P.Ball >= 0.f)
+			{
+				TestTrue(TEXT("the kusarigama ball stays near the crosshair"), R::InspectHandRest().Z + P.HandOffset.Z + P.Ball < 2.f); // 15% higher than before (Quinn 2026-12-13): up to the crosshair
+			}
+		}
+		TestTrue(TEXT("every weapon has an inspect"), bMoves);
+	}
+	float Highest = 0.f;
+	for (float A = 0.f; A <= 1.f; A += 0.01f) { Highest = FMath::Max(Highest, R::InspectPose(EPressureWeapon::ChainWhip, A).Ball); }
+	TestTrue(TEXT("the ball is really tossed"), Highest > FPressureArsenalRules::InspectBallSeat + 5.f);
 	return true;
 }
 

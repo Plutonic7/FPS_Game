@@ -7,9 +7,12 @@
 #include "Components/ButtonSlot.h"
 #include "Components/EditableTextBox.h"
 #include "Kismet/GameplayStatics.h"
+#include "UI/PressureCrosshairPreview.h"
 #include "UI/PressureFont.h"
 #include "UI/PressureMenuStyle.h"
 #include "Components/HorizontalBox.h"
+#include "Components/Image.h"
+#include "Engine/Texture2D.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
@@ -96,6 +99,35 @@ void UPressureMenuWidget::Build()
 	PageSwitcher->AddChild(PanelSize);
 
 	PageSwitcher->AddChild(BuildMultiplayerPage());
+
+	// "Are you sure?" for Reset to defaults, over everything (Quinn 2026-12-13): Yes or No.
+	UBorder* Confirm = WidgetTree->ConstructWidget<UBorder>();
+	Confirm->SetBrush(Box(FLinearColor(0.f, 0.f, 0.f, 0.6f)));
+	UBorder* Card = WidgetTree->ConstructWidget<UBorder>();
+	Card->SetBrush(Box(Black, Red, 2.f));
+	Card->SetPadding(FMargin(40.f, 28.f));
+	UVerticalBox* Stack = WidgetTree->ConstructWidget<UVerticalBox>();
+	UTextBlock* Ask = UPressureSettingRow::MakeText(WidgetTree, LOCTEXT("ResetAsk", "ARE YOU SURE?"), 34, TextMain);
+	Stack->AddChildToVerticalBox(Ask)->SetHorizontalAlignment(HAlign_Center);
+	UTextBlock* Sub = UPressureSettingRow::MakeText(WidgetTree, LOCTEXT("ResetSub", "Every setting goes back to its default."), 16, TextDim);
+	UVerticalBoxSlot* SubSlot = Stack->AddChildToVerticalBox(Sub);
+	SubSlot->SetHorizontalAlignment(HAlign_Center);
+	SubSlot->SetPadding(FMargin(0.f, 6.f, 0.f, 18.f));
+	UHorizontalBox* Choices = WidgetTree->ConstructWidget<UHorizontalBox>();
+	MakeButton(LOCTEXT("ResetYes", "YES"), Choices)->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnResetYes);
+	MakeButton(LOCTEXT("ResetNo", "NO"), Choices)->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnResetNo);
+	Stack->AddChildToVerticalBox(Choices)->SetHorizontalAlignment(HAlign_Center);
+	Card->SetContent(Stack);
+	UOverlay* Center = WidgetTree->ConstructWidget<UOverlay>();
+	UOverlaySlot* CardSlot = Center->AddChildToOverlay(Card);
+	CardSlot->SetHorizontalAlignment(HAlign_Center);
+	CardSlot->SetVerticalAlignment(VAlign_Center);
+	Confirm->SetContent(Center);
+	Confirm->SetVisibility(ESlateVisibility::Collapsed);
+	UOverlaySlot* ConfirmSlot = Root->AddChildToOverlay(Confirm);
+	ConfirmSlot->SetHorizontalAlignment(HAlign_Fill);
+	ConfirmSlot->SetVerticalAlignment(VAlign_Fill);
+	ResetConfirm = Confirm;
 }
 
 UTextBlock* UPressureMenuWidget::AddTextButton(UVerticalBox* Page, const FText& Label, UButton*& OutButton)
@@ -123,17 +155,44 @@ UTextBlock* UPressureMenuWidget::AddTextButton(UVerticalBox* Page, const FText& 
 
 void UPressureMenuWidget::AddWordmark(UVerticalBox* Page, const FText& Subtitle)
 {
-	UTextBlock* Mark = UPressureSettingRow::MakeText(WidgetTree, FText::FromString(TEXT("PRESSURE")), 120, FLinearColor::White);
-	FSlateFontInfo MarkFont = PressureFont(120.f, true);
-	MarkFont.LetterSpacing = 40;
-	Mark->SetFont(MarkFont);
-	Mark->SetShadowOffset(FVector2D(6.f, 6.f));
-	Mark->SetShadowColorAndOpacity(FLinearColor(0.45f, 0.01f, 0.01f, 1.f));
-	Page->AddChildToVerticalBox(Mark)->SetHorizontalAlignment(HAlign_Center);
+	// The name painted like the HUD's rank words (Quinn 2026-12-12: more character): a rough red brush slash behind,
+	// a huge P, the rest in the aggressive brush weight, the whole mark leaning up like BURSTING.
+	UOverlay* Mark = WidgetTree->ConstructWidget<UOverlay>();
+	if (UTexture2D* Stroke = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudBarStroke.T_HudBarStroke")))
+	{
+		UImage* Slash = WidgetTree->ConstructWidget<UImage>();
+		FSlateBrush SlashBrush;
+		SlashBrush.SetResourceObject(Stroke);
+		SlashBrush.ImageSize = FVector2D(760.f, 72.f);
+		SlashBrush.TintColor = FSlateColor(FLinearColor(0.75f, 0.02f, 0.02f, 0.95f));
+		Slash->SetBrush(SlashBrush);
+		Slash->SetRenderTransformAngle(-3.f);
+		UOverlaySlot* SlashSlot = Mark->AddChildToOverlay(Slash);
+		SlashSlot->SetHorizontalAlignment(HAlign_Center);
+		SlashSlot->SetVerticalAlignment(VAlign_Bottom);
+		SlashSlot->SetPadding(FMargin(40.f, 0.f, 0.f, 6.f));
+	}
+	UHorizontalBox* Letters = WidgetTree->ConstructWidget<UHorizontalBox>();
+	auto Paint = [&](const TCHAR* Word, float Size, const FLinearColor& Ink)
+	{
+		UTextBlock* Text = UPressureSettingRow::MakeText(WidgetTree, FText::FromString(Word), 0, Ink);
+		Text->SetFont(PressureBrushFont(Size, 3));
+		Text->SetShadowOffset(FVector2D(5.f, 5.f));
+		Text->SetShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		Letters->AddChildToHorizontalBox(Text)->SetVerticalAlignment(VAlign_Bottom);
+	};
+	Paint(TEXT("P"), 190.f, FLinearColor::White); // same colour as the rest (user 2026-12-13)
+	Paint(TEXT("RESSURE"), 112.f, FLinearColor::White);
+	UOverlaySlot* LettersSlot = Mark->AddChildToOverlay(Letters);
+	LettersSlot->SetHorizontalAlignment(HAlign_Center);
+	Mark->SetRenderTransformAngle(-5.f);
+	UVerticalBoxSlot* MarkSlot = Page->AddChildToVerticalBox(Mark);
+	MarkSlot->SetHorizontalAlignment(HAlign_Center);
+	MarkSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
 
 	// The page name on a red tag.
 	UBorder* Tag = WidgetTree->ConstructWidget<UBorder>();
-	Tag->SetBrush(Box(Red));
+	Tag->SetBrush(Notched(Red));
 	Tag->SetPadding(FMargin(18.f, 0.f, 12.f, 0.f));
 	UTextBlock* Sub = UPressureSettingRow::MakeText(WidgetTree, Subtitle, 22, FLinearColor(0.02f, 0.f, 0.f));
 	FSlateFontInfo Spaced = PressureFont(22.f);
@@ -293,11 +352,12 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 	{
 		UScrollBox* P = AddTabPage();
 		AddSectionHeader(P, LOCTEXT("View", "VIEW"));
-		AddRow(P)->InitSlider(LOCTEXT("FOV", "Field of view (horizontal)"), TEXT("FieldOfView"), 70.f, 120.f, 1.f, 0);
+		AddRow(P)->InitSlider(LOCTEXT("FOV", "Field of view (horizontal)"), TEXT("FieldOfView"), 60.f, 150.f, 1.f, 0);
 		AddRow(P)->InitCheck(LOCTEXT("Tilt", "Camera tilt while wall running"), TEXT("bCameraTilt"));
 		AddSectionHeader(P, LOCTEXT("Movement", "MOVEMENT"));
 		AddRow(P)->InitCheck(LOCTEXT("HoldHop", "Hold jump to bunny hop"), TEXT("bHoldToBunnyHop"));
-		AddRow(P)->InitCheck(LOCTEXT("ToggleSlide", "Toggle slide / crouch (instead of hold)"), TEXT("bToggleSlide"));
+		AddRow(P)->InitCheck(LOCTEXT("ToggleGrapple", "Toggle grapple"), TEXT("bToggleGrapple"));
+		AddRow(P)->InitCheck(LOCTEXT("ToggleSlide", "Toggle slide / crouch"), TEXT("bToggleSlide"));
 		AddSectionHeader(P, LOCTEXT("HUD", "HUD"));
 		AddRow(P)->InitCheck(LOCTEXT("Speedometer", "Show speedometer"), TEXT("bShowSpeedometer"));
 		AddRow(P)->InitCheck(LOCTEXT("ShowFPS", "Show FPS counter"), TEXT("bShowFPS"));
@@ -340,6 +400,12 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 	// ---- Crosshair
 	{
 		UScrollBox* P = AddTabPage();
+		// Live preview: the same shape the HUD draws, from the same settings.
+		USizeBox* PreviewSize = WidgetTree->ConstructWidget<USizeBox>();
+		PreviewSize->SetWidthOverride(200.f);
+		PreviewSize->SetHeightOverride(140.f);
+		PreviewSize->AddChild(WidgetTree->ConstructWidget<UPressureCrosshairPreview>());
+		P->AddChild(PreviewSize);
 		AddRow(P)->InitIntCombo(LOCTEXT("XStyle", "Style"), TEXT("CrosshairStyle"),
 			{TEXT("Cross"), TEXT("Dot"), TEXT("Cross + dot"), TEXT("Circle"), TEXT("T-shape")});
 		TArray<FString> ColorNames;
@@ -353,7 +419,6 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddRow(P)->InitSlider(LOCTEXT("XGap", "Gap"), TEXT("CrosshairGap"), 0.f, 30.f, 1.f, 0);
 		AddRow(P)->InitSlider(LOCTEXT("XOpacity", "Opacity"), TEXT("CrosshairOpacity"), 0.1f, 1.f, 0.05f, 2);
 		AddRow(P)->InitCheck(LOCTEXT("XOutline", "Black outline"), TEXT("bCrosshairOutline"));
-		AddRow(P)->InitCheck(LOCTEXT("XHitMarker", "Hit marker"), TEXT("bShowHitMarker"));
 	}
 
 	// ---- Video (applied with the "Apply video" button)
@@ -449,7 +514,7 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 	Page->AddChildToVerticalBox(Bottom)->SetPadding(FMargin(0.f, 10.f, 0.f, 0.f));
 	MakeButton(LOCTEXT("Reset", "RESET TO DEFAULTS"), Bottom)->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnResetClicked);
 	Bottom->AddChildToHorizontalBox(WidgetTree->ConstructWidget<USpacer>())->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-	MakeButton(LOCTEXT("ApplyVideo", "APPLY VIDEO"), Bottom)->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnApplyVideoClicked);
+	MakeButton(LOCTEXT("ApplyVideo", "APPLY"), Bottom)->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnApplyVideoClicked);
 	Bottom->AddChildToHorizontalBox(WidgetTree->ConstructWidget<USpacer>())->SetPadding(FMargin(4.f, 0.f));
 	MakeButton(LOCTEXT("Back", "BACK"), Bottom)->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnBackClicked);
 	return Page;
@@ -495,8 +560,13 @@ void UPressureMenuWidget::RefreshRows()
 FReply UPressureMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
 	const FKey Key = InKeyEvent.GetKey();
-	if (Key == EKeys::Escape || Key == EKeys::F10 || Key == EKeys::Gamepad_Special_Right || Key == EKeys::Gamepad_FaceButton_Right)
+	if (Key == EKeys::Escape || Key == EKeys::Gamepad_Special_Right || Key == EKeys::Gamepad_FaceButton_Right)
 	{
+		if (ResetConfirm && ResetConfirm->GetVisibility() == ESlateVisibility::Visible)
+		{
+			OnResetNo(); // Esc answers No
+			return FReply::Handled();
+		}
 		if (PageSwitcher->GetActiveWidgetIndex() != 0)
 		{
 			OnBackClicked();
@@ -580,6 +650,17 @@ void UPressureMenuWidget::OnApplyVideoClicked()
 
 void UPressureMenuWidget::OnResetClicked()
 {
+	if (ResetConfirm) { ResetConfirm->SetVisibility(ESlateVisibility::Visible); } // asks first
+}
+
+void UPressureMenuWidget::OnResetNo()
+{
+	if (ResetConfirm) { ResetConfirm->SetVisibility(ESlateVisibility::Collapsed); }
+}
+
+void UPressureMenuWidget::OnResetYes()
+{
+	OnResetNo();
 	if (UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get())
 	{
 		Settings->ResetPressureSettings();

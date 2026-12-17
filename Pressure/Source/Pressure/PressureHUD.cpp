@@ -2,6 +2,7 @@
 
 #include "PressureHUD.h"
 #include "PressureHUDStyle.h"
+#include "UI/PressureCrosshairShape.h"
 #include "Combat/PressureComboComponent.h"
 #include "Combat/PressurePlayerState.h"
 #include "CanvasItem.h"
@@ -343,9 +344,11 @@ void APressureHUD::Glow(float X, float Y, float W, float H, const FLinearColor& 
 
 // ======================================================================== centre
 
+static TAutoConsoleVariable<int32> CVarHitMarker(TEXT("pressure.HitMarker"), 1, TEXT("Show the hit marker on the crosshair (1 = on, the default)."));
+
 void APressureHUD::DrawCrosshair(const FVector2D& Center, const UPressureGameUserSettings& Settings)
 {
-	if (Settings.bShowHitMarker)
+	if (CVarHitMarker.GetValueOnGameThread() != 0) // console only (pressure.HitMarker 0), no longer a setting
 	{
 		DrawHitMarker(Center);
 	}
@@ -353,14 +356,11 @@ void APressureHUD::DrawCrosshair(const FVector2D& Center, const UPressureGameUse
 	const float Px = FMath::Max(1.f, FMath::RoundToFloat(UIScale));
 	const FLinearColor Color = Settings.GetCrosshairColor();
 	const FLinearColor OutlineColor(0.f, 0.f, 0.f, Color.A);
-	const float Size = FMath::RoundToFloat(Settings.CrosshairSize) * Px;
-	const float Thick = FMath::Max(1.f, FMath::RoundToFloat(Settings.CrosshairThickness)) * Px;
-	const float Gap = FMath::RoundToFloat(Settings.CrosshairGap) * Px;
-	const EPressureCrosshairStyle Style = static_cast<EPressureCrosshairStyle>(Settings.CrosshairStyle);
-
-	if (Style == EPressureCrosshairStyle::Circle)
+	const FPressureCrosshairShape Shape = FPressureCrosshairShape::Make(Settings, Px, Center);
+	const float Thick = Shape.Thick;
+	if (Shape.bCircle)
 	{
-		const float Radius = Gap + Size * 0.5f;
+		const float Radius = Shape.Radius;
 		constexpr int32 Segments = 32;
 		for (int32 Pass = Settings.bCrosshairOutline ? 0 : 1; Pass < 2; ++Pass)
 		{
@@ -376,39 +376,15 @@ void APressureHUD::DrawCrosshair(const FVector2D& Center, const UPressureGameUse
 		}
 		return;
 	}
-
-	// Every other style is made of rectangles: collect them, then draw all outlines before all
-	// fills so outlines never cover a neighbouring bar.
-	TArray<FBox2D, TInlineAllocator<5>> Rects;
-	const float HalfThick = FMath::FloorToFloat(Thick * 0.5f);
-	const bool bHasCross = Style == EPressureCrosshairStyle::Cross || Style == EPressureCrosshairStyle::CrossAndDot || Style == EPressureCrosshairStyle::TShape;
-	if (bHasCross)
-	{
-		const float Y0 = Center.Y - HalfThick;
-		const float X0 = Center.X - HalfThick;
-		Rects.Add(FBox2D(FVector2D(Center.X - Gap - Size, Y0), FVector2D(Center.X - Gap, Y0 + Thick)));   // left
-		Rects.Add(FBox2D(FVector2D(Center.X + Gap, Y0), FVector2D(Center.X + Gap + Size, Y0 + Thick)));   // right
-		Rects.Add(FBox2D(FVector2D(X0, Center.Y + Gap), FVector2D(X0 + Thick, Center.Y + Gap + Size)));   // bottom
-		if (Style != EPressureCrosshairStyle::TShape)
-		{
-			Rects.Add(FBox2D(FVector2D(X0, Center.Y - Gap - Size), FVector2D(X0 + Thick, Center.Y - Gap))); // top
-		}
-	}
-	if (Style == EPressureCrosshairStyle::Dot || Style == EPressureCrosshairStyle::CrossAndDot)
-	{
-		const float DotSize = Style == EPressureCrosshairStyle::Dot ? FMath::Max(2.f, Thick * 2.f) : Thick;
-		const float Half = FMath::FloorToFloat(DotSize * 0.5f);
-		Rects.Add(FBox2D(FVector2D(Center.X - Half, Center.Y - Half), FVector2D(Center.X - Half + DotSize, Center.Y - Half + DotSize)));
-	}
-
+	// Outlines first so they never cover a neighbouring bar.
 	if (Settings.bCrosshairOutline)
 	{
-		for (const FBox2D& R : Rects)
+		for (const FBox2D& R : Shape.Rects)
 		{
 			DrawRect(OutlineColor, R.Min.X - 1.f, R.Min.Y - 1.f, R.GetSize().X + 2.f, R.GetSize().Y + 2.f);
 		}
 	}
-	for (const FBox2D& R : Rects)
+	for (const FBox2D& R : Shape.Rects)
 	{
 		DrawRect(Color, R.Min.X, R.Min.Y, R.GetSize().X, R.GetSize().Y);
 	}

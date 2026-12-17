@@ -17,7 +17,7 @@ class APressureStation;
  *  - Builds the keyboard/mouse/gamepad input mapping at runtime from the player's saved key
  *    bindings (so keys can be rebound in the settings menu).
  *  - Owns the Slide, Dash and Menu input actions (created in code, no assets needed).
- *  - Opens and closes the pause/settings menu (Esc, F10 in the editor, or gamepad Start).
+ *  - Opens and closes the pause/settings menu (Esc or gamepad Start).
  */
 UCLASS(abstract, config="Game")
 class PRESSURE_API APressurePlayerController : public APlayerController
@@ -36,8 +36,16 @@ public:
 	UInputAction* GetWeaponNextAction() const { return WeaponNextAction; }
 	UInputAction* GetWeaponPrevAction() const { return WeaponPrevAction; }
 
-	/** F6: reload the test arena (the ship hub it used to return to was removed). Does nothing aboard a ship hub. */
+	/** Reload the test arena (no key now) (the ship hub it used to return to was removed). Does nothing aboard a ship hub. */
 	void ReturnToShip();
+	void DebugHurt() { ConsoleCommand(TEXT("PressureDamage 20")); } // F7, debug
+	/** Debug only: F6 or the console command "PressureRangeRings" draws labelled blue rings on the floor every 3 units (1 unit = 1 m) out to 15. */
+	UFUNCTION(Exec) void PressureRangeRings() { bRangeRings = !bRangeRings; }
+	void ToggleRangeRings() { ConsoleCommand(TEXT("PressureRangeRings")); } // F6, debug
+	bool bRangeRings = false;
+	void ToggleThirdPerson() { ConsoleCommand(TEXT("PressureThirdPerson")); } // F3, debug
+	void OrbitOn(); // middle mouse, debug third person
+	void OrbitOff();
 	bool IsOnShipHub() const;
 
 	/** Rebuilds the runtime input mapping from the saved key bindings. */
@@ -55,6 +63,7 @@ public:
 	/** Ship hub: use the launch table (E / gamepad Y). Also the console command "PressureForceStart",
 	 *  which skips the reach check and can wait first ("PressureForceStart 20"), for testing. Host only. */
 	void Interact();
+	void Inspect(); // F: look your weapon over
 	UFUNCTION(Exec)
 	void PressureForceStart(float DelaySeconds = 0.f);
 

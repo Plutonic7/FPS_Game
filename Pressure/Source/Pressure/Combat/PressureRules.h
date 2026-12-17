@@ -14,13 +14,15 @@ enum class EPressureMoveKind : uint8 { WallRun, Slide, Grapple, DoubleJump, Dash
 struct FPressureRules
 {
 	static constexpr float MaxHealth = 350.f;
+	static constexpr float ARankDecay = 1.05f; // A drains 5% faster (Quinn 2026-12-12)
 	static constexpr float ComboTime = 4.5f; // 3.3 -> 4.5 (Quinn 2026-12-11): decays slower
 	/** Points for a hit with a lit (suggested) weapon, after the opening hit. Shoto and grapple never get it. */
 	static constexpr float LitBonus = 1.5f;
 	/** Lit for a landed hit: the snapshot from when the shot was made (1/0), or -1 = judge it now. */
 	static bool LitForStrike(int32 LitAtFire, bool bLitNow) { return LitAtFire >= 0 ? LitAtFire == 1 : bLitNow; }
 	static constexpr float HitPenalty = 1.f;
-	static constexpr float HeadStartTime = 10.f;
+
+	static constexpr float HeadStartTime = 8.f; // 10 -> 8 (Quinn 2026-12-13): C with no weapon damage resets after 8 s
 	static constexpr float MovePointsPerSecond = 15.f;
 	static constexpr float LongRange = 2000.f;
 	static constexpr float GrappleStepRange = 1500.f;
@@ -56,6 +58,9 @@ struct FPressureRules
 	static constexpr int32 PicksEvery = 5; // S combos per intermediate pick
 	// Sizes the design leaves open (proposals, tune in playtests).
 	static constexpr float BigHeal = 150.f;
+	// Slayer: no heal from melee hits. An S combo built mostly from melee (more than half its hits) heals this much.
+	static constexpr float MeleeSHeal = 100.f;
+	static bool MostlyMelee(int32 MeleeHits, int32 AllHits) { return AllHits > 0 && MeleeHits * 2 > AllHits; }
 	static constexpr float WeakFinisherB = 25.f;
 	static constexpr float WeakFinisherA = 60.f;
 	static constexpr float UltimateWindUp = 0.8f;
@@ -95,7 +100,8 @@ struct FPressureRules
 	static float BarSize(int32 Rank)
 	{
 		// C, B and A +20% (Quinn 2026-12-11): slightly harder to charge. D stays: D to C is movement.
-		static const float Bars[] = { 45.f, 60.f, 72.f, 90.f };
+		// Every rank another +15% (Quinn 2026-12-12): 45 / 60 / 72 / 90 x 1.15.
+		static const float Bars[] = { 51.75f, 69.f, 82.8f, 144.9f };
 		return Bars[FMath::Clamp(Rank, 0, 3)];
 	}
 
@@ -116,7 +122,7 @@ struct FPressureRules
 	{
 		switch (Kind)
 		{
-		case EPressureMoveKind::DoubleJump: return 0.5f;
+		case EPressureMoveKind::DoubleJump: return 20.f / MovePointsPerSecond; // +20 score
 		case EPressureMoveKind::Dash:
 		case EPressureMoveKind::JumpPad:
 		case EPressureMoveKind::Mantle:     return 1.f;
@@ -127,7 +133,7 @@ struct FPressureRules
 	}
 	static const TCHAR* MoveWord(EPressureMoveKind Kind)
 	{
-		static const TCHAR* Words[] = { TEXT("WALL RUN"), TEXT("SLIDE"), TEXT("GRAPPLE"), TEXT("DOUBLE JUMP"), TEXT("DASH"), TEXT("MANTLE"), TEXT("WALL BOUNCE"), TEXT("SLIDE HOP"), TEXT("MOMENTUM"), TEXT("JUMP PAD") };
+		static const TCHAR* Words[] = { TEXT("WALL RUN"), TEXT("SLIDE"), TEXT("GRAPPLE"), TEXT("DOUBLE JUMP (+20)"), TEXT("DASH"), TEXT("MANTLE"), TEXT("WALL BOUNCE"), TEXT("SLIDE HOP"), TEXT("MOMENTUM"), TEXT("JUMP PAD") };
 		return Words[static_cast<int32>(Kind)];
 	}
 	/** Speed pays from 1000 (nothing) up to 1600 (the full wall-run rate); only horizontal speed counts. */
@@ -186,35 +192,23 @@ struct FPressureRules
 			? PressureSWordData::Words[static_cast<int32>(Opening)][SGroup(Second)][SGroup(Third)] : nullptr;
 	}
 
-	/** The word spelled as the A bar fills: the parent finisher; a Railcannon or Greatsword A hit keeps its own word from any path. */
+	/** The word spelled as the A bar fills: the parent finisher for the opening weapon and the 2nd group's weapon (all 4 groups reachable, 2026-12-13). */
 	static FString UltimateWord(EPressureWeapon Element, EPressureWeapon Shape)
 	{
-		if (Shape == EPressureWeapon::Railcannon) { return TEXT("LANCE"); }
-		if (Shape == EPressureWeapon::Greatsword) { return TEXT("CLEAVE"); }
 		const TCHAR* Parent = ParentWord(Element, Shape);
 		return Parent ? FString(Parent) : FString(ElementWord(Element));
 	}
 
 	/**
-	 *  What the S hit names the finisher. bCyclone: a smacked axe made it. A Railcannon, Greatsword, Shoto or Grapple S hit
-	 *  keeps its own word from any path (the tree's SVG lists them as "special S hits"), so the tree's mark / heal variations
-	 *  are shadowed by them for now; a Basic or Intermediate S hit gives the tree word.
+	 *  What the S hit names the finisher: always the tree word for opening x 2nd group x 3rd group, so every one of the 240 is
+	 *  reachable (2026-12-13; the earlier special words SMITE, GUILLOTINE, RENEWAL and SURGE no longer shadow them: a Shoto or Grapple
+	 *  S hit is the tree's 4th variation, whose heal / boost still happens). Only a smacked axe keeps CYCLONE.
 	 */
 	static FString FinisherWord(EPressureWeapon Element, EPressureWeapon Shape, EPressureWeapon Payoff, bool bCyclone)
 	{
 		if (bCyclone) { return TEXT("CYCLONE"); }
-		switch (Payoff)
-		{
-		case EPressureWeapon::Shoto: return TEXT("RENEWAL");
-		case EPressureWeapon::Grapple: return TEXT("SURGE");
-		case EPressureWeapon::Railcannon: return TEXT("SMITE");
-		case EPressureWeapon::Greatsword: return TEXT("GUILLOTINE");
-		default:
-			{
-				const TCHAR* Word = TreeWord(Element, Shape, Payoff);
-				return Word ? FString(Word) : UltimateWord(Element, Shape);
-			}
-		}
+		const TCHAR* Word = TreeWord(Element, Shape, Payoff);
+		return Word ? FString(Word) : UltimateWord(Element, Shape);
 	}
 
 	/**
@@ -234,14 +228,6 @@ struct FPressureRules
 	{
 		FFinisherSound Sound;
 		if (bCyclone) { Sound.Special = 4; return Sound; }
-		switch (Payoff)
-		{
-		case EPressureWeapon::Greatsword: Sound.Special = 1; return Sound;
-		case EPressureWeapon::Railcannon: Sound.Special = 0; return Sound;
-		case EPressureWeapon::Shoto: Sound.Special = 2; return Sound;
-		case EPressureWeapon::Grapple: Sound.Special = 3; return Sound;
-		default: break;
-		}
 		if (Element < EPressureWeapon::Count)
 		{
 			Sound.Theme = static_cast<int32>(Element);
@@ -293,6 +279,8 @@ struct FPressureHitInfo
 	float Volley = 1.f;
 	/** The attack was lit (suggested) when it was used. Worth FPressureRules::LitBonus after the opening hit. */
 	bool bLit = false;
+	/** A melee weapon landed this hit (decides whether an S combo heals). */
+	bool bMelee = false;
 	/** Smacked axe or coin: trick bonus and trick repeat halving. */
 	EPressureTrick Bonus = EPressureTrick::Count;
 	/** A midair trick that landed: rank jump once per combo. */
@@ -306,9 +294,12 @@ struct FPressureComboState
 	float Bar = 0.f;          // points into the current rank
 	bool bTree = false;       // from the opening hit
 	int32 Hits = 0;
+	int32 MeleeHits = 0; // hits from melee weapons, for the S-combo heal
+	int32 AllHits = 0;
 	int32 OpeningTier = 1;
 	float TimeLeft = 0.f;
 	float HeadStartLeft = 0.f;
+	float HeadStartGrace = 0.f; // C with no tree: 5 s more after the bar is empty before the meter goes
 	EPressureWeapon Element = EPressureWeapon::Count;
 	EPressureWeapon Shape = EPressureWeapon::Count;
 	EPressureWeapon Payoff = EPressureWeapon::Count;
@@ -340,6 +331,8 @@ struct FPressureComboState
 	/** A hit on an enemy. At D it fills the bar like movement does; the combo tree begins with your first hit at C. */
 	bool Hit(const FPressureHitInfo& Info)
 	{
+		++AllHits;
+		if (Info.bMelee) { ++MeleeHits; }
 		const bool bJump = Info.Trick != EPressureTrick::Count && !Jumped(Info.Trick);
 		if (Rank < 1 && !bJump)
 		{
@@ -437,6 +430,12 @@ struct FPressureComboState
 		}
 		if (Rank > 0 || bTree)
 		{
+			// Higher up, movement still feeds the bar but pays less each rank: C half, B a quarter, A almost nothing (Quinn 2026-12-13).
+			if (bTree && Rank < 4 && Kind != EPressureMoveKind::Momentum)
+			{
+				static const float Share[] = { 1.f, 0.5f, 0.25f, 0.05f };
+				Add(FPressureRules::MovePointsPerSecond * Seconds * FPressureRules::MoveRepeat(MoveUses[I] - 1) * Share[Rank], EPressureWeapon::Count);
+			}
 			return;
 		}
 		Bar += FPressureRules::MovePointsPerSecond * Seconds * FPressureRules::MoveRepeat(MoveUses[I] - 1);
@@ -463,13 +462,19 @@ struct FPressureComboState
 		SincePenalty += DeltaTime;
 		if (bTree)
 		{
-			TimeLeft -= DeltaTime;
+			TimeLeft -= DeltaTime * (Rank == 3 ? FPressureRules::ARankDecay : 1.f);
 			return TimeLeft <= 0.f ? EEnd::TimedOut : EEnd::None;
 		}
 		if (HeadStartLeft > 0.f)
 		{
 			HeadStartLeft -= DeltaTime;
-			return HeadStartLeft <= 0.f ? EEnd::HeadStartExpired : EEnd::None;
+			if (HeadStartLeft <= 0.f) { HeadStartGrace = 5.f; }
+			return EEnd::None;
+		}
+		if (HeadStartGrace > 0.f)
+		{
+			HeadStartGrace -= DeltaTime;
+			return HeadStartGrace <= 0.f ? EEnd::HeadStartExpired : EEnd::None;
 		}
 		return EEnd::None;
 	}
@@ -519,9 +524,23 @@ private:
 		}
 		++Rank;
 		Bar = 0.f; // overflow does not carry
+		if (bTree && Rank == 4)
+		{
+			// The S word upgrades the A word along the weapon used most while A was built (Quinn 2026-12-12). Shoto, Grapple,
+			// Railcannon and Greatsword S hits keep their own payoff (heal, boost, special words). Ties go to the S hit.
+			const bool bSpecial = With == EPressureWeapon::Shoto || With == EPressureWeapon::Grapple || With == EPressureWeapon::Railcannon || With == EPressureWeapon::Greatsword;
+			Payoff = With;
+			if (!bSpecial)
+			{
+				int32 Best = With < EPressureWeapon::Count ? AttackUses[static_cast<int32>(With)] : 0;
+				for (int32 w = 0; w < static_cast<int32>(EPressureWeapon::Count); ++w)
+				{
+					if (AttackUses[w] > Best) { Best = AttackUses[w]; Payoff = static_cast<EPressureWeapon>(w); }
+				}
+			}
+		}
 		FMemory::Memzero(AttackUses);
 		if (bTree && Rank == 3) { Shape = With; }
-		if (bTree && Rank == 4) { Payoff = With; }
 	}
 
 	void Add(float Points, EPressureWeapon With)
@@ -552,3 +571,4 @@ private:
 		++TrickUses[I];
 	}
 };
+

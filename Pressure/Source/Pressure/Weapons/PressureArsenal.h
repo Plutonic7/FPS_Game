@@ -48,7 +48,24 @@ struct PRESSURE_API FPressureArsenalRules
 	/** Where the weapon starts relative to rest (From, cm), how it is turned (Tilt, degrees), how many extra turns it spins on
 	 *  its long axis (Roll) and end over end (Flip), and how springy it settles (Overshoot, ~0.8 slow to ~2.2 snappy). */
 	struct FPulloutStyle { FVector From; FRotator Tilt; float RollTurns; float FlipTurns; float Overshoot; };
+	/** What the combo feed shouts when this weapon lands a hit: a plain verb at low rank, a nastier one once the combo is hot (rank 2+). */
+	static const TCHAR* HitWord(EPressureWeapon W, int32 Rank)
+	{
+		static const TCHAR* Plain[] = { TEXT("SAWN"), TEXT("SHOT DOWN"), TEXT("BLASTED"), TEXT("OBLITERATED"), TEXT("NAILED"), TEXT("DETONATED"), TEXT("PIERCED"),
+			TEXT("SHREDDED"), TEXT("LASHED"), TEXT("SCORCHED"), TEXT("CLEAVED"), TEXT("BANKED"), TEXT("CARVED"), TEXT("SLICED"), TEXT("HOOKED") };
+		static const TCHAR* Hot[] = { TEXT("SAWN IN HALF"), TEXT("GUNNED DOWN"), TEXT("POINT BLANK"), TEXT("ANNIHILATED"), TEXT("PINNED TO THE WALL"), TEXT("VAPORIZED"), TEXT("SKEWERED"),
+			TEXT("BUTCHERED"), TEXT("FLAYED"), TEXT("INCINERATED"), TEXT("SPLIT OPEN"), TEXT("JACKPOT"), TEXT("CUT IN TWO"), TEXT("OPENED UP"), TEXT("YANKED") };
+		static_assert(UE_ARRAY_COUNT(Plain) == static_cast<int32>(EPressureWeapon::Count) && UE_ARRAY_COUNT(Hot) == UE_ARRAY_COUNT(Plain), "one word per weapon");
+		const int32 I = FMath::Min(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1);
+		return Rank >= 2 ? Hot[I] : Plain[I];
+	}
 	struct FPulloutPose { FVector Offset; FRotator Rotation; };
+	/** How a weapon rests in your view, on top of the pullout and firing motion. The greatsword is held across the body like a backslash, tip up and to the left. */
+	static FPulloutPose HeldPose(EPressureWeapon W)
+	{
+		if (W == EPressureWeapon::ChainWhip) { return FPulloutPose{ FVector(0.f, -4.f, 4.f), FRotator::ZeroRotator }; } // a little raised and drawn in so the coil in the left hand is in view
+		return W == EPressureWeapon::Greatsword ? FPulloutPose{ FVector(-6.f, 8.f, -16.f), FRotator(40.f, -34.f, 0.f) } : FPulloutPose{ FVector::ZeroVector, FRotator::ZeroRotator };
+	}
 	static FPulloutStyle PulloutStyle(EPressureWeapon W)
 	{
 		static const FPulloutStyle Styles[] = {
@@ -86,14 +103,21 @@ struct PRESSURE_API FPressureArsenalRules
 	}
 	/** One point on a firing swing: at T (0..1) the weapon is Off cm and Rot degrees from its rest pose. */
 	struct FFireKey { float T; FVector Off; FRotator Rot; };
-	static TArrayView<const FFireKey> FireKeys(EPressureWeapon W)
+	static TArrayView<const FFireKey> FireKeys(EPressureWeapon W, int32 Variant = 0)
 	{
+		// The whip's three-hit string: 0 a right swing, 1 a left swing, 2 a backhand that rises across the body.
+		static const FFireKey WhipLeft[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.22f, {-15, -45, 30}, {25, 60, -35}}, {0.45f, {50, 10, 5}, {-10, -25, 35}},
+			{0.65f, {65, 50, -10}, {0, -70, 50}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		static const FFireKey WhipBackhand[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.22f, {-15, -40, -25}, {-20, 55, -50}}, {0.45f, {50, 5, 10}, {10, -20, 40}},
+			{0.65f, {70, 55, 45}, {30, -60, 70}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		if (W == EPressureWeapon::ChainWhip && Variant == 1) { return WhipLeft; }
+		if (W == EPressureWeapon::ChainWhip && Variant == 2) { return WhipBackhand; }
 		static const FFireKey Whip[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.22f, {-15, 45, 30}, {25, -60, 35}}, {0.45f, {50, -10, 5}, {-10, 25, -35}},
 			{0.65f, {65, -50, -10}, {0, 70, -50}}, {1.f, {0, 0, 0}, {0, 0, 0}} };                    // a flail: wound up high, cracked out, swept across
 		static const FFireKey Slash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {-10, 35, 15}, {10, -45, 25}}, {0.5f, {40, -30, -5}, {-5, 60, -40}},
 			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Shoto: a cross-body cut
-		static const FFireKey Lunge[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {-30, 0, 0}, {15, 0, 0}}, {0.5f, {80, 0, 0}, {-8, 0, 0}},
-			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Greatsword: drawn back, thrust through
+		static const FFireKey Lunge[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.36f, {-35, 18, 32}, {38, 22, -15}}, {0.46f, {-40, 20, 36}, {44, 26, -18}},
+			{0.62f, {95, -45, -50}, {-105, 70, 20}}, {0.82f, {70, -35, -40}, {-80, 55, 15}}, {1.f, {0, 0, 0}, {0, 0, 0}} };   // Greatsword: heaved up and back, a beat of weight, then slammed down across and held in the cut
 		static const FFireKey Chop[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-10, 10, 45}, {60, 0, 0}}, {0.55f, {40, 0, -25}, {-55, 0, 0}},
 			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Axe: raised, then brought down
 		static const FFireKey Flick[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-8, 10, -5}, {5, 0, 30}}, {0.55f, {25, 0, 5}, {-3, 0, -30}},
@@ -109,23 +133,35 @@ struct PRESSURE_API FPressureArsenalRules
 		default:                           return Recoil;
 		}
 	}
-	/** Seconds the firing motion takes. */
-	static float FireSwingTime(EPressureWeapon W)
+	/** Which hand holds it: -1 left, 1 right, 0 both (heavy weapons are held in two hands, centred). */
+	static int32 Hand(EPressureWeapon W)
 	{
 		switch (W)
 		{
-		case EPressureWeapon::ChainWhip:   return 0.6f;
+		case EPressureWeapon::Knives:        return -1; // thrown from the left (2026-12-12)
+		case EPressureWeapon::Greatsword:
+		case EPressureWeapon::Railcannon:
+		case EPressureWeapon::SuperShotgun:  return 0;
+		default:                             return 1;
+		}
+	}
+	/** Seconds the firing motion takes. */
+	static float FireSwingTime(EPressureWeapon W, int32 Variant = 0)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::ChainWhip:   return Variant == 2 ? 0.5f : 0.34f; // quick swings, a longer finisher
 		case EPressureWeapon::Axe:         return 0.5f;
 		case EPressureWeapon::Shoto:       return 0.32f;
-		case EPressureWeapon::Greatsword:  return 0.28f;
+		case EPressureWeapon::Greatsword:  return 0.75f;
 		case EPressureWeapon::Knives:      return 0.22f;
 		default:                           return 0.14f;
 		}
 	}
 	/** Where the weapon is Alpha (0..1) of the way through its firing motion, relative to rest. Zero at 0 and at 1. */
-	static FPulloutPose FireSwingPose(EPressureWeapon W, float Alpha)
+	static FPulloutPose FireSwingPose(EPressureWeapon W, float Alpha, int32 Variant = 0)
 	{
-		const TArrayView<const FFireKey> Keys = FireKeys(W);
+		const TArrayView<const FFireKey> Keys = FireKeys(W, Variant);
 		const float A = FMath::Clamp(Alpha, 0.f, 1.f);
 		for (int32 i = 0; i + 1 < Keys.Num(); ++i)
 		{
@@ -139,6 +175,90 @@ struct PRESSURE_API FPressureArsenalRules
 		}
 		return { FVector::ZeroVector, FRotator::ZeroRotator };
 	}
+	/** F: look the weapon over. Cosmetic; any shot or switch ends it at once. */
+	static constexpr float InspectTime = 2.4f;
+	/** Where the free hand rests in your view (camera space) when it comes up for an inspect. The crosshair is the line Z = 0. */
+	static FVector InspectHandRest() { return FVector(48.f, -22.f, -15.f); }
+	/** The kusarigama's 30-link chain in the weapon mesh's space (cm; Blender's Y mirrored): 8 links from the pommel to a coil, 16 in the coil held loosely
+	 *  in the left hand, 6 hanging to the ball. Repeats kusa_chain_points() in ArtSource/Weapons/build_weapon_blockouts.py: keep the two in step. */
+	enum { KusaConnector = 8, KusaCoil = 16, KusaHang = 6 };
+	static_assert(KusaConnector + KusaCoil + KusaHang == 30, "the kusarigama chain is 30 links");
+	static FVector KusaPommel() { return FVector(-13.5f, 0.f, -1.2f); }
+	static FVector KusaCoilCentre() { return FVector(20.f, -8.f, -7.f); }
+	static FVector KusaCoilLink(int32 K)
+	{
+		const float Theta = HALF_PI + K * 2.8f / 6.f; // 2.8 cm between links round a 6 cm radius
+		const FVector C = KusaCoilCentre();
+		return FVector(C.X - 1.f + 4.f * K / (KusaCoil - 1), C.Y - 6.f * FMath::Cos(Theta), C.Z + 6.f * FMath::Sin(Theta));
+	}
+	/** The kusarigama's ball: how high above the free hand it is tossed at most. Kept under the crosshair (user, 2026-12-12). */
+	static constexpr float InspectBallApex = 10.f; // 8 -> 9.2 -> 10 (Quinn 2026-12-13)
+	static constexpr float InspectBallSeat = 4.f; // resting on the palm
+	struct FInspectPose
+	{
+		FVector Offset = FVector::ZeroVector;      // the weapon, added to its rest pose like FireSwingPose
+		FRotator Rotation = FRotator::ZeroRotator;
+		float Hand = 0.f;                          // 0..1: the free hand is up (0 = out of view)
+		FVector HandOffset = FVector::ZeroVector;  // from InspectHandRest
+		float Ball = -1.f;                         // the kusarigama ball's centre above the free hand; below 0 = no ball
+		float Lift = 0.f;                          // 0..1: the weapon brought up to the eyes (third person raises the forearm)
+	};
+	/** The inspect Alpha (0..1) of the way through. Equals rest at 0 and at 1, so an interrupt never pops. */
+	static FInspectPose InspectPose(EPressureWeapon W, float Alpha)
+	{
+		FInspectPose P;
+		const float A = FMath::Clamp(Alpha, 0.f, 1.f);
+		const float E = FMath::SmoothStep(0.f, 0.15f, A) * (1.f - FMath::SmoothStep(0.85f, 1.f, A)); // in, hold, out
+		const float U = FMath::Clamp((A - 0.2f) / 0.6f, 0.f, 1.f);                                    // the middle part
+		P.Lift = E;
+		switch (W)
+		{
+		case EPressureWeapon::Knives:
+			// A little twirl on the finger: one full turn, then a tilt to show the edge.
+			P.Offset = FVector(-4.f, 0.f, 4.f) * E;
+			P.Rotation = FRotator(10.f * E, 360.f * FMath::SmoothStep(0.15f, 0.15f + 0.45f / 1.35f, A), 20.f * E * FMath::Sin(PI * U)); // spin 35% quicker
+			break;
+		case EPressureWeapon::ChainWhip:
+		{
+			// The free hand tosses the ball up, no higher than the crosshair, and catches it.
+			P.Offset = FVector(-4.f, -3.f, -2.f) * E;
+			P.Rotation = FRotator(0.f, -12.f * E, 10.f * E);
+			P.Hand = E;
+			P.HandOffset = FVector(0.f, 14.f, 2.f) * E; // in from the edge, clear of the vitals panel
+			const float V = FMath::Clamp((A - 0.3f) / 0.45f, 0.f, 1.f);
+			P.Ball = InspectBallSeat + 4.f * InspectBallApex * V * (1.f - V);
+			break;
+		}
+		default:
+			// Turn it toward you and roll it over; the free hand comes in to hold the far side.
+			P.Offset = FVector(-8.f, -6.f, 6.f) * E;
+			P.Rotation = FRotator(8.f * E, -30.f * E, 35.f * E * FMath::Cos(PI * U));
+			P.Hand = E;
+			P.HandOffset = FVector(4.f, 16.f, 2.f) * E;
+			break;
+		}
+		return P;
+	}
+	/** Swing commitment: the chain whip slows you while it winds up and while it recovers, not while the cut is live. 1 = full speed. */
+	static float SwingSpeedScale(EPressureWeapon W, float Alpha)
+	{
+		if (W != EPressureWeapon::ChainWhip || Alpha <= 0.f || Alpha >= 1.f)
+		{
+			return 1.f;
+		}
+		return Alpha < 0.22f ? 0.75f : Alpha < 0.65f ? 1.f : 0.85f; // the same beats as its firing motion (FireKeys)
+	}
+	/** The whip's string of three: a click within this long of the last swing carries on, otherwise it starts over. */
+	static constexpr float WhipComboWindow = 0.9f;
+	/** Cooldown after the third swing (the backhand) before the string can start again. */
+	static constexpr float WhipFinisherCooldown = 0.8f;
+	static int32 NextWhipStep(int32 Previous, float SecondsSince) { return SecondsSince < WhipComboWindow ? (Previous + 1) % 3 : 0; }
+	/** How long a landed hit freezes your weapon, in seconds. */
+	static float HitStopSeconds(EPressureWeapon W) { return W == EPressureWeapon::ChainWhip ? 0.08f : 0.f; }
+	/** The V cut: the blade in your view and the HUD's green slash both last this long, and start together. */
+	static constexpr float ShotoSwipeTime = 0.22f;
+	static constexpr float ShotoDrawTime = 0.12f;    // the left hand reaches the right hip and draws the blade
+	static constexpr float ShotoSheatheTime = 0.16f; // the blade goes back in the right hip and the hand withdraws
 	static constexpr float FireAllowedAfter = 0.12f;
 	static constexpr float DamagePerCharge = 100.f;
 	/** A charge comes back this often, so empty weapons recover even without landing damage. */

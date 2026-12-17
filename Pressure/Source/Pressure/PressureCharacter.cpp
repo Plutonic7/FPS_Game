@@ -16,10 +16,13 @@
 #include "Pressure.h"
 #include "PressureGameUserSettings.h"
 #include "PressureAirPuff.h"
+#include "PressureBodyMesh.h"
+#include "PressureViewArms.h"
 #include "PressureMovementComponent.h"
 #include "PressurePlayerController.h"
 #include "PressureHUD.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
@@ -31,7 +34,8 @@
 #include "Materials/MaterialInterface.h"
 
 APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer.SetDefaultSubobjectClass<UPressureMovementComponent>(ACharacter::CharacterMovementComponentName))
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UPressureMovementComponent>(ACharacter::CharacterMovementComponentName)
+		.SetDefaultSubobjectClass<UPressureBodyMesh>(ACharacter::MeshComponentName)) // arms posed to hold the weapon
 {
 	Arsenal = CreateDefaultSubobject<UPressureArsenalComponent>(TEXT("Arsenal"));
 	Harpoon = CreateDefaultSubobject<UPressureHarpoonComponent>(TEXT("Harpoon"));
@@ -42,7 +46,7 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	GetCapsuleComponent()->InitCapsuleSize(55.f, 96.0f);
 	
 	// Create the first person mesh that will be viewed only by this character's owner
-	FirstPersonMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("First Person Mesh"));
+	FirstPersonMesh = CreateDefaultSubobject<UPressureViewArms>(TEXT("First Person Mesh"));
 
 	FirstPersonMesh->SetupAttachment(GetMesh());
 	FirstPersonMesh->SetOnlyOwnerSee(true);
@@ -102,6 +106,16 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	GrappleRope->SetUsingAbsoluteRotation(true);
 	GrappleRope->SetUsingAbsoluteScale(true);
 	GrappleRope->SetHiddenInGame(true);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> LinkMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	GrappleLinks = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Grapple Links"));
+	GrappleLinks->SetupAttachment(GetCapsuleComponent());
+	GrappleLinks->SetStaticMesh(LinkMesh.Object);
+	GrappleLinks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	GrappleLinks->SetCastShadow(false);
+	GrappleLinks->SetUsingAbsoluteLocation(true);
+	GrappleLinks->SetUsingAbsoluteRotation(true);
+	GrappleLinks->SetUsingAbsoluteScale(true);
+	GrappleLinks->SetHiddenInGame(true);
 
 	InitItemComponents(); // upgradable item models on the arms (PressureCharacterItems.cpp)
 }
@@ -134,6 +148,7 @@ void APressureCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			EnhancedInputComponent->BindAction(PC->GetSlideAction(), ETriggerEvent::Completed, this, &APressureCharacter::SlideReleased);
 			EnhancedInputComponent->BindAction(PC->GetDashAction(), ETriggerEvent::Started, this, &APressureCharacter::DashPressed);
 			EnhancedInputComponent->BindAction(PC->GetGrappleAction(), ETriggerEvent::Started, this, &APressureCharacter::GrapplePressed);
+			EnhancedInputComponent->BindAction(PC->GetGrappleAction(), ETriggerEvent::Completed, this, &APressureCharacter::GrappleReleased);
 			EnhancedInputComponent->BindAction(PC->GetAttackAction(), ETriggerEvent::Started, this, &APressureCharacter::AttackPressed);
 			EnhancedInputComponent->BindAction(PC->GetAttackAction(), ETriggerEvent::Completed, this, &APressureCharacter::AttackReleased);
 			EnhancedInputComponent->BindAction(PC->GetWeaponAction(0), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<0>);
@@ -244,6 +259,7 @@ const TCHAR* APressureCharacter::SfxAssetName(ESfx Sfx)
 	case ESfx::WallRunLoop:    return TEXT("S_WallRunLoop");
 	case ESfx::BarGrab:        return TEXT("S_BarGrab");
 	case ESfx::JumpPad:        return TEXT("Movement/S_JumpPad");
+	case ESfx::GrappleHit:     return TEXT("Movement/S_GrappleHit");
 	default:                   return TEXT("");
 	}
 }
@@ -327,6 +343,53 @@ float APressureCharacter::TakeDamage(float DamageAmount, FDamageEvent const& Dam
 		}
 	}
 	return Actual;
+}
+
+void APressureCharacter::PlayShotoDraw()
+{
+	ShotoDrawEnd = GetWorld()->GetTimeSeconds() + FPressureArsenalRules::ShotoDrawTime + FPressureArsenalRules::ShotoSwipeTime + FPressureArsenalRules::ShotoSheatheTime;
+}
+
+void APressureCharacter::PressureThirdPerson()
+{
+	if (!IsLocallyControlled())
+	{
+		return;
+	}
+	bThirdPerson = !bThirdPerson;
+	bOrbiting = false;
+	OrbitOffset = FRotator::ZeroRotator;
+	GetMesh()->SetOwnerNoSee(!bThirdPerson);
+	// The body is drawn as a "world space representation" of a first-person view; in the debug camera it must draw like any mesh.
+	GetMesh()->SetFirstPersonPrimitiveType(bThirdPerson ? EFirstPersonPrimitiveType::None : EFirstPersonPrimitiveType::WorldSpaceRepresentation);
+	FirstPersonCameraComponent->bEnableFirstPersonFieldOfView = !bThirdPerson;
+	FirstPersonCameraComponent->bEnableFirstPersonScale = !bThirdPerson;
+	if (Arsenal) { Arsenal->SetOwnerSeesBody(bThirdPerson); }
+	TInlineComponentArray<UStaticMeshComponent*> Parts(this);
+	for (UStaticMeshComponent* Part : Parts)
+	{
+		if (!Part->bOnlyOwnerSee && Part->GetStaticMesh() && Part->GetStaticMesh()->GetName().StartsWith(TEXT("SM_Shoto"))) { Part->SetOwnerNoSee(!bThirdPerson); }
+	}
+}
+
+void APressureCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	Super::CalcCamera(DeltaTime, OutResult);
+	if (!bThirdPerson)
+	{
+		return;
+	}
+	const FRotator Look = GetControlRotation() + OrbitOffset;
+	const FVector Pivot = GetActorLocation() + FVector(0.f, 0.f, 60.f);
+	FVector Eye = Pivot - Look.Vector() * 260.f + FRotationMatrix(Look).GetScaledAxis(EAxis::Y) * 40.f;
+	FHitResult Wall;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureThirdPerson), false, this);
+	if (GetWorld()->LineTraceSingleByChannel(Wall, Pivot, Eye, ECC_Camera, Params))
+	{
+		Eye = Wall.ImpactPoint + Wall.ImpactNormal * 12.f;
+	}
+	OutResult.Location = Eye;
+	OutResult.Rotation = Look;
 }
 
 void APressureCharacter::PressureDamage(float Amount)
@@ -435,7 +498,7 @@ void APressureCharacter::UpdateMovementSounds()
 	if (bMantling && !bWasMantling)       { PlaySfx(ESfx::Mantle, 0.8f); }
 	if (bOnBar && !bWasOnBar)             { PlaySfx(ESfx::BarGrab, 0.8f, FMath::FRandRange(0.95f, 1.05f)); }
 	if (bDashing && !bWasDashing)         { PlaySfx(ESfx::Dash, 0.8f); }
-	if (bGrappling && !bWasGrappling)     { PlaySfx(ESfx::GrappleFire, 0.8f); }
+	if (bGrappling && !bWasGrappling)     { PlaySfx(PressureMovement->GetGrappleState().bEnemy ? ESfx::GrappleHit : ESfx::GrappleFire, 0.9f); }
 	if (!bGrappling && bWasGrappling)     { PlaySfx(ESfx::GrappleRelease, 0.6f); }
 
 	bWasSliding = bSliding;
@@ -462,6 +525,15 @@ void APressureCharacter::GrapplePressed()
 			}
 		}
 		PressureMovement->RequestGrapple();
+	}
+}
+
+void APressureCharacter::GrappleReleased()
+{
+	const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+	if (UPressureMovementComponent* PressureMovement = GetPressureMovement(); Settings && !Settings->bToggleGrapple && PressureMovement && PressureMovement->IsGrappling())
+	{
+		PressureMovement->RequestGrapple(); // hold mode: letting go of the key lets go of the rope
 	}
 }
 
@@ -498,6 +570,7 @@ void APressureCharacter::UpdateGrappleRope()
 	if (!bGrappling)
 	{
 		GrappleRope->SetHiddenInGame(true);
+		GrappleLinks->SetHiddenInGame(true);
 		return;
 	}
 
@@ -516,11 +589,30 @@ void APressureCharacter::UpdateGrappleRope()
 	if (Length < 1.f)
 	{
 		GrappleRope->SetHiddenInGame(true);
+		GrappleLinks->SetHiddenInGame(true);
 		return;
 	}
+	if (!bRopeStyled)
+	{
+		bRopeStyled = true;
+		if (UMaterialInterface* Style = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Effects/M_GrappleRope"))) { GrappleRope->SetMaterial(0, Style); GrappleLinks->SetMaterial(0, Style); }
+	}
 	GrappleRope->SetWorldLocationAndRotation(Start + Span * 0.5f, FRotationMatrix::MakeFromZ(Span / Length).Rotator());
-	GrappleRope->SetWorldScale3D(FVector(GrappleRopeThickness / 100.f, GrappleRopeThickness / 100.f, Length / 100.f));
+	GrappleRope->SetWorldScale3D(FVector(GrappleRopeThickness * 0.35f / 100.f, GrappleRopeThickness * 0.35f / 100.f, Length / 100.f));
 	GrappleRope->SetHiddenInGame(false);
+
+	// Glowing links, each turned a quarter turn from the last so the chain reads from every side.
+	constexpr float Spacing = 15.f;
+	const FVector Dir = Span / Length;
+	const FQuat Aim = FRotationMatrix::MakeFromZ(Dir).ToQuat();
+	const int32 Links = FMath::Clamp(FMath::FloorToInt(Length / Spacing), 2, 240);
+	GrappleLinks->ClearInstances();
+	for (int32 i = 0; i < Links; ++i)
+	{
+		const FQuat Turn = Aim * FQuat(FVector::UpVector, (i % 2) * HALF_PI);
+		GrappleLinks->AddInstance(FTransform(Turn, Start + Dir * (Spacing * (i + 0.5f)), FVector(0.07f, 0.03f, 0.2f)), true);
+	}
+	GrappleLinks->SetHiddenInGame(false);
 }
 
 bool APressureCharacter::CanJumpInternal_Implementation() const
@@ -541,6 +633,13 @@ bool APressureCharacter::CanJumpInternal_Implementation() const
 void APressureCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+#if !UE_BUILD_SHIPPING
+	if (IsLocallyControlled() && FParse::Param(FCommandLine::Get(), TEXT("ShotoShots")))
+	{
+		FTimerHandle Auto;
+		GetWorldTimerManager().SetTimer(Auto, FTimerDelegate::CreateWeakLambda(this, [this] { PressureShotoShots(); }), 8.f, false); // let the level settle first
+	}
+#endif
 
 	// Optional: until the animation pack is imported these are missing and the fallback pose is used.
 	auto LoadIfPresent = [](const TSoftObjectPtr<UAnimSequenceBase>& Soft) -> UAnimSequenceBase*
@@ -551,6 +650,7 @@ void APressureCharacter::BeginPlay()
 	LoadedCrouchIdleAnim = LoadIfPresent(CrouchIdleAnimation);
 	LoadedCrouchWalkAnim = LoadIfPresent(CrouchWalkAnimation);
 	LoadedMantleAnim = LoadIfPresent(MantleAnimation);
+	LoadedShotoDrawAnim = FPackageName::DoesPackageExist(TEXT("/Game/Pressure/Animations/A_ShotoDraw")) ? LoadObject<UAnimSequenceBase>(nullptr, TEXT("/Game/Pressure/Animations/A_ShotoDraw")) : nullptr;
 
 	// Sounds are optional too (generated by Scripts/generate_movement_sounds.py).
 	LoadedSounds.SetNum(static_cast<int32>(ESfx::Count));
@@ -618,9 +718,9 @@ void APressureCharacter::UpdateBodyAnimation()
 	// its pose, and the camera rides on them). Other players' bodies, and your own legs, play these.
 	// Each machine picks the animation from replicated state (movement mode and crouch), so nothing
 	// extra is sent over the network.
-	if (!IsLocallyControlled())
+	if (!IsLocallyControlled() || bThirdPerson)
 	{
-		ApplyBodyAnim(Body, ChooseBodyAnim(CurrentBodyAnim, BodyMantleAnimEndTime), CurrentBodyAnim, BodyMantleAnimEndTime);
+		ApplyBodyAnim(Body, ChooseBodyAnim(CurrentBodyAnim, BodyMantleAnimEndTime, true), CurrentBodyAnim, BodyMantleAnimEndTime);
 	}
 	else if (CurrentBodyAnim != EBodyAnim::Default)
 	{
@@ -629,13 +729,17 @@ void APressureCharacter::UpdateBodyAnimation()
 
 	if (bLegsSetUp && IsLocallyControlled())
 	{
-		ApplyBodyAnim(LegsMesh, ChooseBodyAnim(CurrentLegsAnim, LegsMantleAnimEndTime), CurrentLegsAnim, LegsMantleAnimEndTime);
+		ApplyBodyAnim(LegsMesh, ChooseBodyAnim(CurrentLegsAnim, LegsMantleAnimEndTime, false), CurrentLegsAnim, LegsMantleAnimEndTime);
 	}
 }
 
-APressureCharacter::EBodyAnim APressureCharacter::ChooseBodyAnim(EBodyAnim Current, float MantleAnimEndTime) const
+APressureCharacter::EBodyAnim APressureCharacter::ChooseBodyAnim(EBodyAnim Current, float MantleAnimEndTime, bool bWholeBody) const
 {
 	const UPressureMovementComponent* PressureMovement = GetPressureMovement();
+	if (bWholeBody && LoadedShotoDrawAnim && GetWorld() && GetWorld()->GetTimeSeconds() < ShotoDrawEnd)
+	{
+		return EBodyAnim::ShotoDraw;
+	}
 	if (PressureMovement->IsMantling() && LoadedMantleAnim)
 	{
 		return EBodyAnim::Mantle;
@@ -667,6 +771,10 @@ void APressureCharacter::ApplyBodyAnim(USkeletalMeshComponent* Target, EBodyAnim
 	{
 		switch (Desired)
 		{
+		case EBodyAnim::ShotoDraw:
+			Target->PlayAnimation(LoadedShotoDrawAnim, false);
+			Target->SetPlayRate(LoadedShotoDrawAnim->GetPlayLength() / (FPressureArsenalRules::ShotoDrawTime + FPressureArsenalRules::ShotoSwipeTime + FPressureArsenalRules::ShotoSheatheTime));
+			break;
 		case EBodyAnim::Slide:      Target->PlayAnimation(LoadedSlideAnim, true); break;
 		case EBodyAnim::CrouchIdle: Target->PlayAnimation(LoadedCrouchIdleAnim, true); break;
 		case EBodyAnim::CrouchWalk: Target->PlayAnimation(LoadedCrouchWalkAnim, true); break;
@@ -694,7 +802,7 @@ void APressureCharacter::ApplyBodyAnim(USkeletalMeshComponent* Target, EBodyAnim
 
 void APressureCharacter::UpdateLegs()
 {
-	const bool bShow = IsLocallyControlled() && IsPlayerControlled();
+	const bool bShow = IsLocallyControlled() && IsPlayerControlled() && !bThirdPerson; // the full body shows in the debug third person
 	USkeletalMeshComponent* Body = GetMesh();
 	if (!LegsMesh || !Body)
 	{
@@ -820,6 +928,12 @@ void APressureCharacter::DoAim(float Yaw, float Pitch)
 {
 	if (GetController())
 	{
+		if (bOrbiting)
+		{
+			OrbitOffset.Yaw += Yaw * 2.5f;
+			OrbitOffset.Pitch = FMath::Clamp(OrbitOffset.Pitch - Pitch * 2.5f, -80.f, 80.f);
+			return;
+		}
 		// pass the rotation inputs
 		AddControllerYawInput(Yaw);
 		AddControllerPitchInput(Pitch);
@@ -838,6 +952,10 @@ void APressureCharacter::DoMove(float Right, float Forward)
 
 void APressureCharacter::DoJumpStart()
 {
+	if (Arsenal && Arsenal->TrySuperJump())
+	{
+		return; // the greatsword's super jump replaces the ordinary one
+	}
 	// Holding jump = bunny hop on every landing (see UPressureMovementComponent::ProcessLanded),
 	// unless the player turned that off in the settings menu.
 	if (UPressureMovementComponent* PressureMovement = GetPressureMovement())
@@ -869,7 +987,16 @@ void APressureCharacter::DoJumpEnd()
 
 void APressureCharacter::LaunchCharacter(FVector LaunchVelocity, bool bXYOverride, bool bZOverride)
 {
+	if (!bOwnLaunch && GetPressureMovement()) // jump pads: always 5 units (500 cm) up whatever you bring in, 5% shorter along (Quinn 2026-12-13)
+	{
+		LaunchVelocity.X *= 0.95f;
+		LaunchVelocity.Y *= 0.95f;
+		LaunchVelocity.Z = FMath::Sqrt(2.f * FMath::Abs(GetWorld()->GetGravityZ() * GetPressureMovement()->GravityScale) * 500.f);
+		bXYOverride = true;
+		bZOverride = true;
+	}
 	Super::LaunchCharacter(LaunchVelocity, bXYOverride, bZOverride);
+	if (HasAuthority() && GetCombo()) { GetCombo()->NoteLaunched(); }
 	if (bOwnLaunch)
 	{
 		return;

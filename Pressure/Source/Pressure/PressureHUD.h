@@ -13,6 +13,7 @@ class APressureObjectiveMarker;
 class APressureProjectile;
 class UPressureGameUserSettings;
 class USceneCaptureComponent2D;
+class UTexture2D;
 class UTextureRenderTarget2D;
 
 /**
@@ -41,11 +42,12 @@ public:
 	/** Flashes the hit marker. Call when one of your attacks damages something; bKill for the killing blow. */
 	void ShowHitMarker(bool bKill = false);
 	/** One green swipe across the view: you pressed the parry. */
-	void ShowParrySwipe();
 	/** Play a sound under /Game/Pressure/Audio, e.g. "Combat/S_Kill". */
 	void PlayCombatSound(const TCHAR* Name, float Volume = 1.f);
 	/** A line in the combo feed; the same label again ticks its counter. */
 	void AddFeed(const FString& Label, int32 Count, bool bTrick);
+	/** The one MOMENTUM feed line: updates its number in place; bEnded locks it as the final score. */
+	void SetMomentum(int32 Past, bool bEnded);
 	/** The finisher word crashes into the title spot. bShatter: the weak one, breaking up the unfinished letters. */
 	void ShowFinisher(const FString& Word, bool bShatter, const FPressureRules::FFinisherSound& Sound);
 	/** Someone's ultimate is winding up on you. */
@@ -88,6 +90,8 @@ protected:
 	void DrawComboMeter(const FVector2D& Center, bool bAlwaysShow);
 	/** The detail on and around the combo bar: gloss, glint, wisps, embers, vines, wings and frame. */
 	void DrawMeterOrnament(float X, float BarY, float W, float H, float FillW, float Live, const FLinearColor& Color, int32 Rank, bool bCalm);
+	/** Red brushstrokes behind the rank title: more of them as the rank climbs, drying out as the combo timer runs down. */
+	void DrawBrushStrokes(float TitleX, float TitleY, float W, int32 Rank, bool bCalm);
 	/** Lit weapons, parry prompt, enemy bar, homing brackets, warnings, weapon choice. */
 	void DrawCombatOverlay(const FVector2D& Center);
 	void DrawPrompts(const FVector2D& Center);
@@ -120,9 +124,10 @@ private:
 
 	// ---- combat, hits, damage
 	void DrawHitMarker(const FVector2D& Center);
-	void DrawParrySwipe(const FVector2D& Center);
+	void DrawBladeTrail(const FVector2D& Center);
 	void DrawDamageFlash(float HealthFraction);
 	void DrawHomingBrackets(const APressureCharacter& Me);
+	void DrawDashHoming(const APressureCharacter& Me);
 	void DrawEnemyBar(const APressureCharacter& Me);
 	void DrawPickChoice(const FVector2D& Center);
 	/** The first Count letters of Word centred on a point; Scatter > 0 throws them apart. */
@@ -136,7 +141,7 @@ private:
 
 	// ---- more drawing helpers
 	/** Text drawn around its anchor at a scale (for pops), with a hard offset shadow. */
-	void BigText(const FString& InText, float X, float Y, float Size, const FLinearColor& Color, int32 Align, float Scale, float ShadowOffset);
+	void BigText(const FString& InText, float X, float Y, float Size, const FLinearColor& Color, int32 Align, float Scale, float ShadowOffset, bool bSolid = false);
 	void Arc(const FVector2D& Center, float Radius, float StartDeg, float EndDeg, const FLinearColor& Color, float Thickness);
 	void Tri(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FLinearColor& Color, bool bAdditive = false);
 	void Quad(const FVector2D& A, const FVector2D& B, const FVector2D& C, const FVector2D& D, const FLinearColor& Color, bool bAdditive = false);
@@ -152,6 +157,28 @@ private:
 	/** A hollow rectangle with square corners. */
 	void Frame(float X, float Y, float W, float H, const FLinearColor& Color, float Thickness);
 
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudChrome; // the vitals' frames and glow (ArtSource/UI/HudReference.png)
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudIcons;     // dash / grapple / shoto icons, 3 cells
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudBarStroke; // one rough brush stroke, the combo charge bar
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudWordB;     // the painted BURSTING, cut from the mockup
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGoldArt;   // just the gold parts of it, the only part that shines
+	UPROPERTY(Transient) TArray<TObjectPtr<UTexture2D>> EdgeArt; // six edge brush strokes (T_HudEdge0..5): none at D, one more per step of rank, six at S
+	float EdgeShown[6] = {};
+	float VitalsSplat = 0.f;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudPlateRed; // the vitals plate's red splatter layer, drawn only as the rank climbs
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudPaint; // painted A-Z for the rank words (T_HudPaint)
+	/** Draws a word from the painted alphabet. Top is the top of the glyph cell, H its height. */
+	void DrawPainted(const FString& InText, float Left, float Top, float H, const FLinearColor& Color, float ShadowOffset);
+	FString ComboReward; // the gold reward line, drawn below the crosshair
+	bool bSWordShown = false;
+	int32 BrushLevel = -1; // >= 0: Text, BigText and Measure use that brush weight (the rank words); -1 = the normal font
+	float TitlePlateShown = 0.f; // 0..1: the brush behind the title grows in and out
+	float TextSlant = 0.f; // > 0: Text and BigText lean right (italic) by this much per unit of height
+	float HomingFade = 0.f;                  // the dash-homing brackets fade in and out
+	TWeakObjectPtr<AActor> HomingLast;       // who they were on, so they can fade away
+	float VitalsLastHealth = -1.f;   // the vitals shake when this drops
+	float VitalsShakeStart = -10.f;
+	float VitalsShakeAmp = 0.f;
 	UPROPERTY(Transient) TObjectPtr<USceneCaptureComponent2D> MinimapCapture;
 	UPROPERTY(Transient) TObjectPtr<UTextureRenderTarget2D> MinimapTarget;
 
@@ -199,8 +226,8 @@ private:
 
 	// Hits and health
 	float HitMarkerTime = -10.f;
-	float ParrySwipeTime = -10.f;
 	float ShownLeft = 1.f; // the combo time bar as drawn: smoothed so it drains evenly
+	float StrokeShown[8] = {}; // 0..1 per brushstroke: wipes in on rank-up, dries out when the rank or the time drops
 	bool bHitMarkerKill = false;
 	float LastHealth = -1.f;
 	float HealthTrail = -1.f;    // lags behind health after a hit (the dark red chunk on the bar)

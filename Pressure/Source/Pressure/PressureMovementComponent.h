@@ -237,6 +237,31 @@ public:
 
 	// ---------------------------------------------------------------- dash
 
+	/** Mid combo, a dash heads for the enemy within this many degrees of where you look (the target must be in sight). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Degrees"))
+	float DashAssistDegrees = 7.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Centimeters"))
+	float DashAssistRange = 4000.f;
+	/** After a grapple bounce off an enemy, or a greatsword super jump, the next dash homes on whoever is within this many degrees of your aim,
+	 *  for this long, until you dash or use a weapon. The HUD brackets the candidates while it is on. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Degrees"))
+	float HomingDegrees = 30.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Seconds"))
+	float HomingWindow = 4.f;
+	void ArmHoming() { HomingUntil = GetWorld() ? GetWorld()->GetTimeSeconds() + HomingWindow : 0.f; }
+	void ClearHoming() { HomingUntil = 0.f; }
+	bool HomingActive() const { return GetWorld() && GetWorld()->GetTimeSeconds() < HomingUntil; }
+	float HomingUntil = 0.f;
+	float HomingRemaining() const { return GetWorld() ? FMath::Max(0.f, HomingUntil - GetWorld()->GetTimeSeconds()) : 0.f; }
+
+	/** A homing dash flies at the target's feet at this speed, then bounces off with this fraction of the grapple's bounce. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="CentimetersPerSecond"))
+	float HomingDashSpeed = 2600.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash")
+	float HomingBounceScale = 0.575f; // +15% (Quinn 2026-12-13)
+	TWeakObjectPtr<const AActor> DashChase;
+	float DashChaseTime = 0.f;
+	void UpdateDashChase(float DeltaSeconds);
 	/** Dash burst speed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="CentimetersPerSecond"))
 	float DashSpeed = 750.f;
@@ -244,11 +269,11 @@ public:
 	/** For this long after a dash, ground friction and braking are off so the burst carries.
 	 *  Dash never changes vertical speed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Seconds"))
-	float DashDuration = 0.2f;
+	float DashDuration = 0.15f; // 25% shorter (Quinn 2026-12-13)
 
 	/** Time for one dash charge (stamina) to refill. Charges refill one after another. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(Units="Seconds"))
-	float DashCooldown = 1.f;
+	float DashCooldown = 2.f; // 2 s a charge (Quinn 2026-12-13)
 
 	/** Stamina: how many dashes you can store. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Dash", meta=(ClampMin="1"))
@@ -258,7 +283,7 @@ public:
 
 	/** How far the hook reaches (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
-	float GrappleRange = 3500.f;
+	float GrappleRange = 1500.f; // 15 units (Quinn 2026-12-13)
 
 	/** Pull toward the hook (cm/s^2). Stronger than gravity, so you can swing and slingshot. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
@@ -266,7 +291,7 @@ public:
 
 	/** The pull stops adding speed above this (momentum you already have is kept). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple", meta=(Units="CentimetersPerSecond"))
-	float GrappleMaxSpeed = 1150.f;
+	float GrappleMaxSpeed = 977.5f; // 1150 - 15% (Quinn 2026-12-13)
 
 	/** The hook lets go on its own after this long. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple", meta=(Units="Seconds"))
@@ -275,6 +300,12 @@ public:
 	/** Lets go when you get this close to the hook (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
 	float GrappleReleaseDistance = 150.f;
+
+	/** Hooking an enemy or a dummy bounces you off them: this much away, and this much straight up. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
+	float GrappleBounceAway = 450.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
+	float GrappleBounceUp = 1350.f;
 
 	/** Recharge time after the hook is used. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple", meta=(Units="Seconds"))
@@ -329,6 +360,8 @@ public:
 	void RequestGrapple();
 	bool HasGrappleItem() const;
 	void ClearGrappleCooldown() { Grapple.CooldownRemaining = 0.f; }
+	/** Gives back part of a dash charge (a rank up gives half). */
+	void RestoreDashCharge(float Charges) { DashChargesFullTime -= Charges * DashCooldown; }
 	bool WantsToGrapple() const { return bWantsToGrapple; }
 	void SetWantsToGrapple(bool bIn) { bWantsToGrapple = bIn; }
 
@@ -359,6 +392,7 @@ public:
 		FVector Anchor = FVector::ZeroVector;
 		float TimeRemaining = 0.f;
 		float CooldownRemaining = 0.f;
+		bool bEnemy = false; // the hook is in an enemy or a dummy: letting go bounces you
 	};
 	const FGrappleState& GetGrappleState() const { return Grapple; }
 	void SetGrappleState(const FGrappleState& In) { Grapple = In; }
@@ -426,7 +460,7 @@ public:
 	UFUNCTION(BlueprintPure, Category="Pressure") FVector GetGrappleAnchor() const { return Grapple.Anchor; }
 	UFUNCTION(BlueprintPure, Category="Pressure") float GetGrappleCooldownRemaining() const { return Grapple.CooldownRemaining; }
 	/** Traces where the hook would land from the current view. Used by the movement and the HUD. */
-	bool FindGrappleTarget(FHitResult& OutHit) const;
+	bool FindGrappleTarget(FHitResult& OutHit, bool* bOutEnemy = nullptr) const;
 
 	// ---------------------------------------------------------------- CMC overrides
 
@@ -562,6 +596,12 @@ private:
 	bool bWantsToGrapple = false;
 
 	FGrappleState Grapple;
+	/** Set when a grapple lets go; cleared on landing. Your next wall bounce in this window is 30% slower. */
+	bool bGrappleAir = false;
+	/** Seconds since the last dash began; a dash can bounce off an enemy for a moment after its burst ends. */
+	float DashAge = 10.f;
+	/** World time the last grapple let go: the floor skates 35% harder for a few seconds after. */
+	float GrappleEndTime = -1000.f;
 	FMantleState Mantle;
 	FMonkeyBarState Bar;
 

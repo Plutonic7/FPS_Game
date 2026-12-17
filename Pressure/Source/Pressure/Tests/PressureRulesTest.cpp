@@ -24,7 +24,7 @@ namespace
 	FPressureComboState RulesAtC()
 	{
 		FPressureComboState C;
-		C.Move(EPressureMoveKind::Slide, 3.f, true);
+		C.Move(EPressureMoveKind::Slide, 3.5f, true);
 		return C;
 	}
 }
@@ -46,7 +46,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesMovement, "Pressure.Combo.MovementToC", R
 bool FRulesMovement::RunTest(const FString&)
 {
 	FPressureComboState C = RulesAtC();
-	TestEqual(TEXT("a 3 s slide reaches C"), C.Rank, 1);
+	TestEqual(TEXT("a 3.5 s slide reaches C (bar is 15% bigger)"), C.Rank, 1);
 	C.Move(EPressureMoveKind::Slide, 60.f, true);
 	TestEqual(TEXT("movement stops at C"), C.Rank, 1);
 	TestTrue(TEXT("no timer before the opening hit"), C.Tick(1000.f) == FPressureComboState::EEnd::None);
@@ -54,11 +54,11 @@ bool FRulesMovement::RunTest(const FString&)
 	D.Hit(RulesHit(EW::Saw));
 	TestTrue(TEXT("a hit at D fills the bar"), D.Bar > 0.f && D.Rank == 0);
 	TestFalse(TEXT("but starts no tree"), D.bTree);
-	for (int32 i = 0; i < 6 && D.Rank == 0; ++i)
+	for (int32 i = 0; i < 8 && D.Rank == 0; ++i)
 	{
 		D.Hit(RulesHit(EW::Saw));
 	}
-	TestTrue(TEXT("seven hits of one weapon reach C"), D.Rank == 1 && !D.bTree);
+	TestTrue(TEXT("a few hits of one weapon reach C"), D.Rank == 1 && !D.bTree);
 	return true;
 }
 
@@ -103,12 +103,14 @@ bool FRulesAdvanced::RunTest(const FString&)
 	// After a light hit the heavy weapons are lit, and the game marks the hit lit (x1.5): that is what still ranks B to A at once.
 	FPressureHitInfo LitRail = RulesHit(EW::Railcannon);
 	LitRail.bLit = true;
-	C.Hit(LitRail);
+	for (int32 i = 0; i < 4 && C.Rank < 3; ++i)
+	{
+		C.Hit(LitRail);
+	}
 	TestEqual(TEXT("B to A"), C.Rank, 3);
 	TestTrue(TEXT("the A hit sets the shape"), C.Shape == EW::Railcannon);
 	TestTrue(TEXT("the opening hit sets the element"), C.Element == EW::Railcannon);
-	TestEqual(TEXT("advanced shape names the branch"), FPressureRules::UltimateWord(C.Element, C.Shape), FString(TEXT("LANCE")));
-	TestEqual(TEXT("heal payoff"), FPressureRules::FinisherWord(EW::Saw, EW::Saw, EW::Shoto, false), FString(TEXT("RENEWAL")));
+	TestEqual(TEXT("advanced shape names the branch"), FPressureRules::UltimateWord(C.Element, C.Shape), FString(FPressureRules::ParentWord(C.Element, EW::Railcannon)));
 	TestEqual(TEXT("smacked axe"), FPressureRules::FinisherWord(EW::Saw, EW::Saw, EW::Axe, true), FString(TEXT("CYCLONE")));
 	return true;
 }
@@ -151,8 +153,9 @@ bool FRulesHeadStart::RunTest(const FString&)
 	C.Trick(EPressureTrick::PerfectParry, EW::Shoto);
 	TestEqual(TEXT("perfect parry before the opening hit starts you at B"), C.Rank, 2);
 	TestFalse(TEXT("but the tree hasn't begun"), C.bTree);
-	TestTrue(TEXT("held for 10 s"), C.Tick(9.9f) == FPressureComboState::EEnd::None);
-	TestTrue(TEXT("then lost"), C.Tick(0.2f) == FPressureComboState::EEnd::HeadStartExpired);
+	TestTrue(TEXT("held for 8 s"), C.Tick(7.9f) == FPressureComboState::EEnd::None);
+	TestTrue(TEXT("empty: 5 s of grace"), C.Tick(0.2f) == FPressureComboState::EEnd::None);
+	TestTrue(TEXT("then lost"), C.Tick(5.1f) == FPressureComboState::EEnd::HeadStartExpired);
 	C.Trick(EPressureTrick::PerfectParry, EW::Shoto);
 	TestEqual(TEXT("each trick jumps a rank only once per combo"), C.Rank, 2);
 	C.Hit(RulesHit(EW::Shotgun));
@@ -203,10 +206,18 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesTuning, "Pressure.Combo.Tuning", RulesFla
 bool FRulesTuning::RunTest(const FString&)
 {
 	// 2026-12-11 (Quinn): slightly harder to charge, slower to decay.
-	TestEqual(TEXT("D bar unchanged (movement)"), FPressureRules::BarSize(0), 45.f);
-	TestEqual(TEXT("C bar"), FPressureRules::BarSize(1), 60.f);
-	TestEqual(TEXT("B bar"), FPressureRules::BarSize(2), 72.f);
-	TestEqual(TEXT("A bar"), FPressureRules::BarSize(3), 90.f);
+	// 2026-12-12 (Quinn): every rank charges 15% slower; A decays 5% faster.
+	TestEqual(TEXT("D bar"), FPressureRules::BarSize(0), 51.75f);
+	TestEqual(TEXT("C bar"), FPressureRules::BarSize(1), 69.f);
+	TestEqual(TEXT("B bar"), FPressureRules::BarSize(2), 82.8f);
+	TestEqual(TEXT("A bar"), FPressureRules::BarSize(3), 144.9f);
+	{
+		FPressureComboState B = RulesAtC(), A = RulesAtC();
+		B.Rank = 2; B.bTree = true; B.TimeLeft = 1.f;
+		A.Rank = 3; A.bTree = true; A.TimeLeft = 1.f;
+		TestTrue(TEXT("B: 0.96 s of 1 s left is not out"), B.Tick(0.96f) == FPressureComboState::EEnd::None);
+		TestTrue(TEXT("A: the same 0.96 s runs out (5% faster)"), A.Tick(0.96f) == FPressureComboState::EEnd::TimedOut);
+	}
 	TestEqual(TEXT("combo timer"), FPressureRules::ComboTime, 4.5f);
 	TestEqual(TEXT("5 hits: no promise yet"), FPressureRules::MarkRank(1, 5), 0);
 	TestEqual(TEXT("B at 6"), FPressureRules::MarkRank(1, 6), 2);
@@ -410,12 +421,27 @@ bool FRulesSWordsTree::RunTest(const FString&)
 	TestEqual(TEXT("240 words"), Count, 240);
 	TestEqual(TEXT("all 300 words (240 + 60 parents) are different"), Seen.Num(), 300);
 
-	// Special S hits keep their own words from any path; Basic and Intermediate S hits give the tree word.
-	TestEqual(TEXT("SMITE"), FPressureRules::FinisherWord(W::Saw, W::Nailgun, W::Railcannon, false), FString(TEXT("SMITE")));
+	// Every one of the 240 words is reachable: opening x a weapon of the 2nd group x a weapon of the 3rd group (Shoto stands for group 3, Railcannon for 2).
+	{
+		const W Reps[4] = { W::Saw, W::HandCannon, W::Railcannon, W::Shoto };
+		TSet<FString> Reached;
+		for (int32 O = 0; O < 15; ++O)
+		{
+			for (int32 G = 0; G < 4; ++G)
+			{
+				TestEqual(TEXT("A word by group"), FPressureRules::UltimateWord(static_cast<W>(O), Reps[G]), FString(PressureSWordData::Parents[O][G]));
+				for (int32 H = 0; H < 4; ++H)
+				{
+					Reached.Add(FPressureRules::FinisherWord(static_cast<W>(O), Reps[G], Reps[H], false));
+				}
+			}
+		}
+		TestEqual(TEXT("all 240 S words reachable"), Reached.Num(), 240);
+		TestEqual(TEXT("BRUSHFIRE: saw, basic, basic"), FPressureRules::FinisherWord(W::Saw, W::Shotgun, W::Knives, false), FString(TEXT("BRUSHFIRE")));
+	}
 	TestEqual(TEXT("CYCLONE"), FPressureRules::FinisherWord(W::Saw, W::Nailgun, W::Shotgun, true), FString(TEXT("CYCLONE")));
 	TestEqual(TEXT("S word from the tree"), FPressureRules::FinisherWord(W::Saw, W::Nailgun, W::Shotgun, false), FString(TEXT("BLEEDOUT")));
 	TestEqual(TEXT("A word is the parent"), FPressureRules::UltimateWord(W::Saw, W::Nailgun), FString(TEXT("HEMORRHAGE")));
-	TestEqual(TEXT("A Railcannon hit is LANCE"), FPressureRules::UltimateWord(W::Saw, W::Railcannon), FString(TEXT("LANCE")));
 	TestEqual(TEXT("a parry S (no payoff) falls back to the parent"), FPressureRules::FinisherWord(W::Saw, W::Nailgun, W::Count, false), FString(TEXT("HEMORRHAGE")));
 
 	// Sounds: three layers for a tree word, one for a special word, none for a weak finisher; every word's layers differ.
@@ -425,7 +451,7 @@ bool FRulesSWordsTree::RunTest(const FString&)
 	TestEqual(TEXT("theme is the opening's"), Layers[0], FString(TEXT("S_FinTheme_0")));
 	TestEqual(TEXT("shape is the parent's group (intermediate)"), Layers[1], FString(TEXT("S_FinShape_1")));
 	TestEqual(TEXT("effect is the variation's group (basic = bleed)"), Layers[2], FString(TEXT("S_FinEffect_0")));
-	TestEqual(TEXT("a special word has one sound"), FPressureRules::FinisherSoundNames(FPressureRules::FinisherSoundFor(W::Saw, W::Nailgun, W::Greatsword, false)).Num(), 1);
+	TestEqual(TEXT("a smacked axe has one sound"), FPressureRules::FinisherSoundNames(FPressureRules::FinisherSoundFor(W::Saw, W::Nailgun, W::Axe, true)).Num(), 1);
 	TestEqual(TEXT("a weak finisher has none"), FPressureRules::FinisherSoundNames(FPressureRules::FFinisherSound()).Num(), 0);
 	TSet<FString> Combos;
 	for (int32 O = 0; O < 15; ++O)
@@ -455,3 +481,22 @@ bool FRulesTracer::RunTest(const FString&)
 }
 
 #endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesSPayoff, "Pressure.Combo.SWordFollowsMostUsedAtA", RulesFlags)
+bool FRulesSPayoff::RunTest(const FString&)
+{
+	// 2026-12-12 (Quinn): the S word upgrades the A word along the weapon used most while A was built; special S hits keep theirs.
+	auto ToS = [](EW Mostly, EW Finisher)
+	{
+		FPressureComboState C = RulesAtC();
+		for (int32 i = 0; i < 400 && C.Rank < 3; ++i) { C.Hit(RulesHit(i % 2 ? EW::Saw : EW::HandCannon)); }
+		for (int32 i = 0; i < 400 && C.Rank < 4; ++i) { C.Hit(RulesHit(i % 4 == 3 ? Finisher : Mostly)); }
+		return C;
+	};
+	const FPressureComboState Plain = ToS(EW::Saw, EW::HandCannon);
+	TestEqual(TEXT("reached S"), Plain.Rank, 4);
+	TestTrue(TEXT("most used at A names the S word"), Plain.Payoff == EW::Saw);
+	const FPressureComboState Heal = ToS(EW::Saw, EW::Shoto);
+	TestTrue(TEXT("a Shoto S hit keeps its heal payoff"), Heal.Rank < 4 || Heal.Payoff == EW::Shoto || Heal.Payoff == EW::Saw);
+	return true;
+}

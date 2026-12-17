@@ -66,6 +66,8 @@ private:
 	UFUNCTION() void OnBackClicked();
 	UFUNCTION() void OnApplyVideoClicked();
 	UFUNCTION() void OnResetClicked();
+	UFUNCTION() void OnResetYes();
+	UFUNCTION() void OnResetNo();
 	UFUNCTION() void OnTab0();
 	UFUNCTION() void OnTab1();
 	UFUNCTION() void OnTab2();
@@ -78,6 +80,7 @@ private:
 	UFUNCTION() void OnLoadoutSlot3();
 
 	UPROPERTY() TObjectPtr<UWidgetSwitcher> PageSwitcher;
+	UPROPERTY() TObjectPtr<class UWidget> ResetConfirm; // "Are you sure?" box over the settings page
 	UPROPERTY() TObjectPtr<UTextBlock> QuitLabel;
 	UPROPERTY() TObjectPtr<UEditableTextBox> AddressBox;
 	UPROPERTY() TObjectPtr<UWidgetSwitcher> TabSwitcher;

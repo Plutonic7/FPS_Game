@@ -143,16 +143,30 @@ def make_sounds():
     n = seconds(0.14)
     sounds["S_Mantle"] = normalize(mix(click(n, 0.55, 0.008), scale(sine_sweep(n, 160, 100, 12.0), 0.6)), 0.7)
 
-    # Grapple fire: a sharp trigger click, a quick cable zip, and a short metallic bite.
-    n = seconds(0.22)
-    zip_ = [z * min(1.0, (seconds(0.11) - i) / seconds(0.02)) if i < seconds(0.11) else 0.0
-            for i, z in enumerate(sine_sweep(n, 2400, 900, 0.0))]
-    bite = [0.0] * seconds(0.11) + scale(mix(sine_sweep(seconds(0.11), 1200, 1180, 18.0), sine_sweep(seconds(0.11), 1830, 1800, 22.0)), 0.5)
-    sounds["S_GrappleFire"] = normalize(mix(click(n, 0.8, 0.003), scale(zip_, 0.25), bite), 0.7)
+    # Grapple fire (2026-12-12, harder): a heavy low launch thunk, a burst of chain links rattling out, and a rising metal whine with a sharp crack on top.
+    n = seconds(0.32)
+    thunk = scale(sine_sweep(n, 140, 45, 16.0), 1.0)
+    chain = [0.0] * n
+    for k in range(9):  # links: quick bright ticks, getting closer together as the cable pays out
+        at = seconds(0.02 + 0.2 * (k / 9.0) ** 0.8)
+        tick = scale(click(seconds(0.03), 0.9, 0.004), 0.5 + 0.05 * (k % 3))
+        for j, v in enumerate(tick):
+            if at + j < n: chain[at + j] += v
+    whine = [a * e for a, e in zip(sine_sweep(n, 700, 3000, 5.0), envelope(n, seconds(0.01), seconds(0.2)))]
+    crack = click(n, 0.95, 0.006)
+    sounds["S_GrappleFire"] = normalize(mix(thunk, scale(chain, 0.7), scale(whine, 0.22), scale(crack, 0.9)), 0.85)
 
-    # Grapple release: a tiny falling chirp.
-    n = seconds(0.08)
-    sounds["S_GrappleRelease"] = normalize(mix(sine_sweep(n, 1200, 500, 8.0), scale(click(n), 0.3)), 0.5)
+    # Grapple hit: the hook bites an enemy. A fat body thud, a metal clang (inharmonic partials) and a short crunch of noise.
+    n = seconds(0.38)
+    body = sine_sweep(n, 110, 38, 11.0)
+    clang = mix(*(scale(sine_sweep(n, f, f * 0.995, 9.0 + k), 0.4 / (1 + k)) for k, f in enumerate((880, 1370, 2110, 3330))))
+    crunch = [a * e for a, e in zip(lowpass(noise(n), lambda i: 0.45), envelope(n, 1, seconds(0.12), 3.0))]
+    sounds["S_GrappleHit"] = normalize(mix(scale(body, 1.1), scale(clang, 0.55), scale(crunch, 0.6), click(n, 0.9, 0.005)), 0.9)
+
+    # Grapple release (the bounce / let go): a short rising air whump, not a chirp.
+    n = seconds(0.14)
+    air = [a * e for a, e in zip(lowpass(highpass(noise(n), 0.05), lambda i: 0.15 + 0.5 * i / n), envelope(n, seconds(0.02), seconds(0.09)))]
+    sounds["S_GrappleRelease"] = normalize(mix(air, scale(sine_sweep(n, 220, 520, 8.0), 0.5)), 0.7)
 
     # Jump voice: a short breathy "huh" of effort (see make_huh).
     sounds["S_JumpVoice"] = make_huh()
@@ -181,6 +195,7 @@ def make_sounds():
     sounds.update(make_ui_and_combo_sounds())
     sounds.update(make_finisher_sounds())
     sounds.update(make_combat_feedback_sounds())
+    sounds.update(make_weapon_sounds())
     return sounds
 
 
@@ -281,7 +296,8 @@ def make_finisher_sounds():
 
 
 # Sounds that live in a subfolder of /Game/Pressure/Audio (everything else is imported flat).
-SUBFOLDER = {"S_HitMarker": "Combat", "S_Kill": "Combat", "S_ComboFail": "Combat", "S_JumpPad": "Movement"}
+SUBFOLDER = {"S_HitMarker": "Combat", "S_Kill": "Combat", "S_ComboFail": "Combat", "S_JumpPad": "Movement", "S_GrappleHit": "Movement"}
+SUBFOLDER.update({n: "Weapons" for n in ("S_Shot", "S_Blast", "S_Rail", "S_Throw", "S_Whip", "S_Flame", "S_Heavy", "S_Shing", "S_Gore")})
 
 
 def make_combat_feedback_sounds():
@@ -306,6 +322,35 @@ def make_combat_feedback_sounds():
               scale(highpass(noise_burst(0.2, 0.3, 0.02, 0.8), 0.3), 0.25))
     n = len(pad)
     s["S_JumpPad"] = normalize([a * e for a, e in zip(pad, envelope(n, seconds(0.005), seconds(0.1), 1.0))], 0.5)
+    return s
+
+
+def make_weapon_sounds():
+    """
+    Hard, crunchy and short (Dimenshot-style): a bright crack on the first millisecond, a fat low body, almost no tail.
+    S_Shot a pistol crack   S_Blast shotgun/rocket boom   S_Rail an electric zap   S_Throw a thrown-blade swish
+    S_Whip a low whoosh then a sharp crack   S_Flame a short hiss   S_Heavy a huge whoosh and a thud (greatsword)
+    S_Shing the Shoto leaving its sheath   S_Gore a wet crunch layered on kills
+    """
+    s = {}
+    def shaped(x, attack, release, curve=1.5):
+        return [a * e for a, e in zip(x, envelope(len(x), seconds(attack), seconds(release), curve))]
+    crack = lambda length: shaped(highpass(noise(seconds(length)), 0.15), 0.0005, length * 0.9)
+    s["S_Shot"] = normalize(mix(scale(crack(0.07), 0.9), scale(thump(240, 70, 0.14, 16.0), 0.9), click(seconds(0.05), 0.95, 0.002)), 0.75)
+    s["S_Blast"] = normalize(mix(scale(crack(0.12), 0.8), scale(noise_burst(0.3, 0.4, 0.001, 0.95), 0.7), scale(thump(120, 36, 0.34, 6.0), 1.2)), 0.85)
+    s["S_Rail"] = normalize(mix(scale(sine_sweep(seconds(0.4), 2600, 260, 5.0), 0.5), scale(crack(0.1), 0.7), scale(thump(150, 55, 0.22, 9.0), 0.9)), 0.75)
+    s["S_Throw"] = normalize(shaped(highpass(noise_burst(0.16, 0.55, 0.04, 0.6), 0.06), 0.05, 0.1), 0.5)
+    whoosh = shaped(lowpass(noise(seconds(0.14)), lambda i: 0.2), 0.09, 0.05)
+    s["S_Whip"] = normalize(mix(scale(whoosh, 0.7), delayed(mix(scale(crack(0.06), 1.0), scale(sine_sweep(seconds(0.08), 3600, 1700, 40.0), 0.5)), 0.12)), 0.8)
+    s["S_Flame"] = normalize(shaped(mix(noise_burst(0.25, 0.45, 0.02, 0.6), scale(highpass(noise_burst(0.25, 0.7, 0.02, 0.6), 0.2), 0.4)), 0.02, 0.12), 0.5)
+    big = shaped(lowpass(noise(seconds(0.45)), lambda i: 0.18), 0.25, 0.15)
+    s["S_Heavy"] = normalize(mix(scale(big, 0.8), delayed(mix(scale(thump(95, 32, 0.45, 5.0), 1.4), scale(crack(0.05), 0.5)), 0.2)), 0.85)
+    ring = mix(sine_sweep(seconds(0.5), 3300, 4900, 6.5), scale(sine_sweep(seconds(0.5), 6600, 9800, 9.0), 0.3))
+    s["S_Shing"] = normalize(mix(scale(shaped(ring, 0.002, 0.4), 0.7), scale(highpass(noise_burst(0.14, 0.6, 0.01, 0.8), 0.1), 0.6), scale(click(seconds(0.05), 0.9, 0.003), 0.5)), 0.7)
+    gore = scale(thump(100, 42, 0.2, 9.0), 1.0)
+    for delay, f in ((0.0, 0.35), (0.035, 0.28), (0.08, 0.22)):
+        gore = mix(gore, delayed(scale(shaped(lowpass(noise(seconds(0.07)), lambda i, f=f: f), 0.001, 0.06), 1.2), delay))
+    s["S_Gore"] = normalize(mix(gore, scale(click(seconds(0.04), 0.7, 0.003), 0.6)), 0.8)
     return s
 
 
