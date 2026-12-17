@@ -43,6 +43,9 @@ APressureTarget::APressureTarget()
 	Capsule->SetRelativeLocation(FVector(0.f, 0.f, 100.f));
 	Capsule->SetupAttachment(Floor);
 
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Ball(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Dark(TEXT("/Game/Pressure/Arena/Materials/MI_AR_Dark"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BeltOrange(TEXT("/Game/Pressure/Arena/Materials/MI_AR_E_Orange"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> RedHead(TEXT("/Game/Pressure/Arena/Materials/MI_AR_Red"));
@@ -53,19 +56,17 @@ APressureTarget::APressureTarget()
 	Armed = RedHead.Object;
 	Flash = HitGlow.Object;
 
-	// A black training figure with an orange belt (Quinn 2026-12-12), about 1.9 m.
+	// A black training figure with an orange belt (Quinn 2026-12-12), about 1.85 m.
 	Figure = CreateDefaultSubobject<USceneComponent>(TEXT("Figure"));
 	Figure->SetupAttachment(Floor);
-	// The parts are the meshes of ArtSource/Characters/Dummy/Dummy.blend (imported by Scripts/import_dummy.py), already in place on the figure;
-	// the arms are relative to their shoulder pivot.
-	auto Part = [&](const TCHAR* Name, USceneComponent* Parent)
+	auto Part = [&](const TCHAR* Name, UStaticMesh* Mesh, USceneComponent* Parent, const FVector& At, const FVector& Scale)
 	{
-		const FString Path = FString::Printf(TEXT("/Game/Pressure/Dummy/SM_Dummy_%s"), Name); // must outlive the finder
-		ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Mesh(*Path); // optional so Scripts/import_dummy.py can run before the meshes exist
 		UStaticMeshComponent* Component = CreateDefaultSubobject<UStaticMeshComponent>(Name);
-		Component->SetStaticMesh(Mesh.Get());
+		Component->SetStaticMesh(Mesh);
 		Component->SetMaterial(0, Dark.Object);
 		Component->SetCollisionProfileName(TEXT("NoCollision"));
+		Component->SetRelativeLocation(At);
+		Component->SetRelativeScale3D(Scale);
 		Component->SetupAttachment(Parent);
 		return Component;
 	};
@@ -78,20 +79,25 @@ APressureTarget::APressureTarget()
 		return Pivot;
 	};
 	// New names: dummies saved in the level still carry the old Body/Head attachment to the floor.
-	Body = Part(TEXT("Torso"), Figure);
-	Belt = Part(TEXT("Belt"), Figure);
+	Body = Part(TEXT("Torso"), Cylinder.Object, Figure, FVector(0.f, 0.f, 118.f), FVector(0.42f, 0.32f, 0.62f));
+	Belt = Part(TEXT("Belt"), Cylinder.Object, Figure, FVector(0.f, 0.f, 96.f), FVector(0.57f, 0.47f, 0.08f));
 	Belt->SetMaterial(0, BeltOrange.Object);
-	Head = Part(TEXT("HeadBall"), Figure);
-	// A robe and a hood like the Emperor's, no face or hands: a long robe with a flared hem and the belt over it, a mantle over the
-	// shoulders, a deep cowl with a brow that sags over the face, and a small peak.
-	for (const TCHAR* Name : { TEXT("Robe"), TEXT("RobeHem"), TEXT("RobeSkirt"), TEXT("Mantle"), TEXT("HoodBack"), TEXT("HoodBrow"), TEXT("HoodPeak"), TEXT("LegL"), TEXT("LegR") })
-	{
-		Limbs.Add(Part(Name, Figure));
-	}
+	Head = Part(TEXT("HeadBall"), Ball.Object, Figure, FVector(0.f, 0.f, 168.f), FVector(0.33f));
+	// A robe and a hood like the Emperor's (Quinn 2026-12-13), no face or hands: a long robe with a flared hem and the belt over it,
+	// a mantle over the shoulders, a deep cowl with a brow that sags over the face, and a small peak.
+	Limbs.Add(Part(TEXT("Robe"), Cylinder.Object, Figure, FVector(0.f, 0.f, 76.f), FVector(0.52f, 0.42f, 1.38f)));
+	Limbs.Add(Part(TEXT("RobeHem"), Cylinder.Object, Figure, FVector(0.f, 0.f, 14.f), FVector(0.76f, 0.62f, 0.28f)));
+	Limbs.Add(Part(TEXT("RobeSkirt"), Cylinder.Object, Figure, FVector(0.f, 0.f, 48.f), FVector(0.62f, 0.5f, 0.42f)));
+	Limbs.Add(Part(TEXT("Mantle"), Ball.Object, Figure, FVector(0.f, 0.f, 143.f), FVector(0.62f, 0.5f, 0.22f)));
+	Limbs.Add(Part(TEXT("HoodBack"), Ball.Object, Figure, FVector(-6.f, 0.f, 167.f), FVector(0.42f, 0.4f, 0.46f)));
+	Limbs.Add(Part(TEXT("HoodBrow"), Ball.Object, Figure, FVector(5.f, 0.f, 171.f), FVector(0.42f, 0.4f, 0.26f)));
+	Limbs.Add(Part(TEXT("HoodPeak"), Cone.Object, Figure, FVector(-9.f, 0.f, 188.f), FVector(0.3f, 0.3f, 0.26f)));
+	Limbs.Add(Part(TEXT("LegL"), Cylinder.Object, Figure, FVector(0.f, -11.f, 44.f), FVector(0.15f, 0.15f, 0.88f)));
+	Limbs.Add(Part(TEXT("LegR"), Cylinder.Object, Figure, FVector(0.f, 11.f, 44.f), FVector(0.15f, 0.15f, 0.88f)));
 	USceneComponent* LeftShoulder = Shoulder(TEXT("LeftShoulder"), -1.f);
 	RightShoulder = Shoulder(TEXT("RightShoulder"), 1.f);
-	Limbs.Add(Part(TEXT("ArmL"), LeftShoulder));
-	Limbs.Add(Part(TEXT("ArmR"), RightShoulder));
+	Limbs.Add(Part(TEXT("ArmL"), Cylinder.Object, LeftShoulder, FVector(0.f, 0.f, -30.f), FVector(0.2f, 0.2f, 0.62f)));
+	Limbs.Add(Part(TEXT("ArmR"), Cylinder.Object, RightShoulder, FVector(0.f, 0.f, -30.f), FVector(0.2f, 0.2f, 0.62f)));
 
 	Number = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Number"));
 	Number->SetupAttachment(Floor);

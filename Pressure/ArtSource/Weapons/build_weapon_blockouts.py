@@ -8,7 +8,7 @@ Writes next to this script:
   <Name>/<Name>.png     a small workbench render, just to tell them apart
 
 Also writes <Name>/SM_<Name>_Rough.fbx, which Scripts/import_weapon_blockouts.py brings into the game as the held placeholder. Units are metres; the origin is the grip / attach point and +X is forward
-(the barrel or blade points along +X, +Z is up). The Grapple has its own file (build_weapons.py). The kusarigama's parts and the Shoto's sheath and glove are in <Weapon>/Parts/.
+(the barrel or blade points along +X, +Z is up). The Grapple and the retired Yoyo have their own files (build_weapons.py).
 """
 import math
 import os
@@ -18,14 +18,6 @@ from mathutils import Euler, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLOURS = {"body": (0.09, 0.10, 0.11, 1.0), "trim": (0.85, 0.36, 0.08, 1.0)}  # gunmetal and worn orange, as in build_weapons.py
-
-
-PARENT = {"KusaHandle": "ChainWhip", "KusaSickle": "ChainWhip", "KusaBall": "ChainWhip", "KusaLink": "ChainWhip", "KusaLinkGold": "ChainWhip",
-          "ShotoSheath": "Shoto", "LeftHand": "Shoto"}  # a weapon's extra parts live in <Weapon>/Parts/<Part>/
-
-
-def folder_of(root, name):
-    return os.path.join(root, PARENT[name], "Parts", name) if name in PARENT else os.path.join(root, name)
 
 
 def material(slot):
@@ -242,45 +234,20 @@ def kusa_ball(w):
     w.disc((0, 0, 0), 0.012, 0.061, slot="trim")
 
 
-# The kusarigama's chain is 30 links: 8 from the pommel to a coil, 16 in the coil (held loosely by the left hand, well forward of the right), 6 hanging to the ball.
-# PressureArsenal.h (FKusaChain) repeats this layout in cm with Y mirrored; keep the two in step.
-KUSA_CONNECTOR, KUSA_COIL, KUSA_HANG = 8, 16, 6
-KUSA_POMMEL = Vector((-0.135, 0.0, -0.012))
-KUSA_COIL_CENTRE = Vector((0.20, 0.08, -0.07))
-KUSA_COIL_RADIUS, KUSA_COIL_PITCH = 0.06, 0.028
-
-
-def kusa_coil_link(k):
-    """Link k of the coil: a loose spiral round the X axis (the hand closes round it), drifting 4 cm along X over its 1.6 turns."""
-    theta = math.pi / 2 + k * KUSA_COIL_PITCH / KUSA_COIL_RADIUS
-    c = KUSA_COIL_CENTRE
-    return Vector((c.x - 0.01 + 0.04 * k / (KUSA_COIL - 1), c.y + KUSA_COIL_RADIUS * math.cos(theta), c.z + KUSA_COIL_RADIUS * math.sin(theta)))
-
-
-def kusa_chain_points():
-    """(position, is_gold) for the 30 links, in order from the pommel."""
-    first, last = kusa_coil_link(0), kusa_coil_link(KUSA_COIL - 1)
-    points = [KUSA_POMMEL.lerp(first, (i + 0.5) / KUSA_CONNECTOR) for i in range(KUSA_CONNECTOR)]
-    points += [kusa_coil_link(k) for k in range(KUSA_COIL)]
-    points += [last + Vector((0.004 * j, 0.0, -0.026 * j)) for j in range(1, KUSA_HANG + 1)]
-    return points
-
-
 def chain_whip(w):
     # A kusarigama (2026-12-12, after the "Magpie kusarigama" reference): a thick black handle, a broad crescent sickle on a round head,
-    # a gold pommel ring, a 30-link chain of round links (mostly coiled in the left hand, the end hanging) and a heavy round iron weight.
-    # "body" = metal black, "trim" = gold accents.
-    from mathutils import Quaternion
+    # a gold pommel ring, a long chain of round links hanging in a loop, and a heavy round iron weight. "body" = metal black, "trim" = gold accents.
     _kusa_handle(w)
     _kusa_sickle(w)
-    points = kusa_chain_points()
-    for i, p in enumerate(points):
-        tangent = (points[min(i + 1, len(points) - 1)] - points[max(i - 1, 0)]).normalized()
-        q = Vector((1.0, 0.0, 0.0)).rotation_difference(tangent) @ Quaternion((1.0, 0.0, 0.0), math.radians(90.0 if i % 2 else 0.0))
-        w.link(p, 0.0145, 1.45, [math.degrees(a) for a in q.to_euler("XYZ")], slot="trim" if i % 4 == 3 else "body")
-    ball = points[-1] + Vector((0.004, 0.0, -0.06))
-    w.ball(ball, 0.06)  # the weight, a heavy black ball
-    w.disc(ball, 0.012, 0.061, slot="trim")  # with a gold band round its middle
+    for i in range(30):  # the chain: round links, alternately flat and edge-on, hanging in a loose loop from the pommel
+        t = i / 29.0
+        x = -0.135 + 0.72 * t
+        z = -0.012 - 0.16 * math.sin(t * math.pi * 0.9)
+        slope = math.degrees(math.atan2(-0.16 * math.pi * 0.9 * math.cos(t * math.pi * 0.9), 0.72))
+        w.link((x, 0, z), 0.0145, 1.45, (90.0 if i % 2 else 0.0, -slope, 0.0))
+    w.ball((0.6, 0, -0.105), 0.06)  # the weight, a heavy black ball
+    w.disc((0.6, 0, -0.105), 0.012, 0.061, slot="trim")  # with a gold band round its middle
+
 
 def flame_arm(w):
     w.cyl((0.15, 0, 0), 0.35, 0.05)  # the gauntlet
@@ -404,7 +371,7 @@ def main():
         w = Weapon(name)
         build(w)
         obj = w.join()
-        folder = folder_of(HERE, name)
+        folder = os.path.join(HERE, name)
         os.makedirs(folder, exist_ok=True)
         render_preview(obj, os.path.join(folder, name + ".png"))
         for image in list(bpy.data.images):  # the render leaves a "Render Result" image behind: not a texture

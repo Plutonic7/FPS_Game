@@ -244,8 +244,6 @@ private:
 	float LegsMantleAnimEndTime = 0.f;
 	bool bLegsSetUp = false;
 	bool bThirdPerson = false; // debug camera
-	bool bOrbiting = false;
-	FRotator OrbitOffset = FRotator::ZeroRotator; // camera spin on top of the aim, debug third person
 	float ShotoDrawEnd = 0.f;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedShotoDrawAnim;
 
@@ -298,10 +296,6 @@ public:
 
 	/** Returns the first person mesh **/
 	USkeletalMeshComponent* GetFirstPersonMesh() const { return FirstPersonMesh; }
-	/** Debug third person: hold the middle mouse button and move the mouse to spin the camera round your character (aim is untouched). */
-	void SetOrbiting(bool bOn) { bOrbiting = bOn && bThirdPerson; }
-	/** True while your own eyes are the camera: the first-person arms, weapon and effects draw only then (not in the F3 camera, where the full body shows). */
-	bool SeesFirstPerson() const { return IsLocallyControlled() && !bThirdPerson; }
 
 	/** Returns first person camera component **/
 	UCameraComponent* GetFirstPersonCameraComponent() const { return FirstPersonCameraComponent; }

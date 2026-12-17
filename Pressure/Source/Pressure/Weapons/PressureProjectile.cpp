@@ -14,7 +14,6 @@
 #include "Net/UnrealNetwork.h"
 #include "PressureCharacter.h"
 #include "PressureTracer.h"
-#include "Weapons/PressureArsenalComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -388,10 +387,6 @@ void APressureProjectile::Impact(AActor* Direct, const FHitResult& Hit)
 	{
 		AlreadyHit.Add(Direct);
 		Deal(Direct, GetActorForwardVector(), Point, true);
-	}
-	if (!Direct && Weapon == EPressureWeapon::Nailgun) // a nail that sticks in the level leaves a hole
-	{
-		if (const APressureCharacter* Shooter = Cast<APressureCharacter>(Source)) { if (UPressureArsenalComponent* Arsenal = Shooter->GetArsenal()) { Arsenal->ShowBulletHoles({ FVector_NetQuantize(Hit.ImpactPoint) }, { FVector_NetQuantizeNormal(Hit.ImpactNormal) }); } }
 	}
 	if (Weapon == EPressureWeapon::Axe && !bParried)
 	{
