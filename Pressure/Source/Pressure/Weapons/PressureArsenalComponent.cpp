@@ -1112,6 +1112,14 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			if (!Owner->IsDead()) { BodyMesh->SetCurl(Hand < 0 ? 0 : 1, FPressureArsenalRules::GripCurl(Switch.Weapon)); } // fingers closed round the handle
 			if (bCoin && !Owner->IsDead()) { BodyMesh->SetFlick(Hand < 0 ? 0 : 1, true); }
 			if (Switch.Weapon == EPressureWeapon::ChainWhip && !Owner->IsDead()) { BodyMesh->SetCurl(Hand < 0 ? 1 : 0, 0.6f); } // loosely round the coil
+			// The greatsword's vom Tag: both fists up in front of the right shoulder, the blade standing beside the head rather
+			// than in front of the face. Once it is drawn, and not while inspecting.
+			if (Switch.Weapon == EPressureWeapon::Greatsword && !Owner->IsDead() && Insp.Hand <= 0.01f && BodyMesh->Draw >= 1.f
+				&& BodyMesh->GetBoneIndex(TEXT("upperarm_r")) != INDEX_NONE)
+			{
+				const FRotator Facing(0.f, Owner->GetBaseAimRotation().Yaw, 0.f);
+				BodyMesh->Reach(1, BodyMesh->GetBoneLocation(TEXT("upperarm_r")) + Facing.RotateVector(FVector(26.f, 2.f, -14.f)));
+			}
 			if (Hand == 0 && !Owner->IsDead() && Insp.Hand <= 0.01f) // two-handed: the left fist on the weapon too
 			{
 				BodyMesh->Reach(0, BodyBlock->GetComponentTransform().TransformPosition(FPressureArsenalRules::SupportPoint(Switch.Weapon)));
@@ -1194,14 +1202,79 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		const bool bInsp = Switch.Weapon == EPressureWeapon::ChainWhip && InspectWeapon == Switch.Weapon && Owner->SeesFirstPerson() && !Owner->IsDead()
 			&& InspAge >= 0.f && InspAge < 1.f && InspectBall && !InspectBall->bHiddenInGame;
 		const bool bThrow = bInsp || (Switch.Weapon == EPressureWeapon::ChainWhip && Owner->SeesFirstPerson() && !Owner->IsDead() && A >= 0.f && A < 1.f);
-		if (bThrow != bKusaThrown)
+		// At rest in your own view the kusarigama is held like the real weapon (2026-12-17): the sickle upright in the right fist, its
+		// blade on top pointing forward, and the chain running from the butt of the handle down to the left hand held low, the weight
+		// hanging under it. The full model's coil sits beside the blade, so this pose is put together from the separate handle,
+		// sickle head, chain links and ball the throw uses. A click goes straight into the throw.
+		const bool bRest = Switch.Weapon == EPressureWeapon::ChainWhip && Owner->SeesFirstPerson() && !Owner->IsDead() && !bThrow
+			&& !(InspectWeapon == Switch.Weapon && InspAge >= 0.f && InspAge < 1.f);
+		const bool bHandleOnly = bThrow || bRest;
+		if (bHandleOnly != bKusaThrown)
 		{
-			bKusaThrown = bThrow;
-			if (UStaticMesh* Mesh = bThrow ? HandleMesh.Get() : FullKusaMesh.Get(); Mesh && (bThrow || Switch.Weapon == EPressureWeapon::ChainWhip)) { ViewBlock->SetStaticMesh(Mesh); }
+			bKusaThrown = bHandleOnly;
+			if (UStaticMesh* Mesh = bHandleOnly ? HandleMesh.Get() : FullKusaMesh.Get(); Mesh && (bHandleOnly || Switch.Weapon == EPressureWeapon::ChainWhip)) { ViewBlock->SetStaticMesh(Mesh); }
 		}
-		SickleView->SetHiddenInGame(!bThrow || bInsp); // an inspect tosses the black ball, not the sickle
-		ChainView->SetHiddenInGame(!bThrow);
-		ChainGold->SetHiddenInGame(!bThrow);
+		if (bRest != bKusaRestLook) // the sickle glows gold only in flight
+		{
+			bKusaRestLook = bRest;
+			if (bRest) { SickleView->EmptyOverrideMaterials(); }
+			else if (UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Weapons/Materials/MI_Weapon_GoldGlow")))
+			{
+				for (int32 i = 0; i < SickleView->GetNumMaterials(); ++i) { SickleView->SetMaterial(i, Glow); }
+			}
+		}
+		SickleView->SetHiddenInGame(!((bThrow && !bInsp) || bRest)); // an inspect tosses the black ball, not the sickle
+		ChainView->SetHiddenInGame(!bHandleOnly);
+		ChainGold->SetHiddenInGame(!bHandleOnly);
+		if (bRest)
+		{
+			// The view block was framed for the whole model; keep its sway, pullout and kick (its offset from that framing) and
+			// stand it up from there: handle near upright, the sickle's blade forward and turned a little in so its curve shows.
+			const FVector Base = FVector(55.f, 20.f, -18.f); // where the framing above puts the kusarigama at rest
+			const FVector Fist = R::KusaRestFist() + (ViewBlock->GetRelativeLocation() - Base);
+			const FQuat Q = ViewBlock->GetRelativeRotation().Quaternion() * R::KusaRestTurn().Quaternion();
+			const FVector S = ViewBlock->GetRelativeScale3D();
+			const FVector Origin = Fist - Q.RotateVector(R::GripPoint(EPressureWeapon::ChainWhip) * S);
+			ViewBlock->SetRelativeLocationAndRotation(Origin, Q);
+			SickleView->SetRelativeLocationAndRotation(Origin + Q.RotateVector(R::KusaSickleSeat() * S), Q);
+			SickleView->SetRelativeScale3D(S);
+			// The chain: from the pommel, sagging, to the left fist; then hanging straight down to the ball.
+			const FVector Pommel = Origin + Q.RotateVector(R::KusaPommel() * S);
+			const FVector Left = R::KusaRestChainHand() + (Fist - R::KusaRestFist()) * 0.5f; // the left hand follows the sway at half strength
+			const FVector Ball = Left - FVector(0.f, 0.f, R::KusaRestHang);
+			TArray<FTransform> Chain, Gold;
+			int32 N = 0;
+			auto Run = [&](const FVector& From, const FVector& To, float Sag)
+			{
+				const float Len = (To - From).Size() + (Sag > 0.f ? 2.667f * Sag * Sag / FMath::Max((To - From).Size(), 1.f) : 0.f);
+				const int32 Links = FMath::Clamp(FMath::CeilToInt(Len / (4.f * S.X)), 1, 60);
+				auto On = [&](float T) { return FMath::Lerp(From, To, T) - FVector::UpVector * Sag * 4.f * T * (1.f - T); };
+				for (int32 i = 0; i < Links; ++i, ++N)
+				{
+					const float T = (i + 0.5f) / Links;
+					const FVector Along = (On(T + 0.5f / Links) - On(T - 0.5f / Links)).GetSafeNormal();
+					(N % 4 == 3 ? Gold : Chain).Add(FTransform(FRotationMatrix::MakeFromX(Along).ToQuat() * FQuat(FVector::XAxisVector, (N % 2) * HALF_PI), On(T), S));
+				}
+			};
+			Run(Pommel, Left, 5.f);
+			Run(Left, Ball + FVector(0.f, 0.f, 6.f * S.Z), 0.f);
+			ChainView->ClearInstances();
+			ChainView->AddInstances(Chain, false);
+			ChainGold->ClearInstances();
+			ChainGold->AddInstances(Gold, false);
+			if (InspectBall)
+			{
+				InspectBall->SetRelativeLocation(Ball);
+				InspectBall->SetHiddenInGame(false);
+			}
+			if (UPressureViewArms* Arms = Cast<UPressureViewArms>(Owner->GetFirstPersonMesh()))
+			{
+				const FTransform CamToWorld = Owner->GetFirstPersonCameraComponent()->GetComponentTransform();
+				Arms->Reach(1, CamToWorld.TransformPosition(Fist));
+				Arms->Reach(0, CamToWorld.TransformPosition(Left));
+				Arms->SetCurl(0, 0.8f); // the chain loosely in the left fist
+			}
+		}
 		if (bThrow)
 		{
 			const float Out = FMath::SmoothStep(0.f, 1.f, A / 0.45f);

@@ -327,6 +327,14 @@ struct PRESSURE_API FPressureArsenalRules
 	enum { KusaConnector = 8, KusaCoil = 16, KusaHang = 6 };
 	static_assert(KusaConnector + KusaCoil + KusaHang == 30, "the kusarigama chain is 30 links");
 	static FVector KusaPommel() { return FVector(-13.5f, 0.f, -1.2f); }
+	/** The kusarigama at rest in your view (2026-12-17), put together from its pieces: where the right fist is (camera space), how the
+	 *  weapon stands in it (handle near upright, the sickle blade forward and turned a little in), where the sickle head sits on the
+	 *  handle (mesh space, from the full model), the left fist holding the chain low, and how far the ball hangs under it. */
+	static FVector KusaRestFist() { return FVector(52.f, 20.f, -19.f); }
+	static FRotator KusaRestTurn() { return FRotator(80.f, -25.f, 180.f); }
+	static FVector KusaSickleSeat() { return FVector(26.f, -6.1f, 0.f); } // beside the handle's end cap, as in the full model
+	static FVector KusaRestChainHand() { return FVector(46.f, 2.f, -16.f); }
+	static constexpr float KusaRestHang = 9.f;
 	static FVector KusaCoilCentre() { return FVector(20.f, -8.f, -7.f); }
 	static FVector KusaCoilLink(int32 K)
 	{

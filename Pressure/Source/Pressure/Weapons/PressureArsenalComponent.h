@@ -259,6 +259,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> HandleMesh;           // the kusarigama's handle alone, in your hand while the sickle flies
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> FullKusaMesh;
 	bool bKusaThrown = false;
+	bool bKusaRestLook = false; // the sickle head shown at rest in your view (its own materials, not the flight glow)
 	float ThrowDist = 500.f;                                           // how far the sickle goes (cm): a wall or 5 m, whichever is first
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotoView;   // the katana swung by V
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotoHand;   // the left hand and forearm holding it
