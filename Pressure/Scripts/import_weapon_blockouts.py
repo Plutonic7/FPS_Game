@@ -1,16 +1,24 @@
 """
-Imports the rough weapon blockouts (ArtSource/Weapons/<Name>/SM_<Name>_Rough.fbx, from build_weapon_blockouts.py) into
-/Game/Pressure/Arsenal/<Name>/SM_<Name>_Rough with the gunmetal / orange weapon materials. The game shows them in your hand
-(and on other players) in place of the placeholder cubes. The Grapple uses its existing SM_Grapple_L1.
+Imports the weapon models into /Game/Pressure/Arsenal/<Name>/SM_<Name>_Rough. The game shows them in your hand (and on other
+players) in place of the placeholder cubes. The Grapple uses its existing SM_Grapple_L1.
+
+Two art sets (2026-12-17), chosen with PRESSURE_ART_STYLE:
+  AshenForge (the default): the darker Ashen Forge arsenal, ArtSource/Styled/AshenForge/<Name>/<Name>.fbx, with material
+    instances MI_AF_<Slot> built from ArtSource/Styled/AshenForge/palette.json (blackened iron, copper, ember seams).
+  Blockout: the rough blockouts, ArtSource/Weapons/<Name>/SM_<Name>_Rough.fbx, with the gunmetal / orange weapon materials.
+Both land on the same asset names, so the game code does not change.
 
 Run with the editor closed:
   UnrealEditor-Cmd.exe Pressure.uproject -run=pythonscript -script=<this file> -unattended -nullrhi
 """
+import json
 import os
 
 import unreal
 
 ART = os.path.join(unreal.Paths.project_dir(), "ArtSource", "Weapons")
+STYLE = os.environ.get("PRESSURE_ART_STYLE", "AshenForge")
+STYLED = os.path.join(unreal.Paths.project_dir(), "ArtSource", "Styled", STYLE)
 DEST_ROOT = "/Game/Pressure/Arsenal"
 NAMES = ("AssaultRifle", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "RocketArm", "Railcannon", "Knives", "ChainWhip",
          "FlameArm", "Axe", "Coin", "Greatsword", "Shoto", "ShotoSheath", "LeftHand", "KusaHandle", "KusaSickle", "KusaBall", "KusaLink", "KusaLinkGold",
@@ -90,7 +98,61 @@ def kusarigama_materials():
     return out
 
 
+def srgb_to_linear(hex_colour):
+    out = []
+    for i in (1, 3, 5):
+        c = int(hex_colour[i:i + 2], 16) / 255.0
+        out.append(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+    return out
+
+
+def styled_materials():
+    """One instance of the weapon master material per palette slot (AF_Iron, AF_Copper, ...), keyed by lower-case slot name."""
+    with open(os.path.join(STYLED, "palette.json"), encoding="utf-8-sig") as f:
+        palette = json.load(f)
+    base = unreal.load_asset("/Game/Pressure/Weapons/Materials/M_Weapon_Base")
+    mat_dir = "/Game/Pressure/Weapons/Materials/" + STYLE
+    mel = unreal.MaterialEditingLibrary
+    out = {}
+    for slot, p in palette.items():
+        name = "MI_" + slot
+        path = mat_dir + "/" + name
+        mi = unreal.load_asset(path) if eal.does_asset_exist(path) else asset_tools.create_asset(
+            name, mat_dir, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        mel.set_material_instance_parent(mi, base)
+        glows = p["emissive_strength"] > 0
+        # The master material glows in its own Colour, so a glowing slot takes its emissive colour.
+        mel.set_material_instance_vector_parameter_value(mi, "Colour", unreal.LinearColor(*srgb_to_linear(p["emissive_color"] if glows else p["base_color"]), 1.0))
+        mel.set_material_instance_scalar_parameter_value(mi, "Metallic", p["metallic"])
+        mel.set_material_instance_scalar_parameter_value(mi, "Roughness", p["roughness"])
+        mel.set_material_instance_scalar_parameter_value(mi, "GlowStrength", p["emissive_strength"])
+        eal.save_loaded_asset(mi)
+        out[slot.lower()] = mi
+    return out
+
+
+def main_styled():
+    slots = styled_materials()
+    only = {s for s in os.environ.get("PRESSURE_BLOCKOUT_ONLY", "").split(",") if s}
+    for item in NAMES:
+        if only and item not in only:
+            continue
+        name = "SM_{}_Rough".format(item)  # the name the game loads, whichever art set
+        mesh = import_mesh(os.path.join(STYLED, item, item + ".fbx"), "{}/{}".format(DEST_ROOT, item), name)
+        for i, slot in enumerate(mesh.get_editor_property("static_materials")):
+            key = str(slot.get_editor_property("material_slot_name")).lower()
+            match = next((k for k in slots if key.startswith(k)), None)
+            if match is None:
+                raise RuntimeError("{}: material slot {} is not in palette.json".format(item, key))
+            mesh.set_material(i, slots[match])
+        eal.save_loaded_asset(mesh)
+        unreal.log_warning("{} imported {}/{}/{}".format(STYLE.upper(), DEST_ROOT, item, name))
+
+
 def main():
+    if STYLE != "Blockout":
+        main_styled()
+        return
     body = unreal.load_asset("/Game/Pressure/Weapons/Materials/MI_Weapon_Body")
     trim = unreal.load_asset("/Game/Pressure/Weapons/Materials/MI_Weapon_Trim")
     by_slot = {"body": body, "trim": trim}

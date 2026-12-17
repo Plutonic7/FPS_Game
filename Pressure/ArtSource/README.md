@@ -17,7 +17,7 @@ One folder for every weapon in the game (the names are the `EPressureWeapon` val
 | `Grapple` | the wrist launcher, three levels (`SM_Grapple_L1` to `L3`) | none |
 
 - Rebuild the rough weapons with `blender -b --factory-startup --python ArtSource/Weapons/build_weapon_blockouts.py`. To rebuild a subset, list each weapon and part explicitly, e.g. `PRESSURE_BLOCKOUT_ONLY=StakeGun,Stake`. The Grapple comes from `build_weapons.py`. **Running a script overwrites the `.blend`, so keep hand edits in a copy or stop using the script for that weapon.**
-- Bring a model into Unreal: `Scripts/import_weapon_blockouts.py` (and `Scripts/import_weapon_assets.py` for the Grapple).
+- Bring a model into Unreal: `Scripts/import_weapon_blockouts.py` (and `Scripts/import_weapon_assets.py` for the Grapple). It imports the darker Ashen Forge set from `Styled/AshenForge` by default. To import these rough blockouts instead, set `PRESSURE_ART_STYLE=Blockout`.
 - Checks: `Weapons/tests/`.
 
 ## Characters: `Characters/`

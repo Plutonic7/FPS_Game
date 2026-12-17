@@ -12,8 +12,9 @@ SWATCHES = {
     "AshenForge":     "514644 985039 B19681 211D25 682B20 FF3302 FF9F18 39262A",
     "BloodPixel":     "EA263B FFE136 FFF0D7 202139 49466B 00ECFF CBFFFF 2A2540",
     "FleshAndIron":   "392736 DDC298 A19B9B 17121B 982031 FF153F FF8551 591121",
+    "AshenForgeDark": "393130 693F31 7D6A5B 1C1920 50251D FF3302 FF9F18 302125",
 }
-G, A, P, F = SWATCHES
+G, A, P, F, D = SWATCHES
 SIDES = (-1, 1)
 
 
@@ -64,13 +65,16 @@ def material(key, label, h, metal, rough, emission=0, wear=0):
 
 
 def palette():
-    shell, trim, edge, dark, sub, glow, hot, grip = SWATCHES[style].split()
+    shell, trim, edge, dark, sub, glow, hot, grip = SWATCHES[D if forged_dark else style].split()
     w = {G:.38, A:.65, F:.47, P:0}[style]
     material("shell", {G:"Blued steel", A:"Clinker", F:"Black iron", P:"Signal enamel"}[style],
              shell, .22 if style == P else .67, .43, wear=w)
     material("trim", {G:"Antique gilt", A:"Hammered copper", P:"Safety yellow", F:"Ivory"}[style],
              trim, .12 if style in (P,F) else .76, .34, wear=w)
     material("edge", "Honed", edge, .25 if style == P else .76, .29, wear=w*.56)
+    if forged_dark:
+        material("steel", "Bare steel", "424854", .81, .39, wear=.39)
+        material("glint", "Fresh grind", "D1DAE3", .68, .27, wear=.23)
     material("dark", "Parkerized", dark, .48, .48, wear=w*.65)
     material("grip", "Binding", grip, .06, .61, wear=w)
     material("glow", "Charge", glow, .15, .25, 2.45 if style in (F,A) else 3.1)
@@ -234,8 +238,12 @@ def crest(x,y,z,r):
     elif style == A:
         pin(x,y,z,.66*r,"glow",.032,8)
         pin(x,y+.03*s,z,.54*r,"dark",.06,6)
-        line([(x+i*r,y0*r+z) for i,y0 in [(-.32,.11),(0,-.27),(.32,.27),(-.32,.11)]],
-             y+.07*s,.048*r,"hot")
+        if forged_dark:
+            line([(x+i*r,z+j*r) for i,j in [(-.31,.22),(0,-.31),(.31,.22)]],
+                 y+.07*s,.093*r,"hot")
+        else:
+            line([(x+i*r,y0*r+z) for i,y0 in [(-.32,.11),(0,-.27),(.32,.27),(-.32,.11)]],
+                 y+.07*s,.048*r,"hot")
     elif style == P:
         pin(x,y,z,.71*r,"shell",.04,8)
         for k in (1,-1):
@@ -272,6 +280,19 @@ def panel(x,y,z,w,h):
             lancet(x+w*((i+.5)/count-.5),y,z-h*.46,w/count*.86,h*.9)
         for j in SIDES:
             line([(x-w/2,z+j*h*.53),(x+w/2,z+j*h*.53)],y,.025)
+    elif forged_dark:
+        # Solid, mitred cuts with open counters. Keep the gutters at small sizes.
+        marks = [
+            [(-.42,.36),(-.16,.36),(0,.08),(.16,.36),(.42,.36),(.12,-.08),
+             (.12,-.36),(-.12,-.36),(-.12,-.08)],
+            [(.04,.37),(.38,.37),(.03,.07),(.37,.07),(-.14,-.38),(-.36,-.38),
+             (-.06,-.09),(-.38,-.09)],
+            [(-.41,-.36),(-.1,.36),(.1,.36),(.41,-.36),(.15,-.36),(0,.025),(-.15,-.36)]]
+        for i, mark in enumerate(marks):
+            u = x+w*(i-1)/3
+            for scale,offset,key in [(1.15,0,"dark"),(1,.014,"glow")]:
+                plate([(u+a*w/3*scale,z+b*min(h,w*.55)*scale) for a,b in mark],
+                      .026,key,y+s*offset,.004,"Furnace mark")
     elif style==A:
         for i in range(3):
             u = x+w*(i-1)/3
@@ -381,8 +402,9 @@ def cleaver():
                 plate([(x,z),(x+.67,z+.035),(x+.82,-.09),(x+.4,-.31-(i%2)*.21),(x+.15,-.12)],
                       .115,"shell",s*.185,.042,"Scale")
                 a = [(x+.015,z),(x+.16+(i%2)*.12,.2),(x+.11+i*.02,-.042),(x+.4,-.33-(i%2)*.21),(x+.32,[-.37,-.56,-.55,-.64,-.46][i])]
-                line(a,s*.246,.024,"glow")
-                line([a[2],(x+.34,.03+i*.013),(x+.55,.47-(i%3)*.16)],s*.248,.014,"hot")
+                line(a,s*.246,.032 if forged_dark else .024,"glow")
+                line([a[2],(x+.34,.03+i*.013),(x+.55,.47-(i%3)*.16)],s*.248,
+                     .022 if forged_dark else .014,"hot")
                 pin(x+.4,.25*s,z-.18,.068,"trim",n=6)
         elif style==P:
             box(2.29,.173*s,.21,3.68,.072,.81,"dark")
@@ -485,6 +507,10 @@ def frame(scene, weapon, side):
     ob.location = direction*dist
     view = rot.inverted()
     coords = []
+    if forged_dark and weapon == "StakeGun" and not side:
+        # Keep the same crop as AshenForge after shortening the lower guide.
+        x,y,z = view @ V((3.13,-.44,-.46))
+        coords.append((x*dist/(dist-z), y*dist/(dist-z)))
     for obj in scene.objects:
         if obj.type not in ("MESH","CURVE") or obj.name=="Sweep":
             continue
@@ -505,10 +531,11 @@ def frame(scene, weapon, side):
 
 
 def build(foundry, builder):
-    global style, mats
-    style, mats = foundry, {}
+    global style, mats, forged_dark
+    forged_dark = foundry == D
+    style, mats = A if forged_dark else foundry, {}
     weapon = {"cleaver":"TrickCleaver", "stake":"StakeGun", "orb":"ReactorOrb"}[builder.__name__]
-    print(f"Building {style}/{weapon}",flush=True)
+    print(f"Building {foundry}/{weapon}",flush=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version = 0
     bpy.context.preferences.filepaths.file_preview_type = "NONE"
@@ -520,7 +547,7 @@ def build(foundry, builder):
     stage(scene)
     hero, profile = [frame(scene,weapon,side) for side in (False,True)]
     scene.camera = hero
-    folder = ROOT/style
+    folder = ROOT/foundry
     folder.mkdir(exist_ok=True)
     scene.render.filepath = "//"+weapon+".png"
     for area in bpy.context.screen.areas:
@@ -629,7 +656,8 @@ def stake():
     elif style == A:
         crown(1.54,.64,1.07,.49,.26)
         for s in SIDES:
-            plate([(2.12,.27),(2.5,.19),(3.13,-.46),(2.39,-.26)],.16,"trim",s*.36)
+            toe = (2.76,-.38) if forged_dark else (3.13,-.46)
+            plate([(2.12,.27),(2.5,.19),toe,(2.39,-.26)],.16,"trim",s*.36)
     elif style == P:
         box(1.75,0,.804,1.63,.55,.22,"shell")
         for i in range(3):
@@ -645,16 +673,23 @@ def stake():
     section("04 | Captive stake")
     axle(3.05,.39,1.02,.143,"edge",n=8)
     for i in range(4):
-        axle(2.79+i*.105,.39,.059,.163,"trim")
+        axle(2.79+i*.105,.39,.059,.163,"glow" if forged_dark and i==1 else "trim")
     # Four ridges meet at the point, with returning flukes on two sides.
-    shaft((3.33,0,.39),(4.8,0,.39),.295,"edge",.004,n=4,b=.004)
+    shaft((3.33,0,.39),(4.8,0,.39),.295,"steel" if forged_dark else "edge",.004,n=4,b=.004)
     for j in SIDES:
+        if forged_dark:
+            def fluke(points,depth,key):
+                plate([(x,.39+j*z) for x,z in points],depth,key,b=.006,name="Barb")
+            # Leave the last facet to the tapered shaft so the tip stays sharp.
+            fluke([(3.02,.61),(3.54,.4),(4.55,.065),(3.56,.03),(3.32,.165)],.18,"steel")
+            fluke([(3.02,.61),(3.54,.4),(4.55,.065),(3.58,.294),(3.145,.48)],.19,"glint")
+            continue
         barbs = [(3.03,.39+j*.54),(3.99,.39+j*.14),(3.52,.39),(3.31,.39+j*.193)]
         plate(barbs,.129,"trim",b=.018,name="Barb")
         if style in (A,F):
             plate([(3.51,.39+j*.35),(4.42,.39+j*.071),(3.88,.39)],.077,"shell")
     axle(3.34,.39,.138,.25,"dark")
-    axle(3.426,.39,.071,.265,"glow")
+    axle(3.426,.39,.071,.265,"dark" if forged_dark else "glow")
 
 
 def orb():
@@ -669,7 +704,7 @@ def orb():
     for s in SIDES:
         plate([(-3.68,.53),(-3.12,.964),(-1.95,.964),(-1.34,.54),(-1.37,-.17),
                (-1.8,-.57),(-3.24,-.57),(-3.68,-.11)],.177,"shell",s*.7,.062)
-        panel(-2.69,s*.8,.215,1.32,1.06)
+        panel(-2.76 if forged_dark else -2.69,s*.8,.215,1.32,1.06)
         crest(-1.67,s*.8,.2,.404)
         line([(-3.4,-.23),(-3.18,-.452),(-2.1,-.452)],s*.803,.034,"trim")
         if style==A:
