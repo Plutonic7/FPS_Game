@@ -21,7 +21,7 @@ COLOURS = {"body": (0.09, 0.10, 0.11, 1.0), "trim": (0.85, 0.36, 0.08, 1.0)}  # 
 
 
 PARENT = {"KusaHandle": "ChainWhip", "KusaSickle": "ChainWhip", "KusaBall": "ChainWhip", "KusaLink": "ChainWhip", "KusaLinkGold": "ChainWhip",
-          "ShotoSheath": "Shoto", "LeftHand": "Shoto", "GrenadeShell": "GrenadeLauncher", "Stake": "StakeGun",
+          "ShotoSheath": "Shoto", "GrenadeShell": "GrenadeLauncher", "Stake": "StakeGun",
           "ReactorCore": "ReactorOrb", "TrickCleaverLong": "TrickCleaver"}  # a weapon's extra parts live in <Weapon>/Parts/<Part>/
 
 
@@ -531,20 +531,10 @@ def shoto_sheath(w):
     w.box((x + 0.02, 0, z - 0.004), (0.045, 0.022, 0.05), rot=(0, bend, 0), slot="trim")  # the tip cap
 
 
-def left_hand(w):
-    # The Shoto's drawing hand (first person): a fist at the origin gripping along X, the forearm trailing back along -X.
-    w.box((0.0, 0, 0), (0.1, 0.085, 0.09))  # the fist
-    w.box((0.045, 0, 0.034), (0.03, 0.09, 0.028), slot="trim")  # the knuckle plate
-    w.box((0.01, 0.048, 0.03), (0.05, 0.022, 0.03))  # the thumb
-    w.box((-0.07, 0, 0), (0.03, 0.095, 0.1), slot="trim")  # the cuff
-    w.box((-0.25, 0, 0), (0.34, 0.075, 0.085))  # the forearm sleeve
-    w.box((-0.25, 0, 0.0), (0.34, 0.078, 0.01), slot="trim")  # a red seam down it
-
-
 WEAPONS = {
     "AssaultRifle": assault_rifle, "HandCannon": hand_cannon, "Shotgun": shotgun, "SuperShotgun": super_shotgun, "Nailgun": nailgun,
     "RocketArm": rocket_arm, "Railcannon": railcannon, "Knives": knives, "ChainWhip": chain_whip, "KusaHandle": kusa_handle, "KusaSickle": kusa_sickle, "KusaBall": kusa_ball, "KusaLink": kusa_link, "KusaLinkGold": kusa_link_gold, "FlameArm": flame_arm,
-    "Axe": axe, "Coin": coin, "Greatsword": greatsword, "Shoto": shoto, "ShotoSheath": shoto_sheath, "LeftHand": left_hand,
+    "Axe": axe, "Coin": coin, "Greatsword": greatsword, "Shoto": shoto, "ShotoSheath": shoto_sheath,
     "LightningGun": lightning_gun,
     "GrenadeLauncher": grenade_launcher, "GrenadeShell": grenade_shell, "StakeGun": stake_gun, "Stake": stake,
     "ReactorOrb": reactor_orb, "ReactorCore": reactor_core, "TrickCleaver": trick_cleaver, "TrickCleaverLong": trick_cleaver_long,

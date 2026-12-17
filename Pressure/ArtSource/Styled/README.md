@@ -1,6 +1,6 @@
 ﻿# Pressure | AshenForgeDark arsenal
 
-The [AshenForge folder](AshenForge/) contains 19 weapons and 11 parts in the darker [Ashen Forge style](../StylePrototypes/README.md). Each model has its own folder with a Blender scene, a static FBX and a 384 × 384 preview. The previews use the saved blockout cameras and Cycles studio lighting. Small pieces such as the chain links keep their original framing.
+The [AshenForge folder](AshenForge/) contains 19 weapons and 10 parts in the darker [Ashen Forge style](../StylePrototypes/README.md). Each model has its own folder with a Blender scene, a static FBX and a 384 × 384 preview. The previews use the saved blockout cameras and Cycles studio lighting. Small pieces such as the chain links keep their original framing.
 
 | [TrickCleaver](AshenForge/TrickCleaver/) | [StakeGun](AshenForge/StakeGun/) | [ReactorOrb](AshenForge/ReactorOrb/) |
 | --- | --- | --- |
@@ -57,4 +57,4 @@ Use [palette.json](AshenForge/palette.json) for the six shared slots in the orde
 [TrickCleaver](AshenForge/TrickCleaver/TrickCleaver_preview.png) · [Axe](AshenForge/Axe/Axe_preview.png) · [Greatsword](AshenForge/Greatsword/Greatsword_preview.png) · [Knives](AshenForge/Knives/Knives_preview.png) · [Shoto](AshenForge/Shoto/Shoto_preview.png) · [ChainWhip](AshenForge/ChainWhip/ChainWhip_preview.png) · [Coin](AshenForge/Coin/Coin_preview.png)
 
 **Parts and alternate forms**  
-[GrenadeShell](AshenForge/GrenadeShell/GrenadeShell_preview.png) · [Stake](AshenForge/Stake/Stake_preview.png) · [ReactorCore](AshenForge/ReactorCore/ReactorCore_preview.png) · [TrickCleaverLong](AshenForge/TrickCleaverLong/TrickCleaverLong_preview.png) · [ShotoSheath](AshenForge/ShotoSheath/ShotoSheath_preview.png) · [LeftHand](AshenForge/LeftHand/LeftHand_preview.png) · [KusaHandle](AshenForge/KusaHandle/KusaHandle_preview.png) · [KusaSickle](AshenForge/KusaSickle/KusaSickle_preview.png) · [KusaBall](AshenForge/KusaBall/KusaBall_preview.png) · [KusaLink](AshenForge/KusaLink/KusaLink_preview.png) · [KusaLinkGold](AshenForge/KusaLinkGold/KusaLinkGold_preview.png)
+[GrenadeShell](AshenForge/GrenadeShell/GrenadeShell_preview.png) · [Stake](AshenForge/Stake/Stake_preview.png) · [ReactorCore](AshenForge/ReactorCore/ReactorCore_preview.png) · [TrickCleaverLong](AshenForge/TrickCleaverLong/TrickCleaverLong_preview.png) · [ShotoSheath](AshenForge/ShotoSheath/ShotoSheath_preview.png) · [KusaHandle](AshenForge/KusaHandle/KusaHandle_preview.png) · [KusaSickle](AshenForge/KusaSickle/KusaSickle_preview.png) · [KusaBall](AshenForge/KusaBall/KusaBall_preview.png) · [KusaLink](AshenForge/KusaLink/KusaLink_preview.png) · [KusaLinkGold](AshenForge/KusaLinkGold/KusaLinkGold_preview.png)

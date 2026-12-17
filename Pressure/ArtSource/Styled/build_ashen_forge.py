@@ -105,7 +105,6 @@ ROLES = {
     "Axe": {0: GRIP},
     "Greatsword": {1: EDGE, 3: GRIP},
     "Shoto": {**{i: EDGE for i in range(1, 13, 2)}, 12: EDGE, 14: GRIP},
-    "LeftHand": {0: GRIP, 2: GRIP, 4: GRIP, 5: EMBER},
     "LightningGun": {0: GRIP, 14: RUNE, **{i: EDGE for i in (17,20,23,26)}},
     "GrenadeLauncher": {0: GRIP, 23: GRIP},
     "GrenadeShell": {2: EMBER},
@@ -603,23 +602,6 @@ def blades(name, d):
                 d.line([(-49,14),(-12,14),(9,-8),(30,14),(49,14)],10.4,4,EMBER,1)
                 d.pin(8,10.8,10,4,COPPER,6,1)
         d.frame = Matrix.Identity(4)
-    elif name == "LeftHand":
-        for i in range(4):
-            x = -410+i*76
-            d.plate([(x,-34),(x+66,-34),(x+88,0),(x+66,34),(x,34),(x+15,0)],
-                    41,IRON,5,COPPER)
-            d.line([(x+29,-31),(x+49,0),(x+29,31)],42,5,EMBER,2)
-            d.pin(x+16,43,21,5,EDGE,6,3)
-        d.seal(-70,48,0,19)
-        for i in range(4):
-            x = -46+i*23
-            d.plate([(x,-34),(x+20,-34),(x+20,23),(x+6,36),(x,29)],44,IRON,3,EDGE)
-            d.pin(x+10,45,-16,6,COPPER,6,2)
-            d.line([(x+4,6),(x+16,12)],45,4,EMBER,2)
-            d.frame = Matrix.Rotation(radians(90),4,'X')
-            d.plate([(x,-36),(x+19,-36),(x+19,26),(x+10,35),(x,29)],46,IRON,4,EDGE)
-            d.line([(x+4,-32),(x+4,27)],46.6,3,EDGE,2)
-            d.frame = Matrix.Identity(4)
 
 
 def studio(scene):
