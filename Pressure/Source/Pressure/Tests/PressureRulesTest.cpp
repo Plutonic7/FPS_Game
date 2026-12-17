@@ -524,6 +524,23 @@ bool FRulesNewArsenalWords::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesRifleGuarantee, "Pressure.Combo.RifleBulletsWeighTheGuarantee", RulesFlags)
+bool FRulesRifleGuarantee::RunTest(const FString&)
+{
+	// 2026-12-17: the landed-hit rank guarantee counts rifle bullets by their combo weight, so two seconds of rifle fire
+	// (17 bullets) no longer promise S. Every other weapon still counts one hit as one.
+	FPressureComboState Rifle = RulesAtC();
+	for (int32 i = 0; i < 17; ++i) { Rifle.Hit(RulesHit(EW::AssaultRifle)); }
+	TestEqual(TEXT("17 rifle bullets"), Rifle.Hits, 17);
+	TestEqual(TEXT("weigh about 6 hits"), Rifle.MarkHits, 17.f * FPressureArsenalRules::Spec(EW::AssaultRifle).ComboScale, 0.01f);
+	TestTrue(TEXT("which promise no more than B"), FPressureRules::MarkRank(1, FMath::FloorToInt(Rifle.MarkHits)) <= 2);
+	FPressureComboState Shotgun = RulesAtC();
+	for (int32 i = 0; i < 6; ++i) { Shotgun.Hit(RulesHit(EW::Shotgun)); }
+	TestEqual(TEXT("a shotgun blast is a whole hit"), Shotgun.MarkHits, 6.f, 0.001f);
+	TestTrue(TEXT("6 of them still promise B"), Shotgun.Rank >= 2);
+	return true;
+}
+
 #endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesSPayoff, "Pressure.Combo.SWordFollowsMostUsedAtA", RulesFlags)

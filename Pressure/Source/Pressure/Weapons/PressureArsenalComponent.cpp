@@ -30,6 +30,7 @@
 #include "PressureCameraManager.h"
 #include "PressureShake.h"
 #include "PressureTracer.h"
+#include "Components/PointLightComponent.h"
 #include "TimerManager.h"
 #include "Weapons/PressureArsenalSockets.h"
 #include "Weapons/PressureBlood.h"
@@ -375,10 +376,12 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 		FireVariant = bCleaverLong ? FPressureArsenalRules::CleaverLong : FPressureArsenalRules::CleaverShort;
 	}
 	// Your own shot kicks your view (a held weapon only up to its cap, so holding the trigger never builds a huge shake).
-	if (const APressureCharacter* Shooter = Character(); Shooter && Shooter->IsLocallyControlled())
+	if (APressureCharacter* Shooter = Character(); Shooter && Shooter->IsLocallyControlled())
 	{
 		APressureCameraManager::ShakePawn(Shooter, FPressureShakeRules::FireTrauma(W), FPressureShakeRules::HeldCap(W));
+		Shooter->AddFOVPunch(FPressureShakeRules::FirePunch(W)); // heavy shots punch the view out for a moment
 	}
+	FlashMuzzle(W);
 	{
 		struct FFireSound { const TCHAR* Name; float Pitch; };
 		static const FFireSound Sounds[] = { {TEXT("S_Shot"), 1.15f}, {TEXT("S_Shot"), 0.75f}, {TEXT("S_Blast"), 1.f}, {TEXT("S_Blast"), 0.75f}, {TEXT("S_Shot"), 1.5f}, {TEXT("S_Blast"), 0.6f},
@@ -905,6 +908,13 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		RegenAt = Now + FPressureArsenalRules::ChargeRegenTime;
 	}
 	if (Now < HitStopUntil) { FireSwingStart += DeltaTime; } // a landed hit freezes the swing for a moment
+	if (MuzzleLight && MuzzleLight->IsVisible())
+	{
+		const float FlashAge = (Now - MuzzleFlashStart) / FPressureShakeRules::MuzzleFlashTime;
+		const UPressureGameUserSettings* FlashSettings = UPressureGameUserSettings::Get();
+		if (FlashAge >= 1.f) { MuzzleLight->SetVisibility(false); }
+		else { MuzzleLight->SetIntensity(9000.f * MuzzleStrength * (1.f - FlashAge) * (FlashSettings && FlashSettings->bReduceMotion ? 0.3f : 1.f)); } // Reduce motion: dimmer flashes
+	}
 	// The Shoto is its own weapon: your held weapon drops away, the blade is drawn from the hip, cuts, and goes back in the hip,
 	// then the weapon returns. The HUD's green slash starts at the cut (DrawTime after the press).
 	float Stow = 0.f; // 1 = the held weapon is put away
@@ -982,12 +992,41 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		// A melee swing that struck a wall rebounds: the weapon kicks back toward you and its tip comes up, then settles.
 		const float WallAge = (Now - WallKickStart) / 0.28f;
 		const float Kick = WallAge >= 0.f && WallAge < 1.f ? FMath::Sin(WallAge * PI) * (1.f - WallAge) * 2.f : 0.f;
+		// Sway, bob and the landing dip (2026-12-17): your own weapon only, screen-space (not mirrored for the left hand).
+		FVector FeelOffset = FVector::ZeroVector;
+		FRotator FeelTurn = FRotator::ZeroRotator;
+		if (Owner->IsLocallyControlled())
+		{
+			const FRotator Look = Owner->GetControlRotation();
+			const FRotator Rate = bFeelStarted && DeltaTime > 0.f ? (Look - LastLook).GetNormalized() * (1.f / DeltaTime) : FRotator::ZeroRotator;
+			LastLook = Look;
+			bFeelStarted = true;
+			const UPressureMovementComponent* Move = Owner->GetPressureMovement();
+			const bool bFalling = Move->IsFalling();
+			float Landed = 0.f;
+			if (bFalling)
+			{
+				FallSpeed = FMath::Max(0.f, -Owner->GetVelocity().Z);
+			}
+			else if (bWasFalling)
+			{
+				Landed = FallSpeed;
+				APressureCameraManager::ShakePawn(Owner, FPressureShakeRules::LandTrauma(FallSpeed)); // only a long drop shakes
+			}
+			bWasFalling = bFalling;
+			Feel.Step(DeltaTime, Rate, Owner->GetVelocity().Size2D(), Move->IsMovingOnGround() && !Move->IsSliding(), Landed);
+			if (!bCalm)
+			{
+				FeelOffset = Feel.Offset();
+				FeelTurn = Feel.Rotation();
+			}
+		}
 		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset * Big) + FVector(-4.f, 12.f, -34.f) * Stow + Insp.Offset + FVector(-12.f, 0.f, 2.f) * Kick;
-		ViewBlock->SetRelativeLocation(FVector(55.f, Hand == 0 ? 4.f : 24.f * Side, Hand == 0 ? -26.f : -22.f) + FVector(Moved.X, Moved.Y * Side, Moved.Z));
+		ViewBlock->SetRelativeLocation(FVector(55.f, Hand == 0 ? 4.f : 24.f * Side, Hand == 0 ? -26.f : -22.f) + FVector(Moved.X, Moved.Y * Side, Moved.Z) + FeelOffset);
 		const FRotator InView = FRotator(Held.Rotation.Pitch - 28.f * Stow, Held.Rotation.Yaw * Side, Held.Rotation.Roll * Side)
 			+ (bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch * Big, (Pose.Rotation.Yaw + Swing.Rotation.Yaw * Big) * Side, (Pose.Rotation.Roll + Swing.Rotation.Roll * Big) * Side))
 			+ FRotator(Insp.Rotation.Pitch, Insp.Rotation.Yaw * Side, Insp.Rotation.Roll * Side) + FRotator(14.f * Kick, 0.f, 0.f);
-		ViewBlock->SetRelativeRotation(InView);
+		ViewBlock->SetRelativeRotation(InView + FeelTurn);
 		// Others see the same weapon in the hand, pointing where the player aims, with the arm posed to hold it.
 		const FQuat Aim = Owner->GetBaseAimRotation().Quaternion();
 		BodyBlock->SetWorldRotation(Aim * InView.Quaternion());
@@ -1463,6 +1502,17 @@ void UPressureArsenalComponent::AltFirePressed()
 {
 	APressureCharacter* Owner = Character();
 	UWorld* World = GetWorld();
+	// The shotgun ejects a core (2026-12-17).
+	if (Owner && World && !Owner->IsDead() && Switch.Weapon == EPressureWeapon::Shotgun && Switch.CanFire(World->GetTimeSeconds()))
+	{
+		if (World->GetTimeSeconds() >= NextCore)
+		{
+			CancelInspect();
+			NextCore = World->GetTimeSeconds() + FPressureArsenalRules::CoreCooldown;
+			ServerCoreEject(Owner->GetControlRotation().Vector());
+		}
+		return;
+	}
 	if (!Owner || !World || Owner->IsDead() || Switch.Weapon != EPressureWeapon::TrickCleaver || !Switch.CanFire(World->GetTimeSeconds())
 		|| World->GetTimeSeconds() < NextCleaverFlip)
 	{
@@ -1493,6 +1543,25 @@ void UPressureArsenalComponent::ServerCleaverFlip_Implementation(FVector_NetQuan
 		ServerSwing(Owner->GetPawnViewLocation(), FVector(Dir).GetSafeNormal(), EPressureWeapon::TrickCleaver,
 			bCleaverLong ? FPressureArsenalRules::CleaverLongDamage : 1.f, true);
 	}
+}
+
+void UPressureArsenalComponent::ServerCoreEject_Implementation(FVector_NetQuantizeNormal Dir)
+{
+	APressureCharacter* Owner = Character();
+	UWorld* World = GetWorld();
+	// A little early is fine (latency); spamming it is not.
+	if (!Owner || !World || Owner->IsDead() || Current != EPressureWeapon::Shotgun || World->GetTimeSeconds() < ServerNextCore - 0.2f)
+	{
+		return;
+	}
+	ServerNextCore = World->GetTimeSeconds() + FPressureArsenalRules::CoreCooldown;
+	const FVector Aim = FVector(Dir).GetSafeNormal();
+	const FVector Lob = (Aim + FVector::UpVector * FPressureArsenalRules::CoreLift).GetSafeNormal(); // lobbed, so it arcs
+	if (APressureProjectile* Core = Launch(EPressureWeapon::Shotgun, Owner->GetPawnViewLocation() + Aim * 40.f, Lob, FPressureArsenalRules::CoreSpeed))
+	{
+		Core->SetCore();
+	}
+	MulticastFired(EPressureWeapon::Shotgun); // the shotgun's kick and sound
 }
 
 void UPressureArsenalComponent::MulticastCleaverFlip_Implementation(bool bLong)
@@ -1589,6 +1658,12 @@ void UPressureArsenalComponent::MulticastBulletHoles_Implementation(const TArray
 	for (int32 i = 0; i < Points.Num() && i < Normals.Num(); ++i)
 	{
 		MarkWall(World, TEXT("/Game/Pressure/Effects/M_BulletHole"), FVector(4.f, 4.5f, 4.5f), FVector(Points[i]) + FVector(Normals[i]) * 0.2f, FVector(Normals[i]));
+		// Sparks off the wall (2026-12-17): a few short streaks, for the first few holes of a blast.
+		for (int32 k = 0; i < 6 && k < 3; ++k)
+		{
+			const FVector Out = (FVector(Normals[i]) + FMath::VRand() * 0.7f).GetSafeNormal();
+			APressureTracer::Spawn(World, FVector(Points[i]), FVector(Points[i]) + Out * FMath::FRandRange(12.f, 30.f), FLinearColor(1.f, 0.7f, 0.3f), 1.5f, 0.08f);
+		}
 	}
 }
 
@@ -1800,11 +1875,45 @@ void UPressureArsenalComponent::MulticastBlood_Implementation(FVector_NetQuantiz
 	APressureBlood::Spray(GetWorld(), Point + Normal * 50.f, Normal, FMath::Max(Damage, 10.f), bKill);
 }
 
+void UPressureArsenalComponent::FlashMuzzle(EPressureWeapon W)
+{
+	const FLinearColor Colour = FPressureShakeRules::MuzzleFlash(W);
+	APressureCharacter* Owner = Character();
+	if (Colour.A <= 0.f || !Owner || GetNetMode() == NM_DedicatedServer || !GetWorld())
+	{
+		return;
+	}
+	UStaticMeshComponent* Block = Owner->SeesFirstPerson() ? ViewBlock.Get() : BodyBlock.Get();
+	if (!Block)
+	{
+		return;
+	}
+	if (!MuzzleLight)
+	{
+		MuzzleLight = NewObject<UPointLightComponent>(Owner, TEXT("MuzzleLight"));
+		MuzzleLight->SetIntensityUnits(ELightUnits::Unitless);
+		MuzzleLight->SetCastShadows(false);
+		MuzzleLight->SetAttenuationRadius(450.f);
+		MuzzleLight->RegisterComponent();
+	}
+	if (MuzzleLight->GetAttachParent() != Block)
+	{
+		MuzzleLight->AttachToComponent(Block, FAttachmentTransformRules::KeepRelativeTransform);
+	}
+	// Just past the front of the model (its +X end), in the model's own space.
+	const FBox Box = Block->GetStaticMesh() ? Block->GetStaticMesh()->GetBoundingBox() : FBox(FVector(-50.f), FVector(50.f));
+	MuzzleLight->SetRelativeLocation(FVector(Box.Max.X + 4.f, Box.GetCenter().Y, Box.GetCenter().Z));
+	MuzzleLight->SetLightColor(Colour);
+	MuzzleStrength = Colour.A;
+	MuzzleFlashStart = GetWorld()->GetTimeSeconds();
+	MuzzleLight->SetVisibility(true);
+}
+
 void UPressureArsenalComponent::ClientHit_Implementation(bool bKill)
 {
 	const APressureCharacter* Owner = Character();
 	const APlayerController* PC = Owner ? Cast<APlayerController>(Owner->GetController()) : nullptr;
-	HitStopUntil = GetWorld()->GetTimeSeconds() + FPressureArsenalRules::HitStopSeconds(Switch.Weapon);
+	HitStopUntil = GetWorld()->GetTimeSeconds() + FPressureArsenalRules::HitStopSeconds(Switch.Weapon, Switch.Weapon == EPressureWeapon::TrickCleaver && bCleaverLong ? FPressureArsenalRules::CleaverLong : 0);
 	if (FPressureArsenalRules::Spec(Switch.Weapon).Mode == EPressureFireMode::Melee || Switch.Weapon == EPressureWeapon::Greatsword)
 	{
 		APressureCameraManager::ShakePawn(Owner, FPressureShakeRules::ContactTrauma); // a melee hit thuds into your view

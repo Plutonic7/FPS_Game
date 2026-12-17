@@ -42,4 +42,5 @@ protected:
 private:
 	float CurrentTilt = 0.f;
 	float Trauma = 0.f;
+	float NextRumble = 0.f; // controller rumble follows the trauma, refreshed this often
 };

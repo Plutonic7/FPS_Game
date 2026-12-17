@@ -81,12 +81,71 @@ bool FShakeSources::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShakeFeel, "Pressure.Shake.PunchFlashRumble", ShakeFlags)
+bool FShakeFeel::RunTest(const FString&)
+{
+	using R = FPressureShakeRules;
+	using W = EPressureWeapon;
+	TestTrue(TEXT("the rail punches the FOV"), R::FirePunch(W::Railcannon) > 0.f);
+	TestTrue(TEXT("the orb punches hardest"), R::FirePunch(W::ReactorOrb) >= R::FirePunch(W::Railcannon));
+	TestEqual(TEXT("the rifle never punches"), R::FirePunch(W::AssaultRifle), 0.f);
+	for (int32 i = 0; i < static_cast<int32>(W::Count); ++i)
+	{
+		TestTrue(TEXT("a punch is a few degrees at most"), R::FirePunch(static_cast<W>(i)) >= 0.f && R::FirePunch(static_cast<W>(i)) <= 6.f);
+		const FLinearColor Flash = R::MuzzleFlash(static_cast<W>(i));
+		if (FPressureArsenalRules::Spec(static_cast<W>(i)).Mode == EPressureFireMode::Melee) { TestEqual(TEXT("melee weapons have no muzzle"), Flash.A, 0.f); }
+	}
+	TestTrue(TEXT("guns flash"), R::MuzzleFlash(W::Shotgun).A > 0.f && R::MuzzleFlash(W::Railcannon).A > 0.f);
+	TestEqual(TEXT("a held beam does not strobe"), R::MuzzleFlash(W::LightningGun).A, 0.f);
+	TestEqual(TEXT("no trauma, no rumble"), R::RumbleFor(0.f), 0.f);
+	TestEqual(TEXT("a rifle bullet's kick is below the rumble floor"), R::RumbleFor(FPressureShakeRules::FireTrauma(W::AssaultRifle) * 0.9f), 0.f);
+	TestTrue(TEXT("a rail shot rumbles"), R::RumbleFor(R::FireTrauma(W::Railcannon)) > 0.2f);
+	TestTrue(TEXT("never past full"), R::RumbleFor(1.f) <= 1.f);
+	TestEqual(TEXT("a bunny hop lands without a shake"), R::LandTrauma(600.f), 0.f);
+	TestTrue(TEXT("a long drop shakes, a little"), R::LandTrauma(2500.f) > 0.f && R::LandTrauma(5000.f) <= 0.25f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShakeViewFeel, "Pressure.Shake.ViewFeel", ShakeFlags)
+bool FShakeViewFeel::RunTest(const FString&)
+{
+	const float Dt = 1.f / 60.f;
+	// Standing still, not looking around: the weapon rests.
+	FPressureViewFeel Still;
+	for (int32 i = 0; i < 120; ++i) { Still.Step(Dt, FRotator::ZeroRotator, 0.f, true, 0.f); }
+	TestTrue(TEXT("at rest"), Still.Offset().IsNearlyZero(0.01f) && Still.Rotation().IsNearlyZero(0.01f));
+	// Turning right: the weapon lags to the left, within its limit, and comes back once you stop.
+	FPressureViewFeel Turn;
+	for (int32 i = 0; i < 30; ++i) { Turn.Step(Dt, FRotator(0.f, 400.f, 0.f), 0.f, true, 0.f); }
+	TestTrue(TEXT("turning right leaves it on the left"), Turn.Offset().Y < -0.5f);
+	TestTrue(TEXT("within its limit"), FMath::Abs(Turn.Offset().Y) <= FPressureViewFeel::MaxSway + 0.01f);
+	for (int32 i = 0; i < 120; ++i) { Turn.Step(Dt, FRotator::ZeroRotator, 0.f, true, 0.f); }
+	TestTrue(TEXT("and settles back"), FMath::Abs(Turn.Offset().Y) < 0.05f);
+	// Running bobs; in the air it does not.
+	FPressureViewFeel Run;
+	float Widest = 0.f;
+	for (int32 i = 0; i < 120; ++i) { Run.Step(Dt, FRotator::ZeroRotator, 600.f, true, 0.f); Widest = FMath::Max(Widest, FMath::Abs(Run.Offset().Y)); }
+	TestTrue(TEXT("running bobs"), Widest > 0.5f && Widest <= FPressureViewFeel::BobSide + 0.01f);
+	for (int32 i = 0; i < 120; ++i) { Run.Step(Dt, FRotator::ZeroRotator, 600.f, false, 0.f); }
+	TestTrue(TEXT("in the air it stops"), Run.BobWeight < 0.05f);
+	// A hard landing dips the weapon, then it springs back.
+	FPressureViewFeel Land;
+	float Lowest = 0.f;
+	Land.Step(Dt, FRotator::ZeroRotator, 0.f, true, 1500.f);
+	for (int32 i = 0; i < 60; ++i) { Land.Step(Dt, FRotator::ZeroRotator, 0.f, true, 0.f); Lowest = FMath::Min(Lowest, Land.Dip); }
+	TestTrue(TEXT("a landing dips it"), Lowest < -1.f && Lowest >= -FPressureViewFeel::MaxDip);
+	TestTrue(TEXT("and it is back within a second"), FMath::Abs(Land.Dip) < 0.2f);
+	TestEqual(TEXT("a small hop barely dips"), FPressureViewFeel::LandKick(300.f), 0.f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShakeSetting, "Pressure.Shake.Setting", ShakeFlags)
 bool FShakeSetting::RunTest(const FString&)
 {
 	UPressureGameUserSettings* Settings = NewObject<UPressureGameUserSettings>();
 	Settings->ResetPressureSettings();
 	TestEqual(TEXT("on by default"), Settings->ScreenShake, 1.f);
+	TestTrue(TEXT("rumble on by default"), Settings->bRumble);
 	TestEqual(TEXT("full scale"), Settings->GetShakeScale(), 1.f);
 	Settings->ScreenShake = 0.5f;
 	TestEqual(TEXT("the slider scales it"), Settings->GetShakeScale(), 0.5f);

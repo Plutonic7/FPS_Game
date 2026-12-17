@@ -31,6 +31,9 @@ public:
 	void SetHomingTarget(AActor* Target) { HomingTarget = Target; }
 	/** Server: look like a small spinning shuriken (the training dummy's throw). */
 	void SetShuriken() { bShuriken = true; OnRep_Look(); }
+	/** Server: the shotgun's ejected core (alt fire): arcs, bursts on contact or after its fuse, and can be shot in the air. */
+	void SetCore();
+	bool IsCore() const { return bCore; }
 
 	AActor* GetSource() const { return Source; }
 	AActor* GetHomingTarget() const { return HomingTarget; }
@@ -66,6 +69,10 @@ private:
 	void StartReturn();
 	/** Grenade and reactor orb: blow up here, RadiusScale times the usual blast. Trick: what it counts as (Count = an ordinary blast). */
 	void Detonate(float RadiusScale, EPressureTrick Trick);
+	/** True for anything that goes off on a fuse and can be shot out of the air: a grenade or the shotgun's core. */
+	bool IsFused() const { return Weapon == EPressureWeapon::GrenadeLauncher || bCore; }
+	float BlastRadius() const;
+	float BlastSelfDamage() const;
 	/** The reactor orb: arcs to the nearest enemies around it (FPressureArsenalRules::OrbZapTargets). */
 	void Zap();
 	/** The stake: knocked back along the shot, or pinned to a wall close behind. Returns true for a pin. */
@@ -82,6 +89,7 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Mesh;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Trail; // the glowing streak behind it
 	UPROPERTY(ReplicatedUsing=OnRep_Look) bool bShuriken = false;
+	UPROPERTY(ReplicatedUsing=OnRep_Look) bool bCore = false; // the shotgun's ejected core
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StarB; // the shuriken's second blade, crossed at 45 degrees
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> TrailPaint;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UProjectileMovementComponent> Movement;

@@ -363,6 +363,7 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddRow(P)->InitCheck(LOCTEXT("Speedometer", "Show speedometer"), TEXT("bShowSpeedometer"));
 		AddRow(P)->InitCheck(LOCTEXT("ShowFPS", "Show FPS counter"), TEXT("bShowFPS"));
 		AddRow(P)->InitCheck(LOCTEXT("ReduceMotion", "Reduce motion and flashing"), TEXT("bReduceMotion"));
+		AddRow(P)->InitCheck(LOCTEXT("Rumble", "Controller rumble"), TEXT("bRumble"));
 	}
 
 	// ---- Controls
@@ -384,7 +385,7 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddRow(P)->InitKey(LOCTEXT("KeyGrapple", "Grapple"), S::ActionGrapple);
 		AddRow(P)->InitKey(LOCTEXT("KeyAttack", "Attack"), S::ActionAttack);
 		AddRow(P)->InitKey(LOCTEXT("KeyMelee", "Shoto / parry"), S::ActionMelee);
-		AddRow(P)->InitKey(LOCTEXT("KeyAltFire", "Alt fire (trick cleaver transform)"), S::ActionAltFire);
+		AddRow(P)->InitKey(LOCTEXT("KeyAltFire", "Alt fire (cleaver transform, shotgun core)"), S::ActionAltFire);
 		AddSectionHeader(P, LOCTEXT("Weapons", "WEAPONS"));
 		AddRow(P)->InitKey(LOCTEXT("KeyWeapon1", "Loadout weapon (1)"), S::ActionWeapon1);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeapon2", "Loadout weapon (2)"), S::ActionWeapon2);

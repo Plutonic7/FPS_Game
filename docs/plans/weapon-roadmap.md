@@ -15,6 +15,16 @@ Updated 2026-12-16. The aim is weapons that are fun on their own **and** give th
 | Reactor Orb | DOOM BFG 9000 | Advanced (map pickup, 1 charge) | A slow orb that zaps the nearest 3 enemies within 7 m every 0.25 s, then a huge blast | Each zapped enemy counts as one combo hit per orb. **Shoot the orb** for an early 1.5× blast: the `Orb` trick. |
 | Trick Cleaver | Bloodborne trick weapons | Basic | Right mouse switches between a short cleaver (2.5 m, quick) and a long sweep (4.5 m, slow, hits 1.5× harder) | **The switch is itself a swing.** Landing it gives the `Transform` bonus, which halves each time you repeat it, so mixing forms pays. |
 
+**Shotgun core eject** (ULTRAKILL), added 2026-12-17. Right mouse with the shotgun lobs a core that bursts on contact or after 1.2 s. Shoot it in the air and it goes off 1.5× wider, earning the `Grenade` trick. It has a 3 s cooldown, and a core jump costs about 10 HP.
+
+**Game feel**, added 2026-12-17:
+- **Hit-stop.** Heavy blows freeze your weapon's motion for 0.06–0.11 s: the super shotgun, stake, rail, axe, greatsword and the cleaver's long form.
+- **FOV punch.** The rail, stake, orb, super shotgun and rocket briefly widen your view.
+- **Weapon sway, bob and a landing dip.** Turned off by Reduce motion.
+- **Muzzle-flash lights** and spark streaks where bullets hit walls.
+- **Controller rumble** that follows the screen shake, with its own toggle in Settings.
+- **The rank guarantee now weighs rifle bullets** like their combo points, so 17 bullets no longer promise S.
+
 Screen shake: shake comes from accumulated "trauma" (0 to 1) and grows with its square. It's set per weapon in `PressureShake.h` and can be scaled down in Settings. Reduce motion caps it at 25%.
 
 ## Next candidates

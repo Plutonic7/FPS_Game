@@ -6,6 +6,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "PressureArsenal.h"
+#include "PressureShake.h"
 #include "PressureArsenalComponent.generated.h"
 
 class APressureCharacter;
@@ -13,6 +14,7 @@ class APressureProjectile;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UPointLightComponent;
 
 UCLASS()
 class PRESSURE_API UPressureArsenalComponent : public UActorComponent
@@ -99,6 +101,9 @@ public:
 	void ServerCoinChoose(bool bParry, FVector_NetQuantizeNormal Dir);
 	UFUNCTION(Server, Reliable)
 	void ServerCleaverFlip(FVector_NetQuantizeNormal Dir);
+	/** The shotgun's alt fire: eject a core (FPressureArsenalRules::Core*). */
+	UFUNCTION(Server, Reliable)
+	void ServerCoreEject(FVector_NetQuantizeNormal Dir);
 	/** The debug third-person camera (F3) shows you the weapon other players see in your hand. */
 	void SetOwnerSeesBody(bool bSee);
 
@@ -144,7 +149,21 @@ private:
 	void ShowCleaverForm();
 	bool bCleaverLong = false;          // every machine: the server's flip tells everyone
 	float NextCleaverFlip = 0.f;        // owner
-	float ServerNextCleaverFlip = 0.f;  // server	/** The greatsword: a fast dash along the aim that cuts everything on the way (like a swift strike). */
+	float ServerNextCleaverFlip = 0.f;  // server
+	float NextCore = 0.f;               // owner: the shotgun's core eject
+	float ServerNextCore = 0.f;         // server
+	/** A brief light at the muzzle of a shot (FPressureShakeRules::MuzzleFlash); every machine but a dedicated server. */
+	void FlashMuzzle(EPressureWeapon W);
+	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> MuzzleLight;
+	float MuzzleFlashStart = -10.f;
+	float MuzzleStrength = 0.f;
+	/** Your own weapon's sway, bob and landing dip (local only). */
+	FPressureViewFeel Feel;
+	FRotator LastLook = FRotator::ZeroRotator;
+	bool bFeelStarted = false;
+	bool bWasFalling = false;
+	float FallSpeed = 0.f;
+	/** The greatsword: a fast dash along the aim that cuts everything on the way (like a swift strike). */
 	void ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
 	APressureProjectile* Launch(EPressureWeapon W, const FVector& Origin, const FVector& Dir, float Speed);
 	void ServerNail();

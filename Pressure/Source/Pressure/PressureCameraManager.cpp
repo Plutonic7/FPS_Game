@@ -45,6 +45,18 @@ void APressureCameraManager::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTi
 	const FPressureShakeRules::FOffset Shake = FPressureShakeRules::Offset(Trauma, GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.f, Settings ? Settings->GetShakeScale() : 1.f);
 	OutVT.POV.Location += OutVT.POV.Rotation.RotateVector(Shake.Location);
 	OutVT.POV.Rotation += Shake.Rotation;
+
+	// The controller rumbles with the shake (2026-12-17): short pulses, renewed while the trauma lasts.
+	const float Now = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.f;
+	if (PCOwner && PCOwner->IsLocalController() && (!Settings || Settings->bRumble) && Now >= NextRumble)
+	{
+		const float Strength = FPressureShakeRules::RumbleFor(Trauma) * (Settings ? FMath::Clamp(Settings->ScreenShake, 0.f, 1.f) : 1.f);
+		if (Strength > 0.f)
+		{
+			PCOwner->PlayDynamicForceFeedback(Strength, FPressureShakeRules::RumbleEvery * 1.5f, true, true, true, true);
+			NextRumble = Now + FPressureShakeRules::RumbleEvery;
+		}
+	}
 }
 
 void APressureCameraManager::AddTrauma(float Amount, float Cap)

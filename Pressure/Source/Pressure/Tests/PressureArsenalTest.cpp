@@ -337,6 +337,17 @@ bool FArsenalNewWeapons::RunTest(const FString&)
 	TestTrue(TEXT("a transform can't be spammed"), R::CleaverTransformCooldown >= R::FireSwingTime(W::TrickCleaver, R::CleaverFlip));
 	// Tricks: shooting your own grenade is a kill trick like the rocket's; the stake pin and cleaver flip are bonuses.
 	TestTrue(TEXT("grenade shot is a kill trick"), FPressureRules::KillTrick(EPressureTrick::Grenade));
+	// The shotgun's core eject (2026-12-17): a smaller blast than a grenade's, a shorter fuse, and a cheaper self-blast.
+	TestTrue(TEXT("the core's blast is smaller than a grenade's"), R::CoreRadius > 0.f && R::CoreRadius < R::Spec(W::GrenadeLauncher).SplashRadius);
+	TestTrue(TEXT("its fuse is shorter"), R::CoreFuse < R::GrenadeFuse);
+	TestTrue(TEXT("it can't be spammed"), R::CoreCooldown >= 2.f);
+	TestTrue(TEXT("a core jump costs less than a rocket jump"), R::CoreSelfSplash < R::Spec(W::RocketArm).SelfSplash);
+	// Hit-stop: heavier blows freeze longer; light guns not at all.
+	TestTrue(TEXT("the cleaver's long form stops longer than its short"), R::HitStopSeconds(W::TrickCleaver, R::CleaverLong) > R::HitStopSeconds(W::TrickCleaver, R::CleaverShort));
+	TestTrue(TEXT("the greatsword stops longer than the whip"), R::HitStopSeconds(W::Greatsword) > R::HitStopSeconds(W::ChainWhip));
+	TestTrue(TEXT("heavy guns stop briefly"), R::HitStopSeconds(W::SuperShotgun) > 0.f && R::HitStopSeconds(W::StakeGun) > 0.f && R::HitStopSeconds(W::Railcannon) > 0.f);
+	TestEqual(TEXT("the rifle never stops"), R::HitStopSeconds(W::AssaultRifle), 0.f);
+	for (int32 i = 0; i < static_cast<int32>(W::Count); ++i) { TestTrue(TEXT("every stop is short"), R::HitStopSeconds(static_cast<W>(i), R::CleaverLong) <= 0.12f); }
 	TestFalse(TEXT("a pin is not"), FPressureRules::KillTrick(EPressureTrick::Pin));
 	return true;
 }

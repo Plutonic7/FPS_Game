@@ -70,10 +70,10 @@ All keyboard keys can be changed in **Settings → Controls**.
 | Q | Grapple (Titanfall 2 style). Jump or press Q again to let go. |
 | Left Shift | Dash: a horizontal burst toward where you're moving (1 s cooldown) |
 | Jump near a wall | Wall jump. Moving fast in the air next to a wall starts a wall run. |
-| Esc (F10 in the editor) | Pause menu and settings: FOV, screen shake, sensitivity, key bindings, crosshair, video, audio |
+| Esc (F10 in the editor) | Pause menu and settings: FOV, screen shake, controller rumble, sensitivity, key bindings, crosshair, video, audio |
 | Left mouse | Throw the yoyo (8 per magazine, unlimited reserves) |
 | V | Punch: right, left, overhead |
-| Right mouse | Alt fire: the trick cleaver switches between its short and long form, and the switch is itself a swing |
+| Right mouse | Alt fire. Trick cleaver: switch between the short and long form (the switch is itself a swing). Shotgun: eject a core that bursts on contact; shoot it in the air for a bigger blast (3 s cooldown). |
 | R | Reload |
 | C | Drop the yoyo (E picks it up) |
 | E | Use a station. The ship's ladder needs no key: walk into it, or step into the hatch. |

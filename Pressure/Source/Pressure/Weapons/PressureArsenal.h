@@ -290,7 +290,21 @@ struct PRESSURE_API FPressureArsenalRules
 	static constexpr float WhipFinisherCooldown = 0.8f;
 	static int32 NextWhipStep(int32 Previous, float SecondsSince) { return SecondsSince < WhipComboWindow ? (Previous + 1) % 3 : 0; }
 	/** How long a landed hit freezes your weapon, in seconds. */
-	static float HitStopSeconds(EPressureWeapon W) { return W == EPressureWeapon::ChainWhip || W == EPressureWeapon::TrickCleaver ? 0.08f : 0.f; }
+	/** A landed hit freezes your weapon's motion this long: longer for heavier blows (2026-12-17). Variant: the cleaver's form. */
+	static float HitStopSeconds(EPressureWeapon W, int32 Variant = 0)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::ChainWhip:    return 0.08f;
+		case EPressureWeapon::TrickCleaver: return Variant == 1 ? 0.11f : 0.07f; // CleaverLong
+		case EPressureWeapon::Greatsword:   return 0.1f;
+		case EPressureWeapon::Axe:          return 0.08f;
+		case EPressureWeapon::SuperShotgun: return 0.06f;
+		case EPressureWeapon::StakeGun:     return 0.07f;
+		case EPressureWeapon::Railcannon:   return 0.06f;
+		default:                            return 0.f;
+		}
+	}
 	/** The V cut: the blade in your view and the HUD's green slash both last this long, and start together. */
 	static constexpr float ShotoSwipeTime = 0.22f;
 	static constexpr float ShotoDrawTime = 0.12f;    // the left hand reaches the right hip and draws the blade
@@ -347,6 +361,15 @@ struct PRESSURE_API FPressureArsenalRules
 	static float CleaverInterval(bool bLong) { return bLong ? 0.75f : 0.4f; }
 	static constexpr float CleaverTransformCooldown = 0.8f;
 	static constexpr float CleaverLongDamage = 1.5f; // the long form's sweep hits harder, as it is slower
+	/** The shotgun's alt fire (2026-12-17, after ULTRAKILL's core eject): a lobbed core that bursts on whatever it touches, or
+	 * after CoreFuse. Shoot it in the air for a 1.5x blast (the Grenade trick, like a grenade). */
+	static constexpr float CoreCooldown = 3.f;
+	static constexpr float CoreSpeed = 1800.f;
+	static constexpr float CoreLift = 0.2f;      // added to the aim's up, so it arcs
+	static constexpr float CoreFuse = 1.2f;
+	static constexpr float CoreGravity = 1.2f;
+	static constexpr float CoreRadius = 260.f;
+	static constexpr float CoreSelfSplash = 40.f; // before the 1/4 self scale: a core jump costs about 10
 	/** FireKeys / FireSwingTime variants for the cleaver. */
 	enum { CleaverShort = 0, CleaverLong = 1, CleaverFlip = 2 };
 	static constexpr float DamagePerCharge = 100.f;

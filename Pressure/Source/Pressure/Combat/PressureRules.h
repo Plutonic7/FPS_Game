@@ -305,6 +305,8 @@ struct FPressureComboState
 	int32 Hits = 0;
 	int32 MeleeHits = 0; // hits from melee weapons, for the S-combo heal
 	int32 AllHits = 0;
+	/** Hits toward the landed-hit rank guarantee, weighted like their points: about three rifle bullets make one (2026-12-16). */
+	float MarkHits = 0.f;
 	int32 OpeningTier = 1;
 	float TimeLeft = 0.f;
 	float HeadStartLeft = 0.f;
@@ -364,6 +366,7 @@ struct FPressureComboState
 		// weapon the heavy ones light; after a heavy weapon, shoto or grapple the light ones do.
 		bNextHeavy = FPressureRules::Tier(Info.Attack) == 1 && Info.Attack != EPressureWeapon::Shoto && Info.Attack != EPressureWeapon::Grapple;
 		++Hits;
+		MarkHits += FPressureArsenalRules::Spec(Info.Attack).ComboScale;
 		Used.Add(Info.Attack);
 		TimeLeft = FPressureRules::ComboTime;
 		if (Info.Trick != EPressureTrick::Count)
@@ -381,7 +384,7 @@ struct FPressureComboState
 			++TrickUses[static_cast<int32>(Info.Bonus)];
 		}
 		Last = Info.Attack;
-		const int32 Mark = FPressureRules::MarkRank(OpeningTier, Hits); // a minimum, never on top of points
+		const int32 Mark = FPressureRules::MarkRank(OpeningTier, FMath::FloorToInt(MarkHits + KINDA_SMALL_NUMBER)); // a minimum, never on top of points
 		while (Rank < Mark)
 		{
 			RankUp(Info.Attack);

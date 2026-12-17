@@ -61,6 +61,45 @@ struct FPressureShakeRules
 	}
 	/** Taking Damage: a 30 HP hit is about a third. */
 	static float HurtTrauma(float Damage) { return FMath::Clamp(Damage / 90.f, 0.f, 0.5f); }
+	/** Landing at this downward speed (cm/s). Bunny hops and ordinary jumps land well under 1000, so they never shake. */
+	static float LandTrauma(float FallSpeed) { return FMath::Clamp((FallSpeed - 1000.f) / 2500.f, 0.f, 0.25f); }
+
+	/** Degrees of FOV a heavy shot briefly adds (2026-12-17): the view punches out, then settles. 0 = none. */
+	static float FirePunch(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::Railcannon:   return 4.f;
+		case EPressureWeapon::ReactorOrb:   return 5.f;
+		case EPressureWeapon::StakeGun:     return 3.f;
+		case EPressureWeapon::SuperShotgun: return 2.f;
+		case EPressureWeapon::RocketArm:    return 1.5f;
+		default:                            return 0.f;
+		}
+	}
+	/** The muzzle flash light of this weapon's shot; Alpha 0 = no flash (melee, thrown and held beams). */
+	static FLinearColor MuzzleFlash(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::AssaultRifle: case EPressureWeapon::HandCannon: case EPressureWeapon::Shotgun:
+		case EPressureWeapon::SuperShotgun: case EPressureWeapon::Nailgun: case EPressureWeapon::GrenadeLauncher:
+			return FLinearColor(1.f, 0.6f, 0.25f, 1.f);   // powder orange
+		case EPressureWeapon::RocketArm:  return FLinearColor(1.f, 0.45f, 0.15f, 1.f);
+		case EPressureWeapon::Railcannon: return FLinearColor(0.75f, 0.85f, 1.f, 1.f); // white-blue
+		case EPressureWeapon::StakeGun:   return FLinearColor(1.f, 0.85f, 0.7f, 0.6f);  // a dull flash: it is a launcher, not a gun
+		case EPressureWeapon::ReactorOrb: return FLinearColor(0.3f, 0.95f, 1.f, 1.f);  // reactor cyan
+		default:                          return FLinearColor(0.f, 0.f, 0.f, 0.f);
+		}
+	}
+	static constexpr float MuzzleFlashTime = 0.06f;
+
+	/** The punch drains this fast (an exponential approach to 0, per second). */
+	static constexpr float PunchSettle = 12.f;
+
+	/** Controller rumble follows the shake: this strong (0..1) at this much trauma, refreshed every RumbleEvery seconds. */
+	static float RumbleFor(float Trauma) { return Trauma < 0.05f ? 0.f : FMath::Clamp(FMath::Square(Trauma) * 1.6f, 0.f, 1.f); }
+	static constexpr float RumbleEvery = 0.1f;
 
 	/** Trauma after adding Amount, never past Cap (a held weapon) or 1. Adding never lowers trauma that is already higher. */
 	static float Add(float Trauma, float Amount, float Cap = 1.f)
@@ -82,5 +121,68 @@ struct FPressureShakeRules
 		auto Noise = [T](float Seed) { return FMath::PerlinNoise1D(T + Seed); }; // -1..1, smooth
 		return { FRotator(MaxPitch * Shake * Noise(0.f), MaxYaw * Shake * Noise(31.7f), MaxRoll * Shake * Noise(77.3f)),
 			FVector(0.f, MaxOffset * Shake * Noise(113.9f), MaxOffset * Shake * Noise(151.1f)) };
+	}
+};
+
+/** The held weapon's own life in first person (2026-12-17): it lags behind your look (sway), rocks as you run (bob), and dips
+ * when you land. Cosmetic and local only; Reduce motion turns it off. Pure, so it is unit-tested. */
+struct FPressureViewFeel
+{
+	FVector Sway = FVector::ZeroVector;       // cm, already smoothed
+	FRotator SwayRot = FRotator::ZeroRotator;
+	float BobPhase = 0.f;
+	float BobWeight = 0.f;                    // 0 standing or in the air, 1 running
+	float Dip = 0.f;                          // cm, negative = down
+	float DipSpeed = 0.f;
+
+	static constexpr float SwayPerDegree = 0.012f; // cm of lag per degree a second of look
+	static constexpr float MaxSway = 3.f;          // cm
+	static constexpr float SwayTurn = 0.006f;      // degrees of tilt per degree a second
+	static constexpr float MaxSwayTurn = 4.f;
+	static constexpr float SwaySettle = 10.f;      // per second
+	static constexpr float RunSpeed = 600.f;       // cm/s for a full bob
+	static constexpr float BobHz = 1.8f;           // steps a second at RunSpeed (one left-right cycle per two steps)
+	static constexpr float BobSide = 1.2f;         // cm
+	static constexpr float BobUp = 0.6f;           // cm
+	static constexpr float BobRoll = 1.5f;         // degrees
+	static constexpr float MaxDip = 8.f;           // cm
+	static constexpr float DipStiffness = 180.f;
+	static constexpr float DipDamping = 16.f;
+
+	/** How hard a landing at FallSpeed (cm/s, downward) kicks the weapon down: 0..1. */
+	static float LandKick(float FallSpeed) { return FMath::Clamp((FallSpeed - 300.f) / 1200.f, 0.f, 1.f); }
+
+	/** One frame. LookRate: degrees a second (pitch, yaw). GroundSpeed: horizontal cm/s. LandSpeed: the fall speed if you
+	 * landed this frame, else 0. */
+	void Step(float Dt, const FRotator& LookRate, float GroundSpeed, bool bGrounded, float LandSpeed)
+	{
+		if (Dt <= 0.f)
+		{
+			return;
+		}
+		const float Blend = 1.f - FMath::Exp(-SwaySettle * Dt);
+		// Turning right leaves the weapon behind on the left and rolls it into the turn; looking up leaves it low.
+		const FVector SwayTarget(0.f, FMath::Clamp(-LookRate.Yaw * SwayPerDegree, -MaxSway, MaxSway), FMath::Clamp(-LookRate.Pitch * SwayPerDegree, -MaxSway, MaxSway));
+		const FRotator TurnTarget(FMath::Clamp(LookRate.Pitch * SwayTurn, -MaxSwayTurn, MaxSwayTurn), FMath::Clamp(-LookRate.Yaw * SwayTurn, -MaxSwayTurn, MaxSwayTurn), FMath::Clamp(LookRate.Yaw * SwayTurn, -MaxSwayTurn, MaxSwayTurn));
+		Sway = FMath::Lerp(Sway, SwayTarget, Blend);
+		SwayRot = FMath::Lerp(SwayRot, TurnTarget, Blend);
+		const float Run = bGrounded ? FMath::Clamp(GroundSpeed / RunSpeed, 0.f, 1.f) : 0.f;
+		BobWeight = FMath::FInterpTo(BobWeight, Run, Dt, 8.f);
+		BobPhase = FMath::Fmod(BobPhase + Dt * PI * BobHz * FMath::Clamp(GroundSpeed / RunSpeed, 0.6f, 1.4f), 2.f * PI);
+		if (LandSpeed > 0.f)
+		{
+			DipSpeed -= LandKick(LandSpeed) * 140.f;
+		}
+		DipSpeed += (-DipStiffness * Dip - DipDamping * DipSpeed) * Dt;
+		Dip = FMath::Clamp(Dip + DipSpeed * Dt, -MaxDip, MaxDip);
+	}
+
+	FVector Offset() const
+	{
+		return Sway + FVector(0.f, BobSide * BobWeight * FMath::Sin(BobPhase), BobUp * BobWeight * FMath::Sin(2.f * BobPhase) + Dip);
+	}
+	FRotator Rotation() const
+	{
+		return SwayRot + FRotator(-Dip * 0.6f, 0.f, BobRoll * BobWeight * FMath::Sin(BobPhase));
 	}
 };

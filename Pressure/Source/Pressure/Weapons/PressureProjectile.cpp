@@ -71,6 +71,7 @@ void APressureProjectile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(APressureProjectile, Weapon);
+	DOREPLIFETIME(APressureProjectile, bCore);
 	DOREPLIFETIME(APressureProjectile, Source);
 	DOREPLIFETIME(APressureProjectile, HomingTarget);
 	DOREPLIFETIME(APressureProjectile, Rally);
@@ -130,14 +131,18 @@ void APressureProjectile::OnRep_Look()
 	}
 	// Grenades fall and bounce off the level (and stop for good only on an enemy or when the fuse runs out); the orb is big.
 	const bool bGrenade = Weapon == EPressureWeapon::GrenadeLauncher;
-	Movement->ProjectileGravityScale = bGrenade && !bParried ? FPressureArsenalRules::GrenadeGravity : 0.f;
+	if (bCore)
+	{
+		Size = FVector(0.1f, 0.1f, 0.1f); // a small glowing ball
+	}
+	Movement->ProjectileGravityScale = bCore ? FPressureArsenalRules::CoreGravity : bGrenade && !bParried ? FPressureArsenalRules::GrenadeGravity : 0.f;
 	Movement->bShouldBounce = bGrenade;
 	Movement->Bounciness = FPressureArsenalRules::GrenadeBounciness;
-	Movement->bRotationFollowsVelocity = !bGrenade;
-	Sphere->SetSphereRadius(Weapon == EPressureWeapon::ReactorOrb ? 22.f : bGrenade ? 9.f : 6.f);
+	Movement->bRotationFollowsVelocity = !bGrenade && !bCore;
+	Sphere->SetSphereRadius(Weapon == EPressureWeapon::ReactorOrb ? 22.f : bGrenade || bCore ? 9.f : 6.f);
 	// The rough Blender part, if it is imported (ArtSource/Weapons/<Weapon>/Parts): the shell, the stake, the reactor core.
 	{
-		const TCHAR* Part = Weapon == EPressureWeapon::GrenadeLauncher ? TEXT("/Game/Pressure/Arsenal/GrenadeShell/SM_GrenadeShell_Rough")
+		const TCHAR* Part = bCore ? nullptr : Weapon == EPressureWeapon::GrenadeLauncher ? TEXT("/Game/Pressure/Arsenal/GrenadeShell/SM_GrenadeShell_Rough")
 			: Weapon == EPressureWeapon::StakeGun ? TEXT("/Game/Pressure/Arsenal/Stake/SM_Stake_Rough")
 			: Weapon == EPressureWeapon::ReactorOrb ? TEXT("/Game/Pressure/Arsenal/ReactorCore/SM_ReactorCore_Rough") : nullptr;
 		UStaticMesh* Rough = Part && FPackageName::DoesPackageExist(Part) ? LoadObject<UStaticMesh>(nullptr, Part) : nullptr;
@@ -189,6 +194,10 @@ void APressureProjectile::OnRep_Look()
 		case EPressureWeapon::ReactorOrb: Colour = FLinearColor(0.2f, 0.95f, 1.f); break; // reactor cyan
 		default: break;
 		}
+		if (bCore)
+		{
+			Colour = FLinearColor(1.f, 0.75f, 0.2f); // the core: hot yellow
+		}
 		if (Rally > 0)
 		{
 			Colour = FLinearColor(1.f, 0.12f, 0.1f); // a rallied shot burns red
@@ -225,7 +234,7 @@ void APressureProjectile::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	if (Weapon == EPressureWeapon::GrenadeLauncher && !bSpent)
+	if (IsFused() && !bSpent)
 	{
 		FuseLeft -= DeltaSeconds;
 		if (FuseLeft <= 0.f)
@@ -243,7 +252,7 @@ void APressureProjectile::Tick(float DeltaSeconds)
 			Zap();
 		}
 	}
-	if (Weapon != EPressureWeapon::GrenadeLauncher) // a falling grenade keeps its arc
+	if (!IsFused()) // a falling grenade or core keeps its arc
 	{
 		SlowNearTargets(DeltaSeconds);
 	}
@@ -383,12 +392,12 @@ void APressureProjectile::Smack(const FVector& Dir, AActor* Target, int32 InRank
 void APressureProjectile::TryTrickShot(APressureCharacter* By, const FVector& Origin, const FVector& Dir, float Range)
 {
 	// Your own grenade or reactor orb, shot out of the air: it goes off at once, half as wide again (Quake / ULTRAKILL).
-	if ((Weapon == EPressureWeapon::GrenadeLauncher || Weapon == EPressureWeapon::ReactorOrb) && Source == By && !bParried && !bSpent
+	if ((IsFused() || Weapon == EPressureWeapon::ReactorOrb) && Source == By && !bParried && !bSpent
 		&& FMath::PointDistToSegment(GetActorLocation(), Origin, Origin + Dir * Range) <= FPressureArsenalRules::ShotDetonationReach)
 	{
 		SourceRank = -1; // judged at your rank as it goes off
 		LitAtFire = -1;
-		Detonate(FPressureArsenalRules::ShotDetonationRadius, Weapon == EPressureWeapon::GrenadeLauncher ? EPressureTrick::Grenade : EPressureTrick::Orb);
+		Detonate(FPressureArsenalRules::ShotDetonationRadius, IsFused() ? EPressureTrick::Grenade : EPressureTrick::Orb);
 		return;
 	}
 	if (Weapon != EPressureWeapon::RocketArm || Source != By || bTrickShot || bParried
@@ -446,7 +455,6 @@ void APressureProjectile::Impact(AActor* Direct, const FHitResult& Hit)
 	{
 		return;
 	}
-	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(Weapon);
 	const FVector Point = Direct ? FVector(Hit.ImpactPoint) : FVector(Hit.ImpactPoint) + Hit.ImpactNormal * 10.f;
 	if (Direct)
 	{
@@ -474,7 +482,7 @@ void APressureProjectile::Impact(AActor* Direct, const FHitResult& Hit)
 		return; // thrown out: flies on and returns
 	}
 	bSpent = true;
-	if (Spec.SplashRadius > 0.f)
+	if (BlastRadius() > 0.f)
 	{
 		Splash(Direct ? GetActorLocation() : Point, Direct);
 	}
@@ -483,8 +491,7 @@ void APressureProjectile::Impact(AActor* Direct, const FHitResult& Hit)
 
 void APressureProjectile::Splash(const FVector& At, AActor* Direct)
 {
-	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(Weapon);
-	const float Radius = Spec.SplashRadius * SplashScale;
+	const float Radius = BlastRadius() * SplashScale;
 	// Every machine sees and feels it (sent through the shooter, as this actor is about to go).
 	if (const APressureCharacter* Shooter = Cast<APressureCharacter>(Source))
 	{
@@ -516,7 +523,7 @@ void APressureProjectile::Splash(const FVector& At, AActor* Direct)
 			{
 				const float Falloff = FMath::Clamp(1.f - Away.Size() / Radius, 0.f, 1.f);
 				Self->ServerLaunch(Self->GetVelocity() + Away.GetSafeNormal() * RocketSelfKnockback * Falloff); // keeps your momentum
-				const float Hurt = FPressureArsenalRules::SelfDamage(Spec.SelfSplash * Falloff, Self->GetHealth());
+				const float Hurt = FPressureArsenalRules::SelfDamage(BlastSelfDamage() * Falloff, Self->GetHealth());
 				UGameplayStatics::ApplyDamage(Self, Hurt, Self->GetController(), Self, UDamageType::StaticClass());
 			}
 			continue;
@@ -589,6 +596,23 @@ void APressureProjectile::Deal(AActor* Victim, const FVector& Dir, const FVector
 }
 
 // ---------------------------------------------------------------- grenade, stake and reactor orb (2026-12-16)
+
+void APressureProjectile::SetCore()
+{
+	bCore = true;
+	FuseLeft = FPressureArsenalRules::CoreFuse;
+	OnRep_Look();
+}
+
+float APressureProjectile::BlastRadius() const
+{
+	return bCore ? FPressureArsenalRules::CoreRadius : FPressureArsenalRules::Spec(Weapon).SplashRadius;
+}
+
+float APressureProjectile::BlastSelfDamage() const
+{
+	return bCore ? FPressureArsenalRules::CoreSelfSplash : FPressureArsenalRules::Spec(Weapon).SelfSplash;
+}
 
 void APressureProjectile::Detonate(float RadiusScale, EPressureTrick Trick)
 {

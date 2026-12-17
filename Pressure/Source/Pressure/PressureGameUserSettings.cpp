@@ -55,6 +55,7 @@ void UPressureGameUserSettings::ResetPressureSettings()
 	bShowFPS = false;
 	bReduceMotion = false;
 	ScreenShake = 1.f;
+	bRumble = true;
 
 	MouseSensitivity = 1.f;
 	ControllerSensitivity = 1.f;
