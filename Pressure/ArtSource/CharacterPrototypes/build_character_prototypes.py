@@ -489,7 +489,7 @@ def face():
 
 
 def black_veil():
-    """Hollow double hood with a folded, three-point hunter's brow."""
+    """Hollow double hood with a stitched brow and smooth sides."""
     rows = []
     for j,(y,w,h,z) in enumerate([
             (-4,8.7,10.6,169),(-10,9,11.8,169),(-13,9.4,11.9,169),
@@ -512,19 +512,6 @@ def black_veil():
         cord(rows[j],r,key,True)
     for i in range(0,96,2):
         cord([rows[3][i]-Y*.26,rows[4][i+1]-Y*.12],.087,"edge",n=6)
-    # The turned-up leather wings flow back into the hood.
-    for s in SIDES:
-        for k in range(2):
-            rails = []
-            for x,y,z,extent in [(11.5,-8,169,.3),(12.45,-6,170,3.12),(13.4,-3,171,4.7),
-                                 (14.2,3,174,3.5),(14.7,8,179,1.8),(15,11,185,.04)]:
-                p = V((s*(x-.5*k),y+2*k,z-4*k))
-                rails.append([p+V((s*dx*extent,0,dz*extent)) for dx,dz in
-                              [(0,-1),(.2,0),(0,1),(-.36,0)]])
-            grid(rails,"black" if k else "steel",smooth=False)
-            cord([r[2] for r in rails],.16,"edge")
-            cord([r[1] for r in rails],.11,"copper")
-        boss((s*14.1,-3,170),(s,0,0),1.78)
     # Cowl rolls are cut on a slant, with a raised heel at the nape.
     for j in range(4):
         rows = []
