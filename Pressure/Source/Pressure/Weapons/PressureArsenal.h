@@ -6,18 +6,19 @@
 #include "PressureArsenal.generated.h"
 
 /**
- *  Every attack in the game. The first seven keep their old values; Shoto (V) and Grapple (Q) use no slot
- *  but are attacks for the combo.
+ *  Every attack in the game. The first seven keep their old values (the Assault Rifle took the Saw's, 2026-12-16); Shoto (V)
+ *  and Grapple (Q) use no slot but are attacks for the combo. New weapons go on the end, before Count.
  */
 UENUM(BlueprintType)
 enum class EPressureWeapon : uint8
 {
-	Saw, HandCannon, Shotgun, SuperShotgun, Nailgun, RocketArm, Railcannon,
-	Knives, ChainWhip, FlameArm, Axe, Coin, Greatsword, Shoto, Grapple,
+	AssaultRifle, HandCannon, Shotgun, SuperShotgun, Nailgun, RocketArm, Railcannon,
+	Knives, ChainWhip, FlameArm, Axe, Coin, Greatsword, Shoto, Grapple, LightningGun,
 	Count UMETA(Hidden)
 };
 
-enum class EPressureFireMode : uint8 { Melee, Hitscan, Projectile, Burst, Axe, Coin, Harpoon, Dash, None };
+/** Beam: held down, it traces every Interval like a short hitscan, but counts as a combo hit only every BeamHitEvery seconds. */
+enum class EPressureFireMode : uint8 { Melee, Hitscan, Projectile, Burst, Axe, Coin, Harpoon, Dash, None, Beam };
 
 struct FPressureWeaponSpec
 {
@@ -35,6 +36,8 @@ struct FPressureWeaponSpec
 	float SelfSplash;      // damage your own blast does to you (before the 1/4 scale)
 	float SplashRadius;
 	float ProjectileSpeed; // cm/s
+	float DamageScale = 1.f; // of the rank's damage per hit: fast-firing guns deal less per shot
+	float ComboScale = 1.f;  // of a hit's combo points: fast-firing guns charge the meter less per hit
 };
 
 struct PRESSURE_API FPressureArsenalRules
@@ -51,10 +54,10 @@ struct PRESSURE_API FPressureArsenalRules
 	/** What the combo feed shouts when this weapon lands a hit: a plain verb at low rank, a nastier one once the combo is hot (rank 2+). */
 	static const TCHAR* HitWord(EPressureWeapon W, int32 Rank)
 	{
-		static const TCHAR* Plain[] = { TEXT("SAWN"), TEXT("SHOT DOWN"), TEXT("BLASTED"), TEXT("OBLITERATED"), TEXT("NAILED"), TEXT("DETONATED"), TEXT("PIERCED"),
-			TEXT("SHREDDED"), TEXT("LASHED"), TEXT("SCORCHED"), TEXT("CLEAVED"), TEXT("BANKED"), TEXT("CARVED"), TEXT("SLICED"), TEXT("HOOKED") };
-		static const TCHAR* Hot[] = { TEXT("SAWN IN HALF"), TEXT("GUNNED DOWN"), TEXT("POINT BLANK"), TEXT("ANNIHILATED"), TEXT("PINNED TO THE WALL"), TEXT("VAPORIZED"), TEXT("SKEWERED"),
-			TEXT("BUTCHERED"), TEXT("FLAYED"), TEXT("INCINERATED"), TEXT("SPLIT OPEN"), TEXT("JACKPOT"), TEXT("CUT IN TWO"), TEXT("OPENED UP"), TEXT("YANKED") };
+		static const TCHAR* Plain[] = { TEXT("RIDDLED"), TEXT("SHOT DOWN"), TEXT("BLASTED"), TEXT("OBLITERATED"), TEXT("NAILED"), TEXT("DETONATED"), TEXT("PIERCED"),
+			TEXT("SHREDDED"), TEXT("LASHED"), TEXT("SCORCHED"), TEXT("CLEAVED"), TEXT("BANKED"), TEXT("CARVED"), TEXT("SLICED"), TEXT("HOOKED"), TEXT("SHOCKED") };
+		static const TCHAR* Hot[] = { TEXT("SWISS CHEESED"), TEXT("GUNNED DOWN"), TEXT("POINT BLANK"), TEXT("ANNIHILATED"), TEXT("PINNED TO THE WALL"), TEXT("VAPORIZED"), TEXT("SKEWERED"),
+			TEXT("BUTCHERED"), TEXT("FLAYED"), TEXT("INCINERATED"), TEXT("SPLIT OPEN"), TEXT("JACKPOT"), TEXT("CUT IN TWO"), TEXT("OPENED UP"), TEXT("YANKED"), TEXT("FRIED") };
 		static_assert(UE_ARRAY_COUNT(Plain) == static_cast<int32>(EPressureWeapon::Count) && UE_ARRAY_COUNT(Hot) == UE_ARRAY_COUNT(Plain), "one word per weapon");
 		const int32 I = FMath::Min(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1);
 		return Rank >= 2 ? Hot[I] : Plain[I];
@@ -69,7 +72,7 @@ struct PRESSURE_API FPressureArsenalRules
 	static FPulloutStyle PulloutStyle(EPressureWeapon W)
 	{
 		static const FPulloutStyle Styles[] = {
-			{ {-10, 10, -60}, {0, 0, 0}, 0.f, 1.f, 1.2f },       // Saw: spins end over end like a thrown disc
+			{ {-20, 25, -50}, {-50, -20, 0}, 0.f, 0.f, 1.8f },   // AssaultRifle: brought up from the hip and shouldered
 			{ {-20, 20, -45}, {-60, 0, 15}, 0.f, 1.f, 1.5f },    // HandCannon: a gunslinger twirl
 			{ {-25, 15, -55}, {-80, 0, 0}, 0.f, 0.f, 2.2f },     // Shotgun: cocked up with a kick
 			{ {-30, 25, -60}, {-90, 10, 0}, 0.f, 0.f, 2.2f },    // SuperShotgun: heavier cock and kick
@@ -84,6 +87,7 @@ struct PRESSURE_API FPressureArsenalRules
 			{ {-40, 50, -50}, {-20, -70, 40}, 0.25f, 0.f, 1.5f },// Greatsword: a wide sweep
 			{ {-10, 15, -50}, {0, -30, 0}, 1.f, 0.f, 1.5f },     // Shoto: a quick flick
 			{ {0, 40, -30}, {0, -60, 0}, 0.5f, 0.f, 1.8f },      // Grapple: thrown in with a half turn
+			{ {-25, 0, -55}, {-70, 0, 0}, 0.f, 0.f, 1.2f },      // LightningGun: hoisted up from below, heavy
 		};
 		static_assert(UE_ARRAY_COUNT(Styles) == static_cast<int32>(EPressureWeapon::Count), "one style per attack");
 		return Styles[FMath::Min<int32>(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1)];
@@ -260,6 +264,18 @@ struct PRESSURE_API FPressureArsenalRules
 	static constexpr float ShotoDrawTime = 0.12f;    // the left hand reaches the right hip and draws the blade
 	static constexpr float ShotoSheatheTime = 0.16f; // the blade goes back in the right hip and the hand withdraws
 	static constexpr float FireAllowedAfter = 0.12f;
+	/** The lightning gun's beam deals damage every Interval, but counts as a combo hit only this often (Quinn 2026-12-16). */
+	static constexpr float BeamHitEvery = 0.5f;
+	/** True when a beam tick at Now should count as a combo hit; LastCounted is the last one that did. */
+	static bool BeamCountsHit(float& LastCounted, float Now)
+	{
+		if (Now - LastCounted < BeamHitEvery - KINDA_SMALL_NUMBER)
+		{
+			return false;
+		}
+		LastCounted = Now;
+		return true;
+	}
 	static constexpr float DamagePerCharge = 100.f;
 	/** A charge comes back this often, so empty weapons recover even without landing damage. */
 	static constexpr float ChargeRegenTime = 8.f;
@@ -302,7 +318,7 @@ struct PRESSURE_API FPressureArsenalRules
 /** What is on the arm and since when. Switching drops anything that was about to fire. */
 struct FPressureSwitchState
 {
-	EPressureWeapon Weapon = EPressureWeapon::Saw;
+	EPressureWeapon Weapon = EPressureWeapon::AssaultRifle;
 	float StartTime = -100.f;
 	bool bChargeUpPending = false;
 
@@ -323,7 +339,8 @@ struct PRESSURE_API FPressureCharges
 	/** False when a power weapon is empty. Unlimited weapons always succeed. */
 	bool TrySpend(EPressureWeapon W);
 	void AddDamage(float Dealt);
-	void OnKill(bool bStyleRankSOrHigher, bool bSawKill);
+	/** A kill with the assault rifle (the Saw's perk until 2026-12-16) refills every power weapon. */
+	void OnKill(bool bStyleRankSOrHigher, bool bRifleKill);
 	void RefillAll();
 	/** One more of every power weapon. */
 	void AddToAll();

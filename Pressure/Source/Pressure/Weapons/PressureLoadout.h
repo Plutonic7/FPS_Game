@@ -1,4 +1,4 @@
-// PRESSURE - the universal loadout (any 4 of the five light weapons) and the punch chain. Pure rules, unit-tested.
+// PRESSURE - the universal loadout (any 4 of the six light weapons) and the punch chain. Pure rules, unit-tested.
 
 #pragma once
 
@@ -8,11 +8,11 @@
 struct PRESSURE_API FPressureLoadoutRules
 {
 
-	// ---- universal loadout (2026-12-11): any 4 of the five light weapons, no duplicates.
+	// ---- universal loadout (2026-12-11): any 4 of the light weapons, no duplicates. Six since 2026-12-16 (Saw -> Assault Rifle, + Lightning Gun).
 	static constexpr int32 LoadoutSize = 4;
-	/** Saw, Shotgun, Knives, Chain Whip or Flame Arm. */
+	/** Assault Rifle, Shotgun, Knives, Chain Whip, Flame Arm or Lightning Gun. */
 	static bool IsLight(EPressureWeapon W);
-	/** Saw, Shotgun, Knives, Chain Whip. */
+	/** Assault Rifle, Shotgun, Knives, Chain Whip. */
 	static void DefaultLoadout(EPressureWeapon (&Out)[LoadoutSize]);
 	/** All light, no duplicates. */
 	static bool IsValidLoadout(const EPressureWeapon (&In)[LoadoutSize]);

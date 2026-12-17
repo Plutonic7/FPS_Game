@@ -7,7 +7,7 @@ One folder for every weapon in the game (the names are the `EPressureWeapon` val
 
 | Folder | What it is | Extra parts (`Parts/`) |
 |---|---|---|
-| `Saw`, `HandCannon`, `Shotgun`, `SuperShotgun`, `Nailgun`, `RocketArm`, `Railcannon`, `FlameArm`, `Axe`, `Coin`, `Greatsword`, `Knives` | one model each | none |
+| `AssaultRifle`, `HandCannon`, `Shotgun`, `SuperShotgun`, `Nailgun`, `RocketArm`, `Railcannon`, `FlameArm`, `Axe`, `Coin`, `Greatsword`, `Knives`, `LightningGun` | one model each | none |
 | `ChainWhip` | the kusarigama, whole, with a 30-link chain (8 from the pommel to a coil well forward of the right hand, 16 coiled for the left hand, 6 hanging to the ball). The layout is `kusa_chain_points()` in the build script and `KusaCoilLink` etc. in `PressureArsenal.h`; keep them in step | `KusaHandle` (handle, stays in your hand when it is thrown), `KusaSickle` (the thrown sickle), `KusaBall` (the black weight tossed in the F inspect), `KusaLink` and `KusaLinkGold` (chain links) |
 | `Shoto` | the Shoto blade | `ShotoSheath` (the back sheath), `LeftHand` (the glove for the draw and inspects) |
 | `Grapple` | the wrist launcher, three levels (`SM_Grapple_L1` to `L3`) | none |

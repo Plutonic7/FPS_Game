@@ -313,7 +313,7 @@ def station(x, y, kind, label, folder):
 
 
 def target(x, y, label, folder):
-    """An APressureTarget: shoot it, saw it, punch it."""
+    """An APressureTarget: shoot it, cut it, punch it."""
     return _finish(actors.spawn_actor_from_class(unreal.PressureTarget, unreal.Vector(x, y, 0), unreal.Rotator(0, 0, 0)), label, folder)
 
 
@@ -492,7 +492,7 @@ def build_dummies():
     """Training targets for punches (they register within 2.6 m, APressureCharacter::StrikeDummy)."""
     f = "Stations/Dummies"
     cx, cy = -XI + 500, -1550
-    sign("DUMMIES: punch inside the ring, or saw and shoot them", cx, cy - 650, 300, f, facing="+Y", size=24, color=WHITE)
+    sign("DUMMIES: punch inside the ring, or shoot them", cx, cy - 650, 300, f, facing="+Y", size=24, color=WHITE)
     for i, (x, y) in enumerate(((cx, cy), (cx + 600, cy + 250))):
         target(x, y, "Dummy_{}".format(i + 1), f)
         strip(x - 40, x + 40, y - 40, y + 40, 0, 2, "Dummy_{}_Base".format(i + 1), f, "e_red")

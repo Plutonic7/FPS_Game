@@ -357,7 +357,7 @@ public:
 	// ---------------------------------------------------------------- loadout + attacks (Weapons/PressureCharacterWeapons.cpp)
 
 	/**
-	 *  Server: your loadout (any 4 of the five light weapons) as your machine saved it. Sanitized, then
+	 *  Server: your loadout (any 4 of the six light weapons) as your machine saved it. Sanitized, then
 	 *  applied now if you're not in a combo, otherwise at your next respawn.
 	 */
 	UFUNCTION(Server, Reliable)

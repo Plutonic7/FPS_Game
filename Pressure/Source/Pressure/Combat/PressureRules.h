@@ -169,12 +169,15 @@ struct FPressureRules
 	static const TCHAR* ElementWord(EPressureWeapon W)
 	{
 		static const TCHAR* Words[] = { TEXT("INFERNO"), TEXT("SHATTER"), TEXT("TEMPEST"), TEXT("THUNDER"), TEXT("STASIS"), TEXT("CINDER"),
-			TEXT("VERDICT"), TEXT("VENOM"), TEXT("SHACKLE"), TEXT("PYRE"), TEXT("MAELSTROM"), TEXT("JACKPOT"), TEXT("REQUIEM"), TEXT("MERCY"), TEXT("SNARE") };
+			TEXT("VERDICT"), TEXT("VENOM"), TEXT("SHACKLE"), TEXT("PYRE"), TEXT("MAELSTROM"), TEXT("JACKPOT"), TEXT("REQUIEM"), TEXT("MERCY"), TEXT("SNARE"),
+			TEXT("OVERLOAD") }; // OVERLOAD (lightning gun): a draft, and shown until its S words are written
 		static_assert(UE_ARRAY_COUNT(Words) == static_cast<int32>(EPressureWeapon::Count), "one word per attack");
 		return W < EPressureWeapon::Count ? Words[static_cast<int32>(W)] : TEXT("RUPTURE");
 	}
 
 	// ---- the S words tree (Combat/PressureSWordData.h, from the user's tree of 2026-12-11)
+	static_assert(UE_ARRAY_COUNT(PressureSWordData::Parents) == static_cast<int32>(EPressureWeapon::Count)
+		&& UE_ARRAY_COUNT(PressureSWordData::Words) == UE_ARRAY_COUNT(PressureSWordData::Parents), "one S words row per attack");
 	/** 0 Basic, 1 Intermediate, 2 Advanced, 3 Shoto / Grapple: how a weapon counts in the tree. */
 	static int32 SGroup(EPressureWeapon W)
 	{
@@ -258,7 +261,8 @@ struct FPressureRules
 	{
 		if (Element >= EPressureWeapon::Count) { return FString(); }
 		static const TCHAR* Elements[] = { TEXT("BLEED"), TEXT("ARMOUR BREAK"), TEXT("KNOCKBACK"), TEXT("STUN"), TEXT("SLOW"), TEXT("BURN"), TEXT("VERDICT"),
-			TEXT("POISON"), TEXT("CHAIN"), TEXT("FLAME"), TEXT("AXE"), TEXT("COIN"), TEXT("REQUIEM"), TEXT("HEAL"), TEXT("HOOK") };
+			TEXT("POISON"), TEXT("CHAIN"), TEXT("FLAME"), TEXT("AXE"), TEXT("COIN"), TEXT("REQUIEM"), TEXT("HEAL"), TEXT("HOOK"), TEXT("SHOCK") };
+		static_assert(UE_ARRAY_COUNT(Elements) == static_cast<int32>(EPressureWeapon::Count), "one element per attack");
 		FString Line = Elements[static_cast<int32>(Element)];
 		if (Shape < EPressureWeapon::Count)
 		{
@@ -272,7 +276,7 @@ struct FPressureRules
 /** One landed hit, as the server saw it. */
 struct FPressureHitInfo
 {
-	EPressureWeapon Attack = EPressureWeapon::Saw;
+	EPressureWeapon Attack = EPressureWeapon::AssaultRifle;
 	bool bMoving = false;       // you were wall running, sliding or grappling
 	bool bTargetAirborne = false;
 	bool bLongRange = false;
@@ -325,7 +329,8 @@ struct FPressureComboState
 		const float Repeat = bTrickHit ? FPressureRules::TrickRepeat(TrickUses[static_cast<int32>(Info.Bonus)])
 			: FPressureRules::AttackRepeat(AttackUses[static_cast<int32>(Info.Attack)]);
 		const bool bLitBonus = Info.bLit && bTree && Info.Attack != EPressureWeapon::Shoto && Info.Attack != EPressureWeapon::Grapple;
-		return 10.f * FPressureRules::Tier(Info.Attack) * FMath::Min(3.f, 1.f + Bonus) * Repeat * Info.Volley * (bLitBonus ? FPressureRules::LitBonus : 1.f);
+		return 10.f * FPressureRules::Tier(Info.Attack) * FMath::Min(3.f, 1.f + Bonus) * Repeat * Info.Volley * (bLitBonus ? FPressureRules::LitBonus : 1.f)
+			* FPressureArsenalRules::Spec(Info.Attack).ComboScale; // the assault rifle's bullets charge less (Quinn 2026-12-16)
 	}
 
 	/** A hit on an enemy. At D it fills the bar like movement does; the combo tree begins with your first hit at C. */

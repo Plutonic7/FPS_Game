@@ -216,8 +216,8 @@ def delayed(samples, delay):
 def make_finisher_sounds():
     """
     Finisher sounds, layered from the choices that made the S word (Combat/PressureRules.h, FinisherSoundNames):
-      S_FinTheme_<0-14>  the opening hit's weapon (bleed, armour break, knockback, stun, slow, burn, verdict, poison, chain,
-                         flame, axe, coin, requiem, heal, hook), low and mid, soft
+      S_FinTheme_<0-15>  the opening hit's weapon (bleed, armour break, knockback, stun, slow, burn, verdict, poison, chain,
+                         flame, axe, coin, requiem, heal, hook, shock), low and mid, soft
       S_FinShape_<0-3>   the parent finisher's group (basic, intermediate, advanced, shoto/grapple)
       S_FinEffect_<0-3>  the variation's effect (bleed, armour break, mark, heal), arriving a moment after the others
       S_FinSpecial_<0-4> SMITE, GUILLOTINE, RENEWAL, SURGE, CYCLONE
@@ -256,6 +256,9 @@ def make_finisher_sounds():
         mix(*(scale(sine_sweep(seconds(0.5), f, f * 1.03, 2.5), 1.0) for f in (330, 415, 494))),
         # 14 hook: a string twang
         mix(click(seconds(0.3), 0.5, 0.004), scale(sine_sweep(seconds(0.35), 220, 214, 6.0), 0.9), scale(sine_sweep(seconds(0.35), 440, 428, 9.0), 0.4)),
+        # 15 shock (the lightning gun, 2026-12-16): a buzzing electric arc with a few sharp snaps
+        mix(scale(highpass(noise_burst(0.35, 0.3, 0.01, 0.8), 0.5), 0.35), scale(sine_sweep(seconds(0.35), 120, 110, 4.0), 0.5),
+            *(delayed(scale(click(seconds(0.02), 0.9, 0.002), 0.6), 0.05 * i) for i in range(5))),
     ]
     for i, samples in enumerate(themes):
         n = len(samples)

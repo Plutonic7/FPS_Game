@@ -227,7 +227,7 @@ void APressureTarget::Release(TWeakObjectPtr<AActor> At)
 	const FVector Dir = (At->GetActorLocation() - Hand).GetSafeNormal();
 	if (APressureProjectile* Star = GetWorld()->SpawnActor<APressureProjectile>(Hand + Dir * 60.f, Dir.Rotation()))
 	{
-		Star->Init(EPressureWeapon::Saw, this, BladeSpeed, 2);
+		Star->Init(EPressureWeapon::Knives, this, BladeSpeed, 2); // a thrown blade (it was the Saw's until the Saw was retired, 2026-12-16)
 		Star->SetShuriken();
 	}
 }

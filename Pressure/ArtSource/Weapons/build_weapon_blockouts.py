@@ -112,20 +112,60 @@ class Weapon:
         obj = bpy.context.active_object
         obj.name = self.name
         obj.data.name = self.name
-        # Applying the scale and rotation keeps the exported shape clean; the origin stays at the grip (world origin).
+        # Joining keeps the first primitive's origin.
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
         return obj
 
 
 # ---------------------------------------------------------------- the weapons (X forward, Z up, origin at the grip)
 
-def saw(w):
-    w.disc((0.16, 0, 0), 0.02, 0.13)
-    for i in range(12):  # teeth
-        a = i * math.tau / 12
-        w.box((0.16 + 0.135 * math.cos(a), 0, 0.135 * math.sin(a)), (0.04, 0.02, 0.04), (0, -math.degrees(a), 0), "trim")
-    w.cyl((0.02, 0, 0), 0.12, 0.02)
-    w.box((0.16, 0, 0), (0.05, 0.05, 0.05), slot="trim")
+def assault_rifle(w):
+    w.box((0.08, 0, 0.055), (0.26, 0.07, 0.094))  # receiver
+    w.box((-0.01, 0, -0.038), (0.052, 0.045, 0.135), (0, 18, 0))
+    w.box((0.06, 0, -0.023), (0.09, 0.022, 0.012))  # trigger guard
+    w.box((0.044, 0, -0.002), (0.012, 0.014, 0.03), (0, -20, 0), "trim")
+    w.cyl((-0.1, 0, 0.06), 0.15, 0.022)
+    w.poly([(-0.25, 0.09), (-0.11, 0.09), (-0.11, 0.03), (-0.25, -0.04)], 0.058)
+    w.box((-0.255, 0, 0.024), (0.022, 0.064, 0.145))
+    # Swept magazine and flared floor plate
+    w.box((0.144, 0, 0.004), (0.106, 0.065, 0.046))
+    w.poly([(0.102, 0), (0.185, 0), (0.2, -0.08), (0.235, -0.15),
+            (0.158, -0.182), (0.116, -0.096)], 0.045, "trim")
+    w.box((0.197, 0, -0.166), (0.096, 0.052, 0.021), (0, -23, 0))
+    w.box((0.306, 0, 0.059), (0.195, 0.061, 0.072))  # handguard
+    for i in range(5):
+        w.box((0.244 + i * 0.032, 0, 0.062), (0.014, 0.064, 0.035), (0, 20, 0), "trim")
+    w.cyl((0.476, 0, 0.061), 0.156, 0.016)
+    w.cyl((0.578, 0, 0.061), 0.068, 0.028)  # muzzle brake
+    w.cyl((0.554, 0, 0.061), 0.012, 0.029, slot="trim")
+    w.box((0.154, 0, 0.106), (0.336, 0.04, 0.014))  # sight rail
+    w.box((0.069, 0, 0.122), (0.084, 0.047, 0.026))
+    w.cyl((0.069, 0, 0.15), 0.106, 0.032)
+    w.cyl((0.108, 0, 0.15), 0.013, 0.034, slot="trim")
+
+
+def lightning_gun(w):
+    w.box((-0.01, 0, -0.038), (0.058, 0.05, 0.14), (0, 16, 0))
+    w.poly([(-0.096, 0.052), (-0.045, 0.143), (0.16, 0.143),
+            (0.195, 0.01), (0.116, -0.01), (-0.05, 0.008)], 0.138)
+    w.box((0.065, 0, 0.146), (0.136, 0.09, 0.028))
+    # Side-mounted cell with insulated ends and a retaining strap
+    w.cyl((0.06, -0.078, 0.072), 0.166, 0.035, slot="trim")
+    for x in (-0.024, 0.144):
+        w.cyl((x, -0.078, 0.072), 0.03, 0.045)
+    w.cyl((0.06, -0.078, 0.072), 0.018, 0.04)
+    w.cyl((0.246, 0, 0.07), 0.19, 0.073)
+    for i in range(4):
+        w.cyl((0.191 + i * 0.038, 0, 0.07), 0.018, 0.086, slot="trim")
+    w.cyl((0.341, 0, 0.07), 0.042, 0.1)  # emitter collar
+    w.cyl((0.382, 0, 0.07), 0.05, 0.043)
+    w.ball((0.41, 0, 0.07), 0.036, "trim")
+    for angle in range(0, 360, 90):  # four electrodes around the core
+        y = 0.092 * math.cos(math.radians(angle))
+        z = 0.07 + 0.092 * math.sin(math.radians(angle))
+        w.box((0.39, y, z), (0.132, 0.04, 0.048), (angle, 0, 0))
+        w.cyl((0.462, y, z), 0.026, 0.028, slot="trim")
+        w.cone((0.493, y, z), 0.04, 0.022, slot="trim")
 
 
 def hand_cannon(w):
@@ -360,9 +400,10 @@ def left_hand(w):
 
 
 WEAPONS = {
-    "Saw": saw, "HandCannon": hand_cannon, "Shotgun": shotgun, "SuperShotgun": super_shotgun, "Nailgun": nailgun,
+    "AssaultRifle": assault_rifle, "HandCannon": hand_cannon, "Shotgun": shotgun, "SuperShotgun": super_shotgun, "Nailgun": nailgun,
     "RocketArm": rocket_arm, "Railcannon": railcannon, "Knives": knives, "ChainWhip": chain_whip, "KusaHandle": kusa_handle, "KusaSickle": kusa_sickle, "KusaBall": kusa_ball, "KusaLink": kusa_link, "KusaLinkGold": kusa_link_gold, "FlameArm": flame_arm,
     "Axe": axe, "Coin": coin, "Greatsword": greatsword, "Shoto": shoto, "ShotoSheath": shoto_sheath, "LeftHand": left_hand,
+    "LightningGun": lightning_gun,
 }
 
 
@@ -386,7 +427,9 @@ def render_preview(obj, path):
     centre = Vector([sum(c) / 8.0 for c in zip(*[obj.matrix_world @ Vector(v) for v in obj.bound_box])])
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     scene.collection.objects.link(cam)
-    cam.location = centre + Vector((0.25, -1.0, 0.45)).normalized() * max(0.8, dims * 2.4)
+    # Show the gap between the electrodes and the core in the emitter preview.
+    view = (0.85, -1.0, 0.55) if obj.name == "LightningGun" else (0.25, -1.0, 0.45)
+    cam.location = centre + Vector(view).normalized() * max(0.8, dims * 2.4)
     direction = centre - cam.location
     cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
     scene.camera = cam
@@ -401,9 +444,13 @@ def main():
             continue
         bpy.ops.wm.read_factory_settings(use_empty=True)
         COLOURS.update({'body': (0.09, 0.10, 0.11, 1.0), 'trim': (0.85, 0.36, 0.08, 1.0)} if not name.startswith(('ChainWhip', 'Kusa')) else {'body': (0.015, 0.015, 0.02, 1.0), 'trim': (0.95, 0.68, 0.12, 1.0)})
+        if name == "LightningGun":
+            COLOURS["trim"] = (0.15, 0.7, 1.0, 1.0)
         w = Weapon(name)
         build(w)
         obj = w.join()
+        if name in ("AssaultRifle", "LightningGun"):
+            bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)  # grip at world zero
         folder = folder_of(HERE, name)
         os.makedirs(folder, exist_ok=True)
         render_preview(obj, os.path.join(folder, name + ".png"))

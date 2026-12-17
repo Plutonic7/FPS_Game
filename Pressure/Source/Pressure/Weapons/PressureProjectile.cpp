@@ -117,7 +117,6 @@ void APressureProjectile::OnRep_Look()
 	switch (Weapon)
 	{
 	case EPressureWeapon::RocketArm: Size = FVector(0.4f, 0.14f, 0.14f); break;
-	case EPressureWeapon::Saw:       Size = FVector(0.24f, 0.24f, 0.02f); break;
 	case EPressureWeapon::Axe:       Size = FVector(0.55f, 0.06f, 0.3f); break;
 	case EPressureWeapon::Coin:      Size = FVector(0.1f, 0.1f, 0.03f); break;
 	default: break;
@@ -156,7 +155,6 @@ void APressureProjectile::OnRep_Look()
 		case EPressureWeapon::RocketArm: Colour = FLinearColor(1.f, 0.4f, 0.08f); break;
 		case EPressureWeapon::Axe:       Colour = FLinearColor(0.75f, 0.85f, 1.f); break;
 		case EPressureWeapon::Coin:      Colour = FLinearColor(1.f, 0.85f, 0.3f); break;
-		case EPressureWeapon::Saw:       Colour = FLinearColor(0.7f, 0.95f, 1.f); break;
 		default: break;
 		}
 		if (Rally > 0)

@@ -9,8 +9,8 @@ import bpy
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 # Every EPressureWeapon (Source/Pressure/Weapons/PressureArsenal.h) except the Grapple, which has its own build.
-WEAPONS = ["Saw", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "RocketArm", "Railcannon", "Knives", "ChainWhip",
-           "FlameArm", "Axe", "Coin", "Greatsword", "Shoto"]
+WEAPONS = ["AssaultRifle", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "RocketArm", "Railcannon", "Knives", "ChainWhip",
+           "FlameArm", "Axe", "Coin", "Greatsword", "Shoto", "LightningGun"]
 
 
 def check(name):

@@ -27,7 +27,7 @@ namespace PressureCombat
 struct FPressureStrike
 {
 	AActor* Victim = nullptr;
-	EPressureWeapon Attack = EPressureWeapon::Saw;
+	EPressureWeapon Attack = EPressureWeapon::AssaultRifle;
 	int32 SourceRank = -1; // the rank when the shot was made; -1 = now
 	int32 LitAtFire = -1;  // 1/0 = was the weapon lit when the shot was made; -1 = judge at landing
 	FVector Point = FVector::ZeroVector;

@@ -12,6 +12,7 @@ class APressureCharacter;
 class APressureProjectile;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
+class UMaterialInstanceDynamic;
 
 UCLASS()
 class PRESSURE_API UPressureArsenalComponent : public UActorComponent
@@ -99,6 +100,20 @@ private:
 	void Equip(EPressureWeapon W);
 	void Shoot(EPressureWeapon W);
 	void ServerHitscan(const FVector& Origin, const FVector& Dir, EPressureWeapon W, int32 Seed);
+	/** One tick of the lightning gun's beam: a short trace to the first thing in the way. Damage every tick, a combo hit every BeamHitEvery. */
+	void ServerBeam(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
+	float ServerBeamCounted = -100.f; // server: when a beam tick last counted as a combo hit
+	float LastBeamSound = -100.f;     // every machine: when the beam last crackled
+	/** The lightning gun's beam on this machine: a glow and a bright core stretched from the weapon to where the last tick ended.
+	 *  Shown while ticks keep arriving, it follows the weapon every frame. */
+	void UpdateBeam(float DeltaTime);
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BeamGlow;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BeamCore;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BeamGlowPaint;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BeamCorePaint;
+	FVector BeamEnd = FVector::ZeroVector; // where the last tick ended (eased toward on each machine)
+	FVector BeamTarget = FVector::ZeroVector;
+	float BeamSeenAt = -100.f;             // when the last tick arrived
 	/** A melee swing that reaches a wall: the weapon stops there (never passes through). Tells every machine to thud, kick back and dent the wall. */
 	void WallStrike(const FVector& Origin, const FVector& Dir, float Reach, EPressureWeapon W);
 	UFUNCTION(NetMulticast, Unreliable)
@@ -133,7 +148,8 @@ private:
 	void ClientHit(bool bKill);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastFired(EPressureWeapon W);
-	/** Bullet tracers: one streak per pellet from the weapon to where it ended. Cosmetic. */
+	/** Bullet tracers: one streak per pellet from the weapon to where it ended (every hitscan shot has them). The lightning gun's
+	 *  ticks instead move the end of its continuous beam (UpdateBeam). Cosmetic. */
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastTracers(EPressureWeapon W, const TArray<FVector_NetQuantize>& Ends);
 	/** The parry cue: heard flat by the parrier (rising with a chain of perfect ones), from the shot by everyone else. */
@@ -146,7 +162,7 @@ private:
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastBlood(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, float Damage, bool bKill);
 
-	UPROPERTY(ReplicatedUsing=OnRep_Current) EPressureWeapon Current = EPressureWeapon::Saw;
+	UPROPERTY(ReplicatedUsing=OnRep_Current) EPressureWeapon Current = EPressureWeapon::AssaultRifle;
 	UPROPERTY(ReplicatedUsing=OnRep_Charges) TArray<uint8> RepCharges;
 	UPROPERTY(ReplicatedUsing=OnRep_Slots) TArray<EPressureWeapon> RepSlots;
 
