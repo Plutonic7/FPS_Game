@@ -1,10 +1,14 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "PressurePlayerController.h"
+#include "GameMapsSettings.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/PackageName.h"
 #include "Combat/PressurePlayerState.h"
 #include "PressureMatchSubsystem.h"
 #include "Weapons/PressureTarget.h"
 #include "PressureShip.h"
+#include "PressureMapGate.h"
 #include "PressureShipHUD.h"
 #include "PressureHUD.h"
 #include "PressureShipRules.h"
@@ -339,10 +343,15 @@ void APressurePlayerController::PressurePhase(int32 Phase)
 	}
 }
 
+FName APressurePlayerController::HubMap()
+{
+	return FName(*FPackageName::ObjectPathToPackageName(UGameMapsSettings::GetGameDefaultMap()));
+}
+
 bool APressurePlayerController::IsOnShipHub() const
 {
-	// Only the hub has a launch table (the ship docked in a match doesn't).
-	return static_cast<bool>(TActorIterator<APressureLaunchTable>(GetWorld()));
+	// The other studies have launch tables too. Strip the PIE prefix before comparing.
+	return UGameplayStatics::GetCurrentLevelName(this, true) == FPackageName::GetShortName(HubMap());
 }
 
 void APressurePlayerController::ReturnToShip()
@@ -352,8 +361,7 @@ void APressurePlayerController::ReturnToShip()
 		return;
 	}
 	CloseMenu();
-	// The ship hub is gone (2026-12-10); it now reloads the test arena, a quick reset while testing.
-	const FString Ship(TEXT("/Game/Maps/Lvl_TestArena"));
+	const FString Ship = HubMap().ToString();
 	if (HasAuthority())
 	{
 		// The host takes everyone home, and keeps listening if hosting.
@@ -375,6 +383,32 @@ void APressurePlayerController::Inspect()
 
 void APressurePlayerController::Interact()
 {
+	// Run only on the host's own input. The loaded level supplies the destination.
+	if (HasAuthority() && IsLocalPlayerController())
+	{
+		if (const APressureMapGate* Gate = APressureMapGate::FindInReach(GetPawn()))
+		{
+			for (TActorIterator<APressureLaunchTable> Table(GetWorld()); Table; ++Table)
+			{
+				if (Table->IsCounting())
+				{
+					return;
+				}
+			}
+			const FString Map = Gate->Destination.GetLongPackageName();
+			if (FPackageName::DoesPackageExist(Map))
+			{
+				const FString URL = GetNetMode() == NM_ListenServer ? Map + TEXT("?listen") : Map;
+				UE_LOG(LogPressure, Log, TEXT("Gallery: travelling to %s"), *URL);
+				GetWorld()->ServerTravel(URL);
+			}
+			else
+			{
+				UE_LOG(LogPressure, Warning, TEXT("Gallery: missing map %s"), *Map);
+			}
+			return;
+		}
+	}
 	if (APressureLaunchTable::FindInReach(GetPawn()))
 	{
 		ServerRequestForceStart(true);

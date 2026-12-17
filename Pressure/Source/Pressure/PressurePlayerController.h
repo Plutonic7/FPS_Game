@@ -37,7 +37,11 @@ public:
 	UInputAction* GetWeaponNextAction() const { return WeaponNextAction; }
 	UInputAction* GetWeaponPrevAction() const { return WeaponPrevAction; }
 
-	/** Reload the test arena (no key now) (the ship hub it used to return to was removed). Does nothing aboard a ship hub. */
+	/** The game default map is also the host and return destination. */
+	static FName HubMap();
+
+	/** A listen server takes its party, a guest travels alone. */
+	UFUNCTION()
 	void ReturnToShip();
 	void DebugHurt() { ConsoleCommand(TEXT("PressureDamage 20")); } // F7, debug
 	/** Debug only: F6 or the console command "PressureRangeRings" draws labelled blue rings on the floor every 3 units (1 unit = 1 m) out to 15. */

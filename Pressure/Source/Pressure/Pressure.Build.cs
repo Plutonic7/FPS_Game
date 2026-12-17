@@ -23,7 +23,7 @@ public class Pressure : ModuleRules
 			"RenderCore"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.AddRange(new string[] { "EngineSettings" });
 
 		PublicIncludePaths.AddRange(new string[] {
 			"Pressure",
