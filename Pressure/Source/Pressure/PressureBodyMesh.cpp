@@ -178,7 +178,9 @@ void UPressureBodyMesh::ApplyGrip()
 				if (B != INDEX_NONE) { Turn(B, Across, Sign * FMath::DegreesToRadians(PressureGripPose::FingerDeg[J]) * Curl[Side]); }
 			}
 		}
-		const FVector Target = At(MiddleMid);
+		// The thumb wraps over the middle finger, or for the coin flick tucks under the curled index finger.
+		const int32 IndexMid = Bone(TEXT("index_02"));
+		const FVector Target = bFlick[Side] && IndexMid != INDEX_NONE ? (At(IndexK) + At(IndexMid)) * 0.5 : At(MiddleMid);
 		for (int32 J = 0; J < 3; ++J)
 		{
 			const int32 B = Bone(FString::Printf(TEXT("thumb_0%d"), J + 1));

@@ -69,6 +69,7 @@ struct PRESSURE_API FPressureArsenalRules
 	/** How a weapon rests in your view, on top of the pullout and firing motion. The greatsword is held across the body like a backslash, tip up and to the left. */
 	static FPulloutPose HeldPose(EPressureWeapon W)
 	{
+		if (W == EPressureWeapon::Coin) { return FPulloutPose{ FVector(-8.f, -6.f, 9.f), FRotator::ZeroRotator }; } // raised and drawn in, so the coin on the finger is in view
 		if (W == EPressureWeapon::ChainWhip) { return FPulloutPose{ FVector(0.f, -4.f, 4.f), FRotator::ZeroRotator }; } // a little raised and drawn in so the coil in the left hand is in view
 		return W == EPressureWeapon::Greatsword ? FPulloutPose{ FVector(-6.f, 8.f, -16.f), FRotator(40.f, -34.f, 0.f) } : FPulloutPose{ FVector::ZeroVector, FRotator::ZeroRotator };
 	}
@@ -84,6 +85,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::RocketArm:       return 0.55f;
 		case EPressureWeapon::StakeGun:        return 0.6f;
 		case EPressureWeapon::ReactorOrb:      return 0.5f;
+		case EPressureWeapon::Coin:            return 0.45f; // the model is an 8 cm medallion; a coin a little bigger than a real one still reads on the finger
 		default:                               return 1.f;
 		}
 	}
@@ -124,8 +126,30 @@ struct PRESSURE_API FPressureArsenalRules
 		default:                            return FVector(12.f, 0.f, 0.f);
 		}
 	}
-	/** How far the holding fingers close (1 a full fist round a handle; the coin is pinched). */
-	static float GripCurl(EPressureWeapon W) { return W == EPressureWeapon::Coin ? 0.5f : 1.f; }
+	/** How far the holding fingers close (1 a full fist round a handle). The coin hand is a fist too: the coin-flick grip,
+	 *  index finger curled into a ledge and the thumb tucked under it, with the coin lying flat on top. */
+	static float GripCurl(EPressureWeapon W) { return 1.f; }
+	/** The coin (2026-12-17). It rests flat on the curled index finger, CoinSeat cm above the middle of the fist. A click flicks it:
+	 *  the thumb strikes its near edge so it tumbles end over end, rises and drops back onto the finger CoinAirTime later
+	 *  (the window to shoot or parry it). A real toss tumbles 20+ times a second, too fast to read at 60 fps, so it turns
+	 *  CoinFlips times over the flight, a whole number so it lands flat, and wobbles a little like a real coin. */
+	static constexpr float CoinAirTime = 1.f;
+	static constexpr float CoinSeat = 5.5f;
+	static constexpr float CoinRise = 16.f;  // cm above the hand at the top of the toss: kept in view
+	static constexpr int32 CoinFlips = 5;
+	/** The coin's flight at T (0..1 of CoinAirTime), from where it rests: Offset in the view (cm, X forward, Y toward the
+	 *  middle of the screen for Side 1, Z up) and Spin, its end-over-end turn about the side axis in degrees. */
+	static FPulloutPose CoinToss(float T, float Side)
+	{
+		const float A = FMath::Clamp(T, 0.f, 1.f);
+		const float Arc = 4.f * A * (1.f - A); // a thrown body's parabola: 0 at the flick and the catch, 1 at the top
+		FPulloutPose Out;
+		Out.Offset = FVector(2.f * Arc, -3.f * Side * Arc, CoinRise * Arc);
+		// Fast off the thumb, easing as it comes down onto the finger; a whole number of turns, so it lands flat.
+		const float Turn = 1.f - FMath::Pow(1.f - A, 1.3f);
+		Out.Rotation = FRotator(-360.f * CoinFlips * Turn, 0.f, 10.f * FMath::Sin(A * 3.f * PI) * Arc); // pitch: the tumble; roll: the wobble
+		return Out;
+	}
 	static FPulloutStyle PulloutStyle(EPressureWeapon W)
 	{
 		static const FPulloutStyle Styles[] = {

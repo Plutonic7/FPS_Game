@@ -41,7 +41,7 @@ namespace
 {
 	constexpr float SwingRadius = 45.f;
 	constexpr float ShotoTandemWindow = 3.f; // seconds after a parry that the Shoto still counts
-	constexpr float CoinHover = 1.f;
+	constexpr float CoinHover = FPressureArsenalRules::CoinAirTime; // the coin is shootable for exactly its flight
 	constexpr float CoinLagAllowance = 0.2f;
 	constexpr float NailGap = 0.06f;
 	constexpr float ShotCoinSpeed = 9000.f;
@@ -346,6 +346,11 @@ void UPressureArsenalComponent::MulticastInspect_Implementation()
 	}
 }
 
+void UPressureArsenalComponent::MulticastCoinGone_Implementation()
+{
+	if (!(Character() && Character()->IsLocallyControlled())) { bCoinGone = true; } // the owner hid its own on the click
+}
+
 void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 {
 	CancelInspect(); // any shot, the Shoto included, ends an inspect on every screen
@@ -357,6 +362,11 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 		return;
 	}
 	FireSwingStart = GetWorld() ? GetWorld()->GetTimeSeconds() : -10.f;
+	if (W == EPressureWeapon::Coin && !(Character() && Character()->IsLocallyControlled()))
+	{
+		CoinTossEnd = FireSwingStart + CoinHover; // the owner started its own toss on the click
+		bCoinGone = false;
+	}
 	if (W == EPressureWeapon::ChainWhip)
 	{
 		const APressureCharacter* Thrower = Character();
@@ -598,6 +608,8 @@ void UPressureArsenalComponent::Equip(EPressureWeapon W)
 		return;
 	}
 	CoinEnd = 0.f; // switching catches the coin
+	CoinTossEnd = 0.f;
+	bCoinGone = false;
 	CancelInspect();
 	Switch.Start(W, GetWorld()->GetTimeSeconds());
 	ShowWeapon();
@@ -710,6 +722,7 @@ void UPressureArsenalComponent::FirePressed()
 	if (GetCoinHover() > 0.f)
 	{
 		CoinEnd = 0.f; // your own coin is never locked
+		bCoinGone = true;
 		ServerCoinChoose(false, Character()->GetControlRotation().Vector());
 		return;
 	}
@@ -805,6 +818,7 @@ void UPressureArsenalComponent::ShotoPressed()
 	{
 		OwnerParryTime = GetWorld()->GetTimeSeconds();
 		CoinEnd = 0.f;
+		bCoinGone = true;
 		ParrySwipe();
 		ServerCoinChoose(true, Aim);
 	}
@@ -1035,6 +1049,21 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		{
 			ViewBlock->AddRelativeLocation(-ViewBlock->GetRelativeRotation().RotateVector(FPressureArsenalRules::GripPoint(Switch.Weapon) * ViewSize));
 		}
+		// The coin lies flat on the curled index finger (the model's face is its Y axis, so it is rolled flat). A click flicks it
+		// up, tumbling, and it drops back onto the finger: only the coin moves, the hand stays where it rests. Shot out of the air,
+		// it is gone until it would have landed.
+		const bool bCoin = Switch.Weapon == EPressureWeapon::Coin;
+		const bool bCoinAir = bCoin && Now < CoinTossEnd;
+		const bool bCoinHidden = bCoinAir && bCoinGone;
+		const FPressureArsenalRules::FPulloutPose Toss = FPressureArsenalRules::CoinToss(bCoinAir ? 1.f - (CoinTossEnd - Now) / CoinHover : 0.f, Side);
+		const FQuat CoinFlat = FRotator(0.f, 0.f, 90.f).Quaternion();
+		FVector CoinHand = FVector::ZeroVector; // view: where the fist sits under the coin, beside the camera
+		if (bCoin)
+		{
+			CoinHand = ViewBlock->GetRelativeLocation() - FVector(0.f, 0.f, FPressureArsenalRules::CoinSeat);
+			ViewBlock->AddRelativeLocation(Toss.Offset);
+			ViewBlock->SetRelativeRotation(ViewBlock->GetRelativeRotation().Quaternion() * Toss.Rotation.Quaternion() * CoinFlat);
+		}
 		// Others see the same weapon in the hand, pointing where the player aims, with the arm posed to hold it.
 		const FQuat Aim = Owner->GetBaseAimRotation().Quaternion();
 		BodyBlock->SetWorldRotation(Aim * InView.Quaternion());
@@ -1051,6 +1080,11 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 				const FVector Fist = Wrist + (Wrist - Mesh->GetBoneLocation(ForearmBone)).GetSafeNormal() * 7.f;
 				const FVector Grip = FPressureArsenalRules::GripPoint(Switch.Weapon) * BodyBlock->GetComponentScale();
 				BodyBlock->SetWorldLocation(Fist - BodyBlock->GetComponentQuat().RotateVector(Grip));
+				if (bCoin) // on the finger, above the fist, and tossed from there
+				{
+					BodyBlock->SetWorldLocation(Fist + Aim.RotateVector(FVector(0.f, 0.f, 4.f) + Toss.Offset * 1.5f)); // the body coin rides higher: others must see the flick
+					BodyBlock->SetWorldRotation(Aim * InView.Quaternion() * Toss.Rotation.Quaternion() * CoinFlat);
+				}
 			}
 		}
 		if (BodyModule) { BodyModule->SetWorldRotation(Aim * InView.Quaternion()); }
@@ -1066,6 +1100,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			BodyMesh->SetCurl(0, 0.f);
 			BodyMesh->SetCurl(1, 0.f);
 			if (!Owner->IsDead()) { BodyMesh->SetCurl(Hand < 0 ? 0 : 1, FPressureArsenalRules::GripCurl(Switch.Weapon)); } // fingers closed round the handle
+			if (bCoin && !Owner->IsDead()) { BodyMesh->SetFlick(Hand < 0 ? 0 : 1, true); }
 			if (Switch.Weapon == EPressureWeapon::ChainWhip && !Owner->IsDead()) { BodyMesh->SetCurl(Hand < 0 ? 1 : 0, 0.6f); } // loosely round the coil
 			if (Hand == 0 && !Owner->IsDead() && Insp.Hand <= 0.01f) // two-handed: the left fist on the weapon too
 			{
@@ -1092,8 +1127,9 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			BodyBall->SetHiddenInGame(!bBall);
 		}
 		ViewBlock->SetRelativeScale3D(ViewSize);
-		BodyBlock->SetWorldScale3D((Switch.Weapon == EPressureWeapon::ChainWhip ? FVector::OneVector : Full) * Alpha); // on the full-size body the kusarigama is drawn at model size
-		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->SeesFirstPerson());
+		BodyBlock->SetWorldScale3D((Switch.Weapon == EPressureWeapon::ChainWhip ? FVector::OneVector : Full) * (bCoin ? 0.5f : 1.f) * Alpha); // on the full-size body the kusarigama is drawn at model size
+		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->SeesFirstPerson() || bCoinHidden);
+		BodyBlock->SetHiddenInGame(bCoinHidden);
 		// Your own mannequin arms: one hand grips the weapon, the free hand holds the kusarigama's coil (loosely), the inspect
 		// marker or the Shoto's grip. They are reached there, so nothing floats and no hand is invented.
 		if (UPressureViewArms* Arms = Cast<UPressureViewArms>(Owner->GetFirstPersonMesh()))
@@ -1101,7 +1137,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			Arms->Release();
 			Arms->SetCurl(0, 0.f);
 			Arms->SetCurl(1, 0.f);
-			const bool bView = !ViewBlock->bHiddenInGame;
+			const bool bView = !ViewBlock->bHiddenInGame || bCoinHidden; // a shot coin is gone, not the hand
 			Arms->SetHolding(bView);
 			if (bView)
 			{
@@ -1110,6 +1146,11 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 				const FTransform BlockToWorld = ViewBlock->GetComponentTransform();
 				Arms->Reach(Hold, BlockToWorld.TransformPosition(FPressureArsenalRules::GripPoint(Switch.Weapon)));
 				Arms->SetCurl(Hold, FPressureArsenalRules::GripCurl(Switch.Weapon));
+				if (bCoin && ViewBlock->GetAttachParent()) // under the coin's resting place, still while the coin flies
+				{
+					Arms->Reach(Hold, ViewBlock->GetAttachParent()->GetSocketTransform(ViewBlock->GetAttachSocketName()).TransformPosition(CoinHand));
+					Arms->SetFlick(Hold, true);
+				}
 				if (Hand == 0) // two-handed: the left fist under the barrel, or lower on the grip
 				{
 					Arms->Reach(0, BlockToWorld.TransformPosition(FPressureArsenalRules::SupportPoint(Switch.Weapon)));
@@ -1254,6 +1295,8 @@ void UPressureArsenalComponent::Shoot(EPressureWeapon W)
 	if (Spec.Mode == EPressureFireMode::Coin)
 	{
 		CoinEnd = GetWorld()->GetTimeSeconds() + CoinHover; // doing nothing catches it again
+		CoinTossEnd = CoinEnd;
+		bCoinGone = false;
 	}
 	ServerFire(Owner->GetControlRotation().Vector(), W, FMath::Rand());
 }
@@ -1275,6 +1318,7 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 		if (FPressureArsenalRules::TakeShot(ServerNextShot[static_cast<int32>(W)], GetWorld()->GetTimeSeconds(), Spec.Interval))
 		{
 			ServerCoinEnd = GetWorld()->GetTimeSeconds() + CoinHover + CoinLagAllowance;
+			MulticastFired(W); // the flick: other screens toss the coin too
 		}
 		return;
 	}
@@ -1860,6 +1904,7 @@ void UPressureArsenalComponent::ServerCoinChoose_Implementation(bool bParry, FVe
 	}
 	ServerCoinEnd = 0.f;
 	SendCharges();
+	MulticastCoinGone();
 	const FVector Aim = FVector(Dir).GetSafeNormal();
 	const FVector Origin = Owner->GetPawnViewLocation();
 	AActor* Target = PressureCombat::AimedEnemy(Owner, Origin, Aim, 40.f, 6000.f);

@@ -211,6 +211,13 @@ bool FArsenalPullout::RunTest(const FString&)
 	TestTrue(TEXT("a gun only kicks"), R::FireSwingPose(EPressureWeapon::Shotgun, 0.25f).Offset.Size() < 10.f);
 	TestTrue(TEXT("knives flick twice"), FMath::Abs(R::PulloutPose(EPressureWeapon::Knives, 0.f).Rotation.Roll) >= 720.f);
 	TestTrue(TEXT("coin tosses over twice"), FMath::Abs(R::PulloutPose(EPressureWeapon::Coin, 0.f).Rotation.Pitch) >= 720.f);
+	// The flick: leaves the finger and lands back on it flat, highest halfway, tumbling the whole way.
+	TestTrue(TEXT("coin starts on the finger"), R::CoinToss(0.f, 1.f).Offset.IsNearlyZero(0.01f) && R::CoinToss(0.f, 1.f).Rotation.IsNearlyZero(0.01f));
+	TestTrue(TEXT("coin lands on the finger"), R::CoinToss(1.f, 1.f).Offset.IsNearlyZero(0.01f));
+	TestTrue(TEXT("coin lands flat"), FMath::IsNearlyZero(FMath::Fmod(R::CoinToss(1.f, 1.f).Rotation.Pitch, 360.f), 0.01f) && FMath::IsNearlyZero(R::CoinToss(1.f, 1.f).Rotation.Roll, 0.01f));
+	TestTrue(TEXT("coin turns over and over"), FMath::Abs(R::CoinToss(1.f, 1.f).Rotation.Pitch) >= 3.f * 360.f);
+	TestTrue(TEXT("coin is highest halfway"), FMath::IsNearlyEqual(R::CoinToss(0.5f, 1.f).Offset.Z, R::CoinRise, 0.01f) && R::CoinToss(0.25f, 1.f).Offset.Z < R::CoinRise);
+	TestTrue(TEXT("coin goes up, not sideways"), R::CoinToss(0.5f, 1.f).Offset.Z > 2.f * FMath::Abs(R::CoinToss(0.5f, 1.f).Offset.Y));
 	// Eases out with a small overshoot, never wildly past rest.
 	for (int32 i = 0; i < Count; ++i)
 	{

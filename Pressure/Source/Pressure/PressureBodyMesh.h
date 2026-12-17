@@ -25,9 +25,11 @@ public:
 
 	/** Reach the left (0) or right (1) hand so the fist closes around World (two-bone IK after the pose); cleared with Release. */
 	void Reach(int32 Side, const FVector& World) { ReachTarget[Side] = World; bReach[Side] = true; }
-	void Release() { bReach[0] = bReach[1] = false; }
+	void Release() { bReach[0] = bReach[1] = false; bFlick[0] = bFlick[1] = false; }
 	/** How closed the fingers are round a handle (0 open .. 1 the full grip), left (0) and right (1). */
 	void SetCurl(int32 Side, float Amount) { Curl[Side] = Amount; }
+	/** The coin-flick grip: the thumb tucked under the curled index finger (not wrapped over the fingers); cleared with Release. */
+	void SetFlick(int32 Side, bool bOn) { bFlick[Side] = bOn; }
 	/** Centimetres from the wrist to the middle of the fist, and the size the hand bone is drawn at. */
 	float GripBack = 7.f;
 	float HandScale = 1.f;
@@ -38,5 +40,6 @@ protected:
 	float Curl[2] = { 0.f, 0.f };
 	FVector ReachTarget[2] = { FVector::ZeroVector, FVector::ZeroVector };
 	bool bReach[2] = { false, false };
+	bool bFlick[2] = { false, false };
 	virtual void FinalizeBoneTransform() override;
 };
