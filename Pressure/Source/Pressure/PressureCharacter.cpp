@@ -382,8 +382,10 @@ void APressureCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult
 		return;
 	}
 	const FRotator Look = GetControlRotation() + OrbitOffset;
-	const FVector Pivot = GetActorLocation() + FVector(0.f, 0.f, 60.f);
-	FVector Eye = Pivot - Look.Vector() * 260.f + FRotationMatrix(Look).GetScaledAxis(EAxis::Y) * 40.f;
+	// Zoomed in, the camera looks lower, at the hands and the held weapon rather than the head, and the side offset shrinks with it.
+	const float Zoom = FMath::GetRangePct(ThirdPersonMinDistance, 260.f, ThirdPersonDistance);
+	const FVector Pivot = GetActorLocation() + FVector(0.f, 0.f, FMath::Lerp(30.f, 60.f, FMath::Clamp(Zoom, 0.f, 1.f)));
+	FVector Eye = Pivot - Look.Vector() * ThirdPersonDistance + FRotationMatrix(Look).GetScaledAxis(EAxis::Y) * (40.f * ThirdPersonDistance / 260.f);
 	FHitResult Wall;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureThirdPerson), false, this);
 	if (GetWorld()->LineTraceSingleByChannel(Wall, Pivot, Eye, ECC_Camera, Params))
@@ -392,6 +394,19 @@ void APressureCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult
 	}
 	OutResult.Location = Eye;
 	OutResult.Rotation = Look;
+}
+
+void APressureCharacter::ZoomThirdPerson(float Step)
+{
+	if (bThirdPerson)
+	{
+		PressureZoom(ThirdPersonDistance * (Step < 0.f ? 0.8f : 1.25f)); // each press 20% closer or 25% further, so it feels even at any range
+	}
+}
+
+void APressureCharacter::PressureZoom(float Distance)
+{
+	ThirdPersonDistance = FMath::Clamp(Distance, ThirdPersonMinDistance, ThirdPersonMaxDistance);
 }
 
 void APressureCharacter::PressureDamage(float Amount)
