@@ -1043,9 +1043,13 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			+ (bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch * Big, (Pose.Rotation.Yaw + Swing.Rotation.Yaw * Big) * Side, (Pose.Rotation.Roll + Swing.Rotation.Roll * Big) * Side))
 			+ FRotator(Insp.Rotation.Pitch, Insp.Rotation.Yaw * Side, Insp.Rotation.Roll * Side) + FRotator(14.f * Kick, 0.f, 0.f);
 		ViewBlock->SetRelativeRotation(InView + FeelTurn);
+		if (const float Tilt = FPressureArsenalRules::HeldTilt(Switch.Weapon); Tilt != 0.f) // lean the blade out over the edge of the screen
+		{
+			ViewBlock->SetRelativeRotation(FQuat(FVector::XAxisVector, FMath::DegreesToRadians(-Tilt * Side)) * ViewBlock->GetRelativeRotation().Quaternion());
+		}
 		// Held by its handle: the weapon sits so its grip, not its origin, is where the hand rests in view, so the fist stays on
-		// screen and the weapon hangs from it. The kusarigama keeps its own tuned framing.
-		if (Switch.Weapon != EPressureWeapon::ChainWhip)
+		// screen and the weapon hangs from it.
+		if (Switch.Weapon != EPressureWeapon::ChainWhip) // the kusarigama keeps its own tuned framing
 		{
 			ViewBlock->AddRelativeLocation(-ViewBlock->GetRelativeRotation().RotateVector(FPressureArsenalRules::GripPoint(Switch.Weapon) * ViewSize));
 		}
@@ -1066,7 +1070,11 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		}
 		// Others see the same weapon in the hand, pointing where the player aims, with the arm posed to hold it.
 		const FQuat Aim = Owner->GetBaseAimRotation().Quaternion();
-		BodyBlock->SetWorldRotation(Aim * InView.Quaternion());
+		// Blades swap the first-person framing for how a blade is really held (FPressureArsenalRules::BodyHold); the pullout,
+		// swing and inspect motion stay, turned in the aim, then the hold.
+		const FRotator BladeHold = FPressureArsenalRules::BodyHold(Switch.Weapon);
+		const FRotator BodyInView = BladeHold.IsZero() ? InView : InView - FRotator(Held.Rotation.Pitch, Held.Rotation.Yaw * Side, Held.Rotation.Roll * Side);
+		BodyBlock->SetWorldRotation(Aim * BodyInView.Quaternion() * FRotator(BladeHold.Pitch, BladeHold.Yaw * Side, BladeHold.Roll * Side).Quaternion());
 		// Every hand-held weapon sits with its handle (GripPoint) in the middle of the fist, not its origin at the wrist,
 		// the same grip as in your own view. Arm-mounted weapons stay on the forearm.
 		const bool bOnArm = Switch.Weapon == EPressureWeapon::RocketArm || Switch.Weapon == EPressureWeapon::FlameArm;
@@ -1092,7 +1100,9 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		{
 			BodyMesh->HoldHand = Owner->IsDead() ? UPressureBodyMesh::NoHold : Hand;
 			BodyMesh->AimPitch = FRotator::NormalizeAxis(Owner->GetBaseAimRotation().Pitch);
-			BodyMesh->Lift = 25.f * Insp.Lift;
+			// Blades are held up at the shoulder (vom Tag); the upright sickle lower, so the chain hand on its coil stays at the chest.
+			const float HoldLift = Switch.Weapon == EPressureWeapon::ChainWhip ? -25.f : FPressureArsenalRules::BodyHold(Switch.Weapon).IsZero() ? 0.f : 15.f;
+			BodyMesh->Lift = 25.f * Insp.Lift + HoldLift;
 			BodyMesh->Draw = FMath::Clamp((Now - Switch.StartTime) / FPressureArsenalRules::PulloutTime, 0.f, 1.f); // same clock as the first-person pullout
 			BodyMesh->OffReach = Insp.Hand;
 			// The kusarigama's free hand holds its coil (the same grip as in your own view).
