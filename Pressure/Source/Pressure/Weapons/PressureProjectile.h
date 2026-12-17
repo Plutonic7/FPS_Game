@@ -1,4 +1,4 @@
-// PRESSURE - everything that flies: blades, knives, nails, rockets, the axe and coins. Spawned and judged by the
+// PRESSURE - everything that flies: blades, knives, nails, rockets, the axe, coins, grenades, stakes and the reactor orb. Spawned and judged by the
 // server; clients watch them fly. Parrying turns one round, faster each time.
 
 #pragma once
@@ -6,6 +6,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "PressureArsenal.h"
+#include "Combat/PressureRules.h"
 #include "PressureProjectile.generated.h"
 
 class APressureCharacter;
@@ -43,7 +44,7 @@ public:
 	// ---- server
 	void Reflect(APressureCharacter* By, bool bIsPerfect, int32 InRank);
 	void Smack(const FVector& Dir, AActor* Target, int32 InRank);
-	/** A hitscan shot from your own gun passing through your rocket. */
+	/** A hitscan shot from your own gun passing through your rocket (redirects it), or your grenade or reactor orb (sets it off). */
 	void TryTrickShot(APressureCharacter* By, const FVector& Origin, const FVector& Dir, float Range);
 
 	virtual void Tick(float DeltaSeconds) override;
@@ -63,6 +64,16 @@ private:
 	/** Slows while closing on an enemy player, so there is time to parry; speeds up again once past. */
 	void SlowNearTargets(float DeltaSeconds);
 	void StartReturn();
+	/** Grenade and reactor orb: blow up here, RadiusScale times the usual blast. Trick: what it counts as (Count = an ordinary blast). */
+	void Detonate(float RadiusScale, EPressureTrick Trick);
+	/** The reactor orb: arcs to the nearest enemies around it (FPressureArsenalRules::OrbZapTargets). */
+	void Zap();
+	/** The stake: knocked back along the shot, or pinned to a wall close behind. Returns true for a pin. */
+	bool StakePinsVictim(AActor* Victim, const FVector& Dir) const;
+	void StakeAfterHit(AActor* Victim, const FVector& Dir, bool bPinned);
+	/** The orb's arcs, drawn on every machine. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastZaps(const TArray<FVector_NetQuantize>& Ends);
 
 	UFUNCTION()
 	void OnRep_Look();
@@ -94,5 +105,11 @@ private:
 	bool bSmacked = false;
 	bool bTrickShot = false;
 	bool bSpent = false;
+	float FuseLeft = 0.f;                  // grenade
+	float NextZap = 0.f;                   // reactor orb
+	float SplashScale = 1.f;               // a grenade or orb shot out of the air blasts wider
+	EPressureTrick BlastTrick = EPressureTrick::Count;
+	EPressureTrick HitBonus = EPressureTrick::Count; // the stake's pin, for the hit being dealt
+	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Zapped; // the orb counts each victim as a combo hit once
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> AlreadyHit;
 };

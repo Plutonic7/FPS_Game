@@ -357,7 +357,7 @@ public:
 	// ---------------------------------------------------------------- loadout + attacks (Weapons/PressureCharacterWeapons.cpp)
 
 	/**
-	 *  Server: your loadout (any 4 of the six light weapons) as your machine saved it. Sanitized, then
+	 *  Server: your loadout (any 4 of the seven light weapons) as your machine saved it. Sanitized, then
 	 *  applied now if you're not in a combo, otherwise at your next respawn.
 	 */
 	UFUNCTION(Server, Reliable)
@@ -371,6 +371,8 @@ public:
 	void AttackPressed();
 	/** V: the shoto (parry, smack, coin or cut). */
 	void MeleePressed();
+	/** Right click: the held weapon's alternate use (the trick cleaver changes form). */
+	void AltFirePressed();
 
 
 	virtual void PossessedBy(AController* NewController) override;

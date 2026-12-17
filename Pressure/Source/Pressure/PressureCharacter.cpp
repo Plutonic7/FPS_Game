@@ -161,6 +161,7 @@ void APressureCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			EnhancedInputComponent->BindAction(PC->GetWeaponNextAction(), ETriggerEvent::Started, this, &APressureCharacter::WeaponNext);
 			EnhancedInputComponent->BindAction(PC->GetWeaponPrevAction(), ETriggerEvent::Started, this, &APressureCharacter::WeaponPrev);
 			EnhancedInputComponent->BindAction(PC->GetMeleeAction(), ETriggerEvent::Started, this, &APressureCharacter::MeleePressed);
+			EnhancedInputComponent->BindAction(PC->GetAltFireAction(), ETriggerEvent::Started, this, &APressureCharacter::AltFirePressed);
 		}
 	}
 	else

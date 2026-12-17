@@ -56,10 +56,16 @@ public:
 	void FireReleased() { bTriggerHeld = false; }
 	/** Server: bullets (or nails) that struck the level leave holes in it on every machine. */
 	void ShowBulletHoles(const TArray<FVector_NetQuantize>& Points, const TArray<FVector_NetQuantizeNormal>& Normals) { MulticastBulletHoles(Points, Normals); }
+	/** Server: one of this character's blasts (rocket, grenade, reactor orb) went off. Every machine sees a flash and nearby views shake. */
+	void ShowBlast(const FVector& At, float Radius, EPressureWeapon W) { MulticastBlast(At, Radius, W); }
 	/** V: parry, else smack the axe, else parry the coin, else swing. */
 	void ShotoPressed();
 	/** F: look the held weapon over (cosmetic, everyone sees it). Shooting or switching ends it. */
 	void InspectPressed();
+	/** Right click: the held weapon's alternate use. The trick cleaver changes form, and the change is itself a swing. */
+	void AltFirePressed();
+	/** The trick cleaver's current form (every machine). */
+	bool IsCleaverLong() const { return bCleaverLong; }
 	/** Where the blade (base and tip, in camera space) has been over the last moments of a melee swing: the HUD draws the trail from this. */
 	struct FBladeSample { FVector Base; FVector Tip; float Time; };
 	const TArray<FBladeSample>& GetBladeTrail() const { return BladeTrail; }
@@ -91,7 +97,8 @@ public:
 	void ServerSmack(APressureProjectile* Axe, FVector_NetQuantizeNormal Dir);
 	UFUNCTION(Server, Reliable)
 	void ServerCoinChoose(bool bParry, FVector_NetQuantizeNormal Dir);
-
+	UFUNCTION(Server, Reliable)
+	void ServerCleaverFlip(FVector_NetQuantizeNormal Dir);
 	/** The debug third-person camera (F3) shows you the weapon other players see in your hand. */
 	void SetOwnerSeesBody(bool bSee);
 
@@ -122,11 +129,22 @@ private:
 	static void MarkWall(UWorld* World, const TCHAR* MaterialPath, const FVector& Size, const FVector& Point, const FVector& Normal);
 	/** Bullets that struck the level: a hole in it on every machine. */
 	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastBlast(FVector_NetQuantize At, float Radius, EPressureWeapon W);
+	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastBulletHoles(const TArray<FVector_NetQuantize>& Points, const TArray<FVector_NetQuantizeNormal>& Normals);
 	float WallKickStart = -10.f;
 	FVector KusaGrip = FVector(0.f, 0.f, 0.f); // where the free hand sits against the coil, from its centre (mesh space) // when a melee weapon last struck a wall: the held weapon rebounds
-	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale = 1.f);
-	/** The greatsword: a fast dash along the aim that cuts everything on the way (like a swift strike). */
+	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale = 1.f, bool bFlip = false);
+	/** Seconds between shots of W: the trick cleaver's depend on its form. */
+	float IntervalFor(EPressureWeapon W) const;
+	/** The trick cleaver changed form: every machine swings it round and swaps its model. */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastCleaverFlip(bool bLong);
+	/** The held model for the trick cleaver's form (the long form has its own part, TrickCleaverLong). */
+	void ShowCleaverForm();
+	bool bCleaverLong = false;          // every machine: the server's flip tells everyone
+	float NextCleaverFlip = 0.f;        // owner
+	float ServerNextCleaverFlip = 0.f;  // server	/** The greatsword: a fast dash along the aim that cuts everything on the way (like a swift strike). */
 	void ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
 	APressureProjectile* Launch(EPressureWeapon W, const FVector& Origin, const FVector& Dir, float Speed);
 	void ServerNail();

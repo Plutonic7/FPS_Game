@@ -14,10 +14,12 @@ ART = os.path.join(unreal.Paths.project_dir(), "ArtSource", "Weapons")
 DEST_ROOT = "/Game/Pressure/Arsenal"
 NAMES = ("AssaultRifle", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "RocketArm", "Railcannon", "Knives", "ChainWhip",
          "FlameArm", "Axe", "Coin", "Greatsword", "Shoto", "ShotoSheath", "LeftHand", "KusaHandle", "KusaSickle", "KusaBall", "KusaLink", "KusaLinkGold",
-         "LightningGun")
+         "LightningGun", "GrenadeLauncher", "StakeGun", "ReactorOrb", "TrickCleaver",
+         "GrenadeShell", "Stake", "ReactorCore", "TrickCleaverLong")
 
 PARENT = {"KusaHandle": "ChainWhip", "KusaSickle": "ChainWhip", "KusaBall": "ChainWhip", "KusaLink": "ChainWhip", "KusaLinkGold": "ChainWhip",
-          "ShotoSheath": "Shoto", "LeftHand": "Shoto"}  # a weapon's extra parts live in <Weapon>/Parts/<Part>/
+          "ShotoSheath": "Shoto", "LeftHand": "Shoto", "GrenadeShell": "GrenadeLauncher", "Stake": "StakeGun",
+          "ReactorCore": "ReactorOrb", "TrickCleaverLong": "TrickCleaver"}  # a weapon's extra parts live in <Weapon>/Parts/<Part>/
 
 
 def folder_of(root, name):

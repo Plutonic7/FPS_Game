@@ -20,9 +20,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalSpecs, "Pressure.Arsenal.Specs", Arsena
 bool FArsenalSpecs::RunTest(const FString&)
 {
 	using R = FPressureArsenalRules;
-	TestEqual(TEXT("16 attacks"), static_cast<int32>(EPressureWeapon::Count), 16);
+	TestEqual(TEXT("20 attacks"), static_cast<int32>(EPressureWeapon::Count), 20);
 	using W = EPressureWeapon;
-	for (const W Basic : { W::AssaultRifle, W::Shotgun, W::Knives, W::ChainWhip, W::FlameArm, W::LightningGun })
+	for (const W Basic : { W::AssaultRifle, W::Shotgun, W::Knives, W::ChainWhip, W::FlameArm, W::LightningGun, W::TrickCleaver })
 	{
 		TestTrue(TEXT("slots 1-3 have a fire rate, not a cooldown (under 2 s)"), R::Spec(Basic).Interval > 0.f && R::Spec(Basic).Interval < 2.f);
 		// The assault rifle and lightning gun are the automatic exceptions (2026-12-16): they fire while held.
@@ -52,12 +52,14 @@ bool FArsenalSpecs::RunTest(const FString&)
 			TestEqual(TEXT("and charge a full hit's combo"), R::Spec(static_cast<W>(i)).ComboScale, 1.f);
 		}
 	}
-	for (const W Mid : { W::HandCannon, W::SuperShotgun, W::Nailgun, W::RocketArm, W::Axe, W::Coin })
+	for (const W Mid : { W::HandCannon, W::SuperShotgun, W::Nailgun, W::RocketArm, W::Axe, W::Coin, W::GrenadeLauncher, W::StakeGun })
 	{
 		TestEqual(TEXT("slots 4-5 cool down for 2 s"), R::Spec(Mid).Interval, 2.f);
 		TestEqual(TEXT("with no charges on top"), R::Spec(Mid).MaxCharges, 0);
 	}
 	TestEqual(TEXT("rail charges"), R::Spec(EPressureWeapon::Railcannon).MaxCharges, 1);
+	TestEqual(TEXT("the reactor orb is one charge, like the rail"), R::Spec(W::ReactorOrb).MaxCharges, 1);
+	TestTrue(TEXT("and winds up before it leaves"), R::Spec(W::ReactorOrb).ChargeUpTime > 0.f);
 	for (const EPressureWeapon W : { EPressureWeapon::AssaultRifle, EPressureWeapon::HandCannon, EPressureWeapon::Shotgun, EPressureWeapon::Nailgun })
 	{
 		TestEqual(TEXT("basic weapons are unlimited"), R::Spec(W).MaxCharges, 0);
@@ -284,6 +286,58 @@ bool FArsenalInspect::RunTest(const FString&)
 	float Highest = 0.f;
 	for (float A = 0.f; A <= 1.f; A += 0.01f) { Highest = FMath::Max(Highest, R::InspectPose(EPressureWeapon::ChainWhip, A).Ball); }
 	TestTrue(TEXT("the ball is really tossed"), Highest > FPressureArsenalRules::InspectBallSeat + 5.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalNewWeapons, "Pressure.Arsenal.NewWeapons", ArsenalFlags)
+bool FArsenalNewWeapons::RunTest(const FString&)
+{
+	using R = FPressureArsenalRules;
+	using W = EPressureWeapon;
+	// Tiers: the grenade launcher and stake gun are intermediates (earned picks), the reactor orb advanced, the cleaver basic.
+	TestEqual(TEXT("grenade launcher is intermediate"), FPressureRules::Tier(W::GrenadeLauncher), 2);
+	TestEqual(TEXT("stake gun is intermediate"), FPressureRules::Tier(W::StakeGun), 2);
+	TestEqual(TEXT("the reactor orb is advanced"), FPressureRules::Tier(W::ReactorOrb), 6);
+	TestEqual(TEXT("the trick cleaver is basic"), FPressureRules::Tier(W::TrickCleaver), 1);
+	// Grenades: an arc, a bounce, a fuse; a smaller blast than the rocket's.
+	TestTrue(TEXT("grenades go off on a fuse"), R::GrenadeFuse > 1.f && R::GrenadeFuse < 3.f);
+	TestTrue(TEXT("and bounce, losing speed"), R::GrenadeBounciness > 0.f && R::GrenadeBounciness < 1.f);
+	TestTrue(TEXT("a grenade's blast is smaller than a rocket's"), R::Spec(W::GrenadeLauncher).SplashRadius > 0.f
+		&& R::Spec(W::GrenadeLauncher).SplashRadius < R::Spec(W::RocketArm).SplashRadius);
+	TestTrue(TEXT("shot out of the air, it blasts wider"), R::ShotDetonationRadius > 1.f);
+	// The stake: pins only with a wall close behind.
+	TestTrue(TEXT("a wall right behind pins"), R::StakePins(true, 100.f));
+	TestTrue(TEXT("up to 3 m behind"), R::StakePins(true, R::StakePinWallDistance));
+	TestFalse(TEXT("further is a knockback"), R::StakePins(true, R::StakePinWallDistance + 1.f));
+	TestFalse(TEXT("no wall, no pin"), R::StakePins(false, 0.f));
+	TestTrue(TEXT("the stake is fast"), R::Spec(W::StakeGun).ProjectileSpeed > R::Spec(W::RocketArm).ProjectileSpeed);
+	// The reactor orb: slow, and it zaps the nearest few in range.
+	TestTrue(TEXT("the orb is slow"), R::Spec(W::ReactorOrb).ProjectileSpeed < 1000.f);
+	TestTrue(TEXT("the orb's blast is the biggest"), R::Spec(W::ReactorOrb).SplashRadius > R::Spec(W::RocketArm).SplashRadius);
+	const TArray<FVector> Enemies = { FVector(500, 0, 0), FVector(100, 0, 0), FVector(900, 0, 0), FVector(0, 300, 0), FVector(0, 0, 650) };
+	const TArray<int32> Zapped = R::OrbZapTargets(FVector::ZeroVector, Enemies);
+	TestEqual(TEXT("at most three at a time"), Zapped.Num(), R::OrbZapMax);
+	TestTrue(TEXT("nearest first"), Zapped.Num() == 3 && Zapped[0] == 1 && Zapped[1] == 3 && Zapped[2] == 0);
+	TestFalse(TEXT("never past its range"), Zapped.Contains(2));
+	TestEqual(TEXT("nobody near, nobody zapped"), R::OrbZapTargets(FVector::ZeroVector, { FVector(5000, 0, 0) }).Num(), 0);
+	TestTrue(TEXT("a zap stings; the blast is the real hit"), R::OrbZapDamageScale < 0.5f);
+	// The trick cleaver's two forms.
+	TestTrue(TEXT("the long form reaches further"), R::CleaverReach(true) > R::CleaverReach(false));
+	TestTrue(TEXT("and swings slower"), R::CleaverInterval(true) > R::CleaverInterval(false)
+		&& R::FireSwingTime(W::TrickCleaver, R::CleaverLong) > R::FireSwingTime(W::TrickCleaver, R::CleaverShort));
+	TestEqual(TEXT("the short form's reach is its spec range"), R::CleaverReach(false), R::Spec(W::TrickCleaver).Range);
+	TestEqual(TEXT("the long sweep slows you"), R::SwingSpeedScale(W::TrickCleaver, 0.5f, R::CleaverLong), 0.8f);
+	TestEqual(TEXT("the short cleave does not"), R::SwingSpeedScale(W::TrickCleaver, 0.5f, R::CleaverShort), 1.f);
+	for (const int32 Form : { R::CleaverShort, R::CleaverLong, R::CleaverFlip })
+	{
+		TestTrue(TEXT("every cleaver motion ends at rest"), R::FireSwingPose(W::TrickCleaver, 1.f, Form).Offset.IsNearlyZero(0.01f)
+			&& R::FireSwingPose(W::TrickCleaver, 1.f, Form).Rotation.IsNearlyZero(0.01f));
+	}
+	TestTrue(TEXT("the flip differs from a cleave"), !R::FireSwingPose(W::TrickCleaver, 0.5f, R::CleaverFlip).Offset.Equals(R::FireSwingPose(W::TrickCleaver, 0.5f, R::CleaverShort).Offset, 1.f));
+	TestTrue(TEXT("a transform can't be spammed"), R::CleaverTransformCooldown >= R::FireSwingTime(W::TrickCleaver, R::CleaverFlip));
+	// Tricks: shooting your own grenade is a kill trick like the rocket's; the stake pin and cleaver flip are bonuses.
+	TestTrue(TEXT("grenade shot is a kill trick"), FPressureRules::KillTrick(EPressureTrick::Grenade));
+	TestFalse(TEXT("a pin is not"), FPressureRules::KillTrick(EPressureTrick::Pin));
 	return true;
 }
 

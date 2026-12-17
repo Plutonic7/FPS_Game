@@ -421,6 +421,11 @@ void APressureCharacter::MeleePressed()
 	Arsenal->ShotoPressed();
 }
 
+void APressureCharacter::AltFirePressed()
+{
+	Arsenal->AltFirePressed();
+}
+
 
 void APressureCharacter::PressureShotoShots()
 {

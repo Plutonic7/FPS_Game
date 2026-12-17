@@ -49,6 +49,7 @@ APressurePlayerController::APressurePlayerController()
 	GrappleAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Grapple"));
 	AttackAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Attack"));
 	MeleeAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_Melee"));
+	AltFireAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_AltFire"));
 	for (int32 i = 1; i <= FPressureArsenalRules::NumSlots; ++i)
 	{
 		WeaponActions.Add(CreateDefaultSubobject<UInputAction>(*FString::Printf(TEXT("IA_Weapon%d"), i)));
@@ -152,7 +153,7 @@ void APressurePlayerController::PlayerTick(float DeltaTime)
 		return;
 	}
 	const TArray<EPressureWeapon> Options = State->PickOptions();
-	const FKey Keys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
+	const FKey Keys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight }; // 8 intermediates since 2026-12-16
 	for (int32 i = 0; i < Options.Num() && i < UE_ARRAY_COUNT(Keys); ++i)
 	{
 		if (WasInputKeyJustPressed(Keys[i]))
@@ -216,6 +217,7 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(GrappleAction, Settings->GetKey(S::ActionGrapple));
 	Context->MapKey(AttackAction, Settings->GetKey(S::ActionAttack));
 	Context->MapKey(MeleeAction, Settings->GetKey(S::ActionMelee));
+	Context->MapKey(AltFireAction, Settings->GetKey(S::ActionAltFire));
 	const FName SlotNames[] = { S::ActionWeapon1, S::ActionWeapon2, S::ActionWeapon3, S::ActionWeapon4, S::ActionWeapon5, S::ActionWeapon6, S::ActionWeapon7 };
 	for (int32 i = 0; i < WeaponActions.Num(); ++i)
 	{
@@ -247,6 +249,7 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(GrappleAction, EKeys::Gamepad_LeftShoulder);
 	Context->MapKey(AttackAction, EKeys::Gamepad_RightTrigger);
 	Context->MapKey(MeleeAction, EKeys::Gamepad_RightThumbstick);
+	Context->MapKey(AltFireAction, EKeys::Gamepad_LeftTrigger);
 	Context->MapKey(WeaponNextAction, EKeys::Gamepad_DPad_Up);
 	Context->MapKey(WeaponPrevAction, EKeys::Gamepad_DPad_Left);
 	Context->MapKey(MenuAction, EKeys::Gamepad_Special_Right);

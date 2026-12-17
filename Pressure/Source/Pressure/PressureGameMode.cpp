@@ -36,11 +36,13 @@ void APressureGameMode::BeginPlay()
 	// shortcut: placed beside a player start from code; give the maps real pickup spots when they are designed.
 	if (TActorIterator<APlayerStart> Start{ GetWorld() }; Start)
 	{
-		const EPressureWeapon Weapons[] = { EPressureWeapon::Railcannon, EPressureWeapon::Greatsword };
+		const EPressureWeapon Weapons[] = { EPressureWeapon::Railcannon, EPressureWeapon::Greatsword, EPressureWeapon::ReactorOrb };
+		const float Side[] = { -250.f, 250.f, 0.f }; // the rail left, the greatsword right, the reactor orb between them
+		static_assert(UE_ARRAY_COUNT(Side) == UE_ARRAY_COUNT(Weapons), "one spot per weapon");
 		for (int32 i = 0; i < UE_ARRAY_COUNT(Weapons); ++i)
 		{
 			const FVector At = Start->GetActorLocation() + Start->GetActorForwardVector() * 300.f
-				+ Start->GetActorRightVector() * (i == 0 ? -250.f : 250.f);
+				+ Start->GetActorRightVector() * Side[i];
 			FHitResult Floor;
 			const bool bFloor = GetWorld()->LineTraceSingleByChannel(Floor, At, At - FVector(0.f, 0.f, 1000.f), ECC_Visibility);
 			APressureWeaponPickup::Drop(GetWorld(), bFloor ? FVector(Floor.ImpactPoint) : At, Weapons[i], true);

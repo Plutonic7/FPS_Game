@@ -69,6 +69,7 @@ public:
 	static const FName ActionWeapon7;
 	static const FName ActionWeaponNext;
 	static const FName ActionWeaponPrev;
+	static const FName ActionAltFire; // the trick cleaver's transform (2026-12-16); last, so old saves keep their order
 
 	/** Default key for an action (used for "Reset to defaults" and missing entries). */
 	static FKey GetDefaultKey(FName Action);
@@ -95,8 +96,11 @@ public:
 	UPROPERTY(Config) bool bShowSpeedometer;
 	UPROPERTY(Config) bool bShowFPS;
 	UPROPERTY(Config) bool bReduceMotion; // calmer combo HUD: no shake, shatter, letter build or flashing
+	UPROPERTY(Config) float ScreenShake;  // 0..1: how hard the camera shakes for shots, hits and blasts (Reduce motion caps it at a quarter)
+	/** The screen-shake scale actually used: the slider, capped by Reduce motion. */
+	float GetShakeScale() const { return FMath::Clamp(ScreenShake, 0.f, 1.f) * (bReduceMotion ? 0.25f : 1.f); }
 
-	// ---- Loadout (2026-12-11): any 4 of the six light weapons, in slot order. Empty = the default.
+	// ---- Loadout (2026-12-11): any 4 of the seven light weapons, in slot order. Empty = the default.
 	// Not touched by ResetPressureSettings: it is a pick, not a setting.
 	UPROPERTY(Config) TArray<EPressureWeapon> Loadout;
 	/** The saved loadout, sanitized (a broken or missing save gives the default). */

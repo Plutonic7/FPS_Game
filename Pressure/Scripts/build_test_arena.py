@@ -437,8 +437,9 @@ def build_weapon_rack():
     f = "Stations/WeaponRack"
     x0 = -XI
     # y stays within 450 so no weapon is in reach of the stations on the side walls.
-    for i, name in enumerate(("HAND_CANNON", "SUPER_SHOTGUN", "NAILGUN", "ROCKET_ARM", "AXE", "COIN")):
-        a = actors.spawn_actor_from_class(unreal.PressureWeaponPickup, unreal.Vector(x0 + 60, -450 + 180 * i, 0),
+    rack = ("HAND_CANNON", "SUPER_SHOTGUN", "NAILGUN", "ROCKET_ARM", "AXE", "COIN", "GRENADE_LAUNCHER", "STAKE_GUN")
+    for i, name in enumerate(rack):
+        a = actors.spawn_actor_from_class(unreal.PressureWeaponPickup, unreal.Vector(x0 + 60, -450 + 900 * i / (len(rack) - 1), 0),
                                           unreal.Rotator(roll=0, pitch=0, yaw=90))
         a.set_editor_property("weapon", getattr(unreal.PressureWeapon, name))
         _finish(a, "Rack_" + name, f)

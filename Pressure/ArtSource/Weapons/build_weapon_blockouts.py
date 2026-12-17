@@ -8,7 +8,7 @@ Writes next to this script:
   <Name>/<Name>.png     a small workbench render, just to tell them apart
 
 Also writes <Name>/SM_<Name>_Rough.fbx, which Scripts/import_weapon_blockouts.py brings into the game as the held placeholder. Units are metres; the origin is the grip / attach point and +X is forward
-(the barrel or blade points along +X, +Z is up). The Grapple has its own file (build_weapons.py). The kusarigama's parts and the Shoto's sheath and glove are in <Weapon>/Parts/.
+(the barrel or blade points along +X, +Z is up). The Grapple has its own file (build_weapons.py). Extra parts, projectiles and alternate forms are in <Weapon>/Parts/.
 """
 import math
 import os
@@ -21,7 +21,8 @@ COLOURS = {"body": (0.09, 0.10, 0.11, 1.0), "trim": (0.85, 0.36, 0.08, 1.0)}  # 
 
 
 PARENT = {"KusaHandle": "ChainWhip", "KusaSickle": "ChainWhip", "KusaBall": "ChainWhip", "KusaLink": "ChainWhip", "KusaLinkGold": "ChainWhip",
-          "ShotoSheath": "Shoto", "LeftHand": "Shoto"}  # a weapon's extra parts live in <Weapon>/Parts/<Part>/
+          "ShotoSheath": "Shoto", "LeftHand": "Shoto", "GrenadeShell": "GrenadeLauncher", "Stake": "StakeGun",
+          "ReactorCore": "ReactorOrb", "TrickCleaverLong": "TrickCleaver"}  # a weapon's extra parts live in <Weapon>/Parts/<Part>/
 
 
 def folder_of(root, name):
@@ -166,6 +167,147 @@ def lightning_gun(w):
         w.box((0.39, y, z), (0.132, 0.04, 0.048), (angle, 0, 0))
         w.cyl((0.462, y, z), 0.026, 0.028, slot="trim")
         w.cone((0.493, y, z), 0.04, 0.022, slot="trim")
+
+
+def grenade_launcher(w):
+    w.box((-0.024, 0, -0.057), (0.059, 0.05, 0.182), (0, 24, 0))
+    w.poly([(-0.11, 0.05), (-0.055, 0.124), (0.158, 0.124), (0.158, -0.025),
+            (0.094, -0.025), (0.078, 0.01), (-0.07, 0.01)], 0.089)
+    w.disc((-0.029, 0, 0.068), 0.098, 0.026, slot="trim")
+    w.disc((-0.029, 0, 0.068), 0.102, 0.014)
+    w.box((0.055, 0, -0.026), (0.106, 0.028, 0.012))
+    w.box((0.037, 0, -0.002), (0.012, 0.016, 0.029), (0, -22, 0), "trim")
+    # Fluted drum between two heavy end plates
+    w.cyl((0.212, 0, 0.028), 0.138, 0.09)
+    for angle in range(0, 360, 60):
+        a = math.radians(angle)
+        w.cyl((0.212, 0.081 * math.cos(a), 0.028 + 0.081 * math.sin(a)), 0.12, 0.039, slot="trim")
+    for x in (0.14, 0.284):
+        w.cyl((x, 0, 0.028), 0.03, 0.123)
+    w.box((0.156, 0, 0.15), (0.328, 0.058, 0.026))  # bridge over the drum
+    w.box((0.014, 0, 0.173), (0.064, 0.046, 0.024))
+    w.cyl((0.371, 0, 0.081), 0.19, 0.073)
+    w.cyl((0.31, 0, 0.081), 0.042, 0.087)
+    w.cyl((0.422, 0, 0.081), 0.024, 0.079, slot="trim")
+    w.cyl((0.456, 0, 0.081), 0.044, 0.092)
+    w.link((0.48, 0, 0.081), 0.074, 1.0, (0, 90, 0))  # raised muzzle lip
+    w.box((0.456, 0, 0.181), (0.034, 0.02, 0.032), slot="trim")
+    w.box((0.344, 0, -0.046), (0.058, 0.054, 0.14), (0, -12, 0))
+
+
+def grenade_shell(w):
+    w.cyl((-0.016, 0, 0), 0.104, 0.042)
+    w.cyl((-0.066, 0, 0), 0.012, 0.048, slot="trim")
+    w.cyl((-0.046, 0, 0), 0.009, 0.044, slot="trim")
+    w.ball((0.031, 0, 0), 0.041, "trim")
+    w.cyl((0.022, 0, 0), 0.021, 0.046)
+
+
+def _stake(w, x, z):
+    # Orange timber with a capped heel and a barbed iron head
+    w.cyl((x - 0.072, 0, z), 0.494, 0.021, slot="trim")
+    w.cyl((x - 0.306, 0, z), 0.038, 0.027)
+    w.cyl((x + 0.159, 0, z), 0.044, 0.03)
+    w.cone((x + 0.25, 0, z), 0.15, 0.028)
+    w.poly([(x + 0.164, z + 0.055), (x + 0.325, z), (x + 0.164, z - 0.055),
+            (x + 0.19, z)], 0.012)
+
+
+def stake(w):
+    _stake(w, 0, 0)
+
+
+def stake_gun(w):
+    w.box((-0.015, 0, -0.048), (0.054, 0.048, 0.146), (0, 19, 0))
+    w.poly([(-0.204, 0.105), (0.13, 0.105), (0.204, 0.042), (0.128, -0.012),
+            (-0.044, 0.008), (-0.204, -0.06)], 0.084)
+    w.box((-0.208, 0, 0.022), (0.025, 0.09, 0.18))
+    w.box((0.02, 0, 0.123), (0.126, 0.094, 0.076))  # raised striker
+    for i in range(3):
+        w.box((-0.104 + 0.035 * i, 0, 0.059), (0.015, 0.09, 0.064), (0, 23, 0), "trim")
+    # Twin rails over a slung piston. Keep the top clear for the loaded stake.
+    for y in (-0.028, 0.028):
+        w.box((0.316, y, 0.085), (0.492, 0.036, 0.05))
+    w.cyl((0.344, 0, 0.012), 0.414, 0.024)
+    w.cyl((0.29, 0, 0.012), 0.18, 0.038)
+    for x in (0.207, 0.374, 0.536):
+        w.box((x, 0, 0.041), (0.036, 0.1, 0.134))
+        w.disc((x, 0, 0.013), 0.106, 0.014, slot="trim")
+    _stake(w, 0.405, 0.128)
+
+
+def _reactor_core(w, x, z):
+    w.ball((x, 0, z), 0.127, "trim")
+    w.cyl((x, 0, z), 0.025, 0.132)
+    w.disc((x, 0, z), 0.268, 0.048)
+    w.disc((x, 0, z), 0.278, 0.029, slot="trim")
+
+
+def reactor_core(w):
+    _reactor_core(w, 0, 0)
+
+
+def reactor_orb(w):
+    w.box((-0.023, 0, -0.064), (0.064, 0.054, 0.2), (0, 20, 0))
+    w.poly([(-0.138, 0.071), (-0.08, 0.193), (0.145, 0.193),
+            (0.145, -0.043), (0.086, -0.043), (0.05, 0.009), (-0.067, 0.009)], 0.184)
+    for i in range(4):
+        w.box((-0.053 + 0.04 * i, 0, 0.101), (0.018, 0.192, 0.087), (0, -21, 0), "trim")
+    # Open-sided chamber with a bright core suspended between the two sockets
+    _reactor_core(w, 0.298, 0.09)
+    for x in (0.167, 0.429):
+        w.cyl((x, 0, 0.09), 0.048, 0.154)
+    for z in (-0.05, 0.23):
+        w.box((0.298, 0, z), (0.338, 0.128, 0.043))
+    w.box((0.285, 0, -0.089), (0.242, 0.084, 0.05))
+    w.box((0.133, 0, 0.299), (0.218, 0.058, 0.038))  # carry handle
+    for x in (0.042, 0.224):
+        w.box((x, 0, 0.245), (0.037, 0.058, 0.12))
+    w.cyl((0.515, 0, 0.09), 0.134, 0.112, slot="trim")
+    w.cyl((0.526, 0, 0.09), 0.05, 0.129)
+    w.cyl((0.6, 0, 0.09), 0.052, 0.15)
+    w.cyl((0.628, 0, 0.09), 0.018, 0.086, slot="trim")
+    for angle in (45, 135, 225, 315):  # armoured vanes around the emitter
+        a = math.radians(angle)
+        w.box((0.547, 0.138 * math.cos(a), 0.09 + 0.138 * math.sin(a)),
+              (0.234, 0.046, 0.103), (angle, 0, 0))
+
+
+def _cleaver(w, hinge):
+    w.cyl((0, 0, 0), 0.222, 0.024)
+    w.cyl((-0.115, 0, 0), 0.034, 0.034)
+    for i in range(4):
+        w.cyl((-0.081 + i * 0.045, 0, 0), 0.012, 0.026, slot="trim")
+    w.cyl((0.103, 0, 0), 0.033, 0.036, slot="trim")
+    w.cyl(((hinge + 0.1) / 2, 0, 0), hinge - 0.1, 0.021)
+    w.cyl((hinge - 0.072, 0, 0), 0.058, 0.031)
+    w.cyl((hinge - 0.061, 0, 0), 0.014, 0.033, slot="trim")
+    # A notched spine, flared toe and continuous curved cutting edge
+    spine = [(-0.036, 0.024), (0.025, 0.08)]
+    for i in range(5):
+        x = 0.055 + i * 0.055
+        spine.extend([(x, 0.08), (x + 0.013, 0.055), (x + 0.024, 0.08)])
+    spine.extend([(0.349, 0.08), (0.432, 0.116), (0.412, -0.042)])
+    edge = [(0.375, -0.101), (0.304, -0.135), (0.071, -0.135)]
+    w.poly([(hinge + x, z) for x, z in spine + edge + [(0.045, -0.057), (-0.036, -0.027)]], 0.029)
+    w.poly([(hinge + x, z) for x, z in edge + [(0.078, -0.115), (0.301, -0.115),
+                                               (0.363, -0.088), (0.412, -0.042)]], 0.031, "trim")
+    w.disc((hinge, 0, 0), 0.078, 0.056)
+    w.disc((hinge, 0, 0), 0.084, 0.036, slot="trim")
+    w.disc((hinge, 0, 0), 0.09, 0.018)
+    for x in (0.096, 0.334):
+        w.disc((hinge + x, 0, 0.019), 0.036, 0.012, slot="trim")
+
+
+def trick_cleaver(w):
+    _cleaver(w, 0.206)
+
+
+def trick_cleaver_long(w):
+    _cleaver(w, 0.976)
+    w.cyl((0.308, 0, 0), 0.396, 0.029)  # telescoping sleeve
+    for x in (0.147, 0.463, 0.493):
+        w.cyl((x, 0, 0), 0.016, 0.033, slot="trim")
 
 
 def hand_cannon(w):
@@ -404,6 +546,8 @@ WEAPONS = {
     "RocketArm": rocket_arm, "Railcannon": railcannon, "Knives": knives, "ChainWhip": chain_whip, "KusaHandle": kusa_handle, "KusaSickle": kusa_sickle, "KusaBall": kusa_ball, "KusaLink": kusa_link, "KusaLinkGold": kusa_link_gold, "FlameArm": flame_arm,
     "Axe": axe, "Coin": coin, "Greatsword": greatsword, "Shoto": shoto, "ShotoSheath": shoto_sheath, "LeftHand": left_hand,
     "LightningGun": lightning_gun,
+    "GrenadeLauncher": grenade_launcher, "GrenadeShell": grenade_shell, "StakeGun": stake_gun, "Stake": stake,
+    "ReactorOrb": reactor_orb, "ReactorCore": reactor_core, "TrickCleaver": trick_cleaver, "TrickCleaverLong": trick_cleaver_long,
 }
 
 
@@ -429,7 +573,12 @@ def render_preview(obj, path):
     scene.collection.objects.link(cam)
     # Show the gap between the electrodes and the core in the emitter preview.
     view = (0.85, -1.0, 0.55) if obj.name == "LightningGun" else (0.25, -1.0, 0.45)
-    cam.location = centre + Vector(view).normalized() * max(0.8, dims * 2.4)
+    if obj.name in ("GrenadeLauncher", "ReactorCore"):
+        view = (0.56, -1.0, 0.38)
+    if obj.name == "ReactorOrb":
+        view = (0.38, -1.0, 0.28)
+    distance = dims * 2.4 if obj.name in ("GrenadeShell", "ReactorCore") else max(0.8, dims * 2.4)
+    cam.location = centre + Vector(view).normalized() * distance
     direction = centre - cam.location
     cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
     scene.camera = cam
@@ -444,12 +593,13 @@ def main():
             continue
         bpy.ops.wm.read_factory_settings(use_empty=True)
         COLOURS.update({'body': (0.09, 0.10, 0.11, 1.0), 'trim': (0.85, 0.36, 0.08, 1.0)} if not name.startswith(('ChainWhip', 'Kusa')) else {'body': (0.015, 0.015, 0.02, 1.0), 'trim': (0.95, 0.68, 0.12, 1.0)})
-        if name == "LightningGun":
+        if name in ("LightningGun", "ReactorOrb", "ReactorCore"):
             COLOURS["trim"] = (0.15, 0.7, 1.0, 1.0)
         w = Weapon(name)
         build(w)
         obj = w.join()
-        if name in ("AssaultRifle", "LightningGun"):
+        if name in ("AssaultRifle", "LightningGun", "GrenadeLauncher", "GrenadeShell", "StakeGun", "Stake",
+                    "ReactorOrb", "ReactorCore", "TrickCleaver", "TrickCleaverLong"):
             bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)  # grip at world zero
         folder = folder_of(HERE, name)
         os.makedirs(folder, exist_ok=True)

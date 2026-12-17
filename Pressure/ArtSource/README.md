@@ -10,9 +10,13 @@ One folder for every weapon in the game (the names are the `EPressureWeapon` val
 | `AssaultRifle`, `HandCannon`, `Shotgun`, `SuperShotgun`, `Nailgun`, `RocketArm`, `Railcannon`, `FlameArm`, `Axe`, `Coin`, `Greatsword`, `Knives`, `LightningGun` | one model each | none |
 | `ChainWhip` | the kusarigama, whole, with a 30-link chain (8 from the pommel to a coil well forward of the right hand, 16 coiled for the left hand, 6 hanging to the ball). The layout is `kusa_chain_points()` in the build script and `KusaCoilLink` etc. in `PressureArsenal.h`; keep them in step | `KusaHandle` (handle, stays in your hand when it is thrown), `KusaSickle` (the thrown sickle), `KusaBall` (the black weight tossed in the F inspect), `KusaLink` and `KusaLinkGold` (chain links) |
 | `Shoto` | the Shoto blade | `ShotoSheath` (the back sheath), `LeftHand` (the glove for the draw and inspects) |
+| `GrenadeLauncher` | short, wide barrel with a fluted drum | `GrenadeShell` (round-nosed projectile) |
+| `StakeGun` | twin rails with a barbed stake loaded on top | `Stake` (the same stake in flight) |
+| `ReactorOrb` | heavy launcher with an exposed cyan core | `ReactorCore` (the core in flight) |
+| `TrickCleaver` | short cleaver with a notched spine (0.77 m) | `TrickCleaverLong` (the same blade on an extended shaft, 1.54 m overall) |
 | `Grapple` | the wrist launcher, three levels (`SM_Grapple_L1` to `L3`) | none |
 
-- Rebuild the rough weapons: `blender -b --factory-startup --python ArtSource/Weapons/build_weapon_blockouts.py` (set `PRESSURE_BLOCKOUT_ONLY=Name,Name` to do just some). The Grapple comes from `build_weapons.py`. **Running a script overwrites the `.blend`, so keep hand edits in a copy or stop using the script for that weapon.**
+- Rebuild the rough weapons with `blender -b --factory-startup --python ArtSource/Weapons/build_weapon_blockouts.py`. To rebuild a subset, list each weapon and part explicitly, e.g. `PRESSURE_BLOCKOUT_ONLY=StakeGun,Stake`. The Grapple comes from `build_weapons.py`. **Running a script overwrites the `.blend`, so keep hand edits in a copy or stop using the script for that weapon.**
 - Bring a model into Unreal: `Scripts/import_weapon_blockouts.py` (and `Scripts/import_weapon_assets.py` for the Grapple).
 - Checks: `Weapons/tests/`.
 

@@ -6,7 +6,7 @@ namespace
 {
 	// The pick order of the LOADOUT tab. The first four are the default loadout.
 	constexpr EPressureWeapon LightWeapons[] = { EPressureWeapon::AssaultRifle, EPressureWeapon::Shotgun, EPressureWeapon::Knives,
-		EPressureWeapon::ChainWhip, EPressureWeapon::FlameArm, EPressureWeapon::LightningGun };
+		EPressureWeapon::ChainWhip, EPressureWeapon::FlameArm, EPressureWeapon::LightningGun, EPressureWeapon::TrickCleaver };
 }
 
 bool FPressureLoadoutRules::IsLight(EPressureWeapon W)

@@ -27,6 +27,14 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 		{ TEXT("GRAPPLE"),         TEXT("HOOK"), M::None,        0,  0.f,   0.f,     0.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 		// Quake's lightning gun: a held beam, about 19 m long (Quake's 768 units), 20 ticks a second.
 		{ TEXT("LIGHTNING GUN"),   TEXT("BOLT"), M::Beam,        1,  0.f, 0.05f,  1900.f, false, false, 0, 0.f,   0.f,   0.f,     0.f, 0.15f },
+		// 2026-12-16. Grenades arc and bounce (GrenadeFuse); a smaller blast than the rocket's, but they go round corners.
+		{ TEXT("GRENADE LAUNCHER"),TEXT("GREN"), M::Projectile,  1,  0.f,   2.f, 10000.f, false, false, 0, 0.f,  50.f, 300.f,  2200.f },
+		// A fast heavy stake: knockback, and a pin to a wall close behind (StakePins).
+		{ TEXT("STAKE GUN"),       TEXT("STAK"), M::Projectile,  1,  0.f,   2.f, 10000.f, false, false, 0, 0.f,   0.f,   0.f,  7000.f },
+		// The BFG: one charge, a short wind-up, a slow orb that zaps those near it (OrbZap*) and a huge blast.
+		{ TEXT("REACTOR ORB"),     TEXT("ORB"),  M::Projectile,  1,  0.f,   6.f, 10000.f, false, false, 1, 0.4f, 80.f, 450.f,   900.f },
+		// Short form numbers; the long form's reach and pace come from CleaverReach / CleaverInterval.
+		{ TEXT("TRICK CLEAVER"),   TEXT("TRIK"), M::Melee,       1,  0.f,  0.4f,   250.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 	};
 	static_assert(UE_ARRAY_COUNT(Specs) == static_cast<int32>(EPressureWeapon::Count), "one spec per weapon");
 	return Specs[FMath::Min(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1)];

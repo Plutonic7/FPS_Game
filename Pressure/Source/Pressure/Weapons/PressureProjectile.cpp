@@ -11,8 +11,10 @@
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
 #include "Net/UnrealNetwork.h"
 #include "PressureCharacter.h"
+#include "Weapons/PressureTarget.h"
 #include "PressureTracer.h"
 #include "Weapons/PressureArsenalComponent.h"
 #include "UObject/ConstructorHelpers.h"
@@ -82,6 +84,8 @@ void APressureProjectile::Init(EPressureWeapon InWeapon, AActor* InSource, float
 	Weapon = InWeapon;
 	Source = InSource;
 	SourceRank = InRank;
+	FuseLeft = FPressureArsenalRules::GrenadeFuse;
+	NextZap = FPressureArsenalRules::OrbZapEvery;
 	OnRep_Look();
 	Fly(GetActorForwardVector(), Speed);
 	if (InSource)
@@ -119,7 +123,32 @@ void APressureProjectile::OnRep_Look()
 	case EPressureWeapon::RocketArm: Size = FVector(0.4f, 0.14f, 0.14f); break;
 	case EPressureWeapon::Axe:       Size = FVector(0.55f, 0.06f, 0.3f); break;
 	case EPressureWeapon::Coin:      Size = FVector(0.1f, 0.1f, 0.03f); break;
+	case EPressureWeapon::GrenadeLauncher: Size = FVector(0.12f, 0.1f, 0.1f); break;
+	case EPressureWeapon::StakeGun:  Size = FVector(0.6f, 0.03f, 0.03f); break;
+	case EPressureWeapon::ReactorOrb: Size = FVector(0.32f, 0.32f, 0.32f); break;
 	default: break;
+	}
+	// Grenades fall and bounce off the level (and stop for good only on an enemy or when the fuse runs out); the orb is big.
+	const bool bGrenade = Weapon == EPressureWeapon::GrenadeLauncher;
+	Movement->ProjectileGravityScale = bGrenade && !bParried ? FPressureArsenalRules::GrenadeGravity : 0.f;
+	Movement->bShouldBounce = bGrenade;
+	Movement->Bounciness = FPressureArsenalRules::GrenadeBounciness;
+	Movement->bRotationFollowsVelocity = !bGrenade;
+	Sphere->SetSphereRadius(Weapon == EPressureWeapon::ReactorOrb ? 22.f : bGrenade ? 9.f : 6.f);
+	// The rough Blender part, if it is imported (ArtSource/Weapons/<Weapon>/Parts): the shell, the stake, the reactor core.
+	{
+		const TCHAR* Part = Weapon == EPressureWeapon::GrenadeLauncher ? TEXT("/Game/Pressure/Arsenal/GrenadeShell/SM_GrenadeShell_Rough")
+			: Weapon == EPressureWeapon::StakeGun ? TEXT("/Game/Pressure/Arsenal/Stake/SM_Stake_Rough")
+			: Weapon == EPressureWeapon::ReactorOrb ? TEXT("/Game/Pressure/Arsenal/ReactorCore/SM_ReactorCore_Rough") : nullptr;
+		UStaticMesh* Rough = Part && FPackageName::DoesPackageExist(Part) ? LoadObject<UStaticMesh>(nullptr, Part) : nullptr;
+		if (Rough && Mesh->GetStaticMesh() != Rough)
+		{
+			Mesh->SetStaticMesh(Rough);
+		}
+		if (Rough)
+		{
+			Size = FVector::OneVector;
+		}
 	}
 	if (bShuriken)
 	{
@@ -155,6 +184,9 @@ void APressureProjectile::OnRep_Look()
 		case EPressureWeapon::RocketArm: Colour = FLinearColor(1.f, 0.4f, 0.08f); break;
 		case EPressureWeapon::Axe:       Colour = FLinearColor(0.75f, 0.85f, 1.f); break;
 		case EPressureWeapon::Coin:      Colour = FLinearColor(1.f, 0.85f, 0.3f); break;
+		case EPressureWeapon::GrenadeLauncher: Colour = FLinearColor(1.f, 0.55f, 0.1f); break;
+		case EPressureWeapon::StakeGun:  Colour = FLinearColor(0.9f, 0.9f, 0.85f); break;
+		case EPressureWeapon::ReactorOrb: Colour = FLinearColor(0.2f, 0.95f, 1.f); break; // reactor cyan
 		default: break;
 		}
 		if (Rally > 0)
@@ -185,7 +217,7 @@ void APressureProjectile::Tick(float DeltaSeconds)
 	if (Trail)
 	{
 		const float Length = FPressureTracerRules::TrailLength(GetVelocity().Size());
-		const float Width = Weapon == EPressureWeapon::RocketArm ? 9.f : Weapon == EPressureWeapon::Axe ? 5.f : 2.f;
+		const float Width = Weapon == EPressureWeapon::ReactorOrb ? 26.f : Weapon == EPressureWeapon::RocketArm ? 9.f : Weapon == EPressureWeapon::Axe || Weapon == EPressureWeapon::GrenadeLauncher ? 5.f : 2.f;
 		Trail->SetRelativeLocation(FVector(-Length * 0.5f, 0.f, 0.f));
 		Trail->SetRelativeScale3D(FVector(Length / 100.f, Width / 100.f, Width / 100.f));
 	}
@@ -193,7 +225,28 @@ void APressureProjectile::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	SlowNearTargets(DeltaSeconds);
+	if (Weapon == EPressureWeapon::GrenadeLauncher && !bSpent)
+	{
+		FuseLeft -= DeltaSeconds;
+		if (FuseLeft <= 0.f)
+		{
+			Detonate(1.f, EPressureTrick::Count);
+			return;
+		}
+	}
+	if (Weapon == EPressureWeapon::ReactorOrb && !bSpent && !bParried)
+	{
+		NextZap -= DeltaSeconds;
+		if (NextZap <= 0.f)
+		{
+			NextZap += FPressureArsenalRules::OrbZapEvery;
+			Zap();
+		}
+	}
+	if (Weapon != EPressureWeapon::GrenadeLauncher) // a falling grenade keeps its arc
+	{
+		SlowNearTargets(DeltaSeconds);
+	}
 	if (CruiseSpeed <= 0.f)
 	{
 		Age += DeltaSeconds; // a slowed axe must not turn back before it arrives
@@ -329,6 +382,15 @@ void APressureProjectile::Smack(const FVector& Dir, AActor* Target, int32 InRank
 
 void APressureProjectile::TryTrickShot(APressureCharacter* By, const FVector& Origin, const FVector& Dir, float Range)
 {
+	// Your own grenade or reactor orb, shot out of the air: it goes off at once, half as wide again (Quake / ULTRAKILL).
+	if ((Weapon == EPressureWeapon::GrenadeLauncher || Weapon == EPressureWeapon::ReactorOrb) && Source == By && !bParried && !bSpent
+		&& FMath::PointDistToSegment(GetActorLocation(), Origin, Origin + Dir * Range) <= FPressureArsenalRules::ShotDetonationReach)
+	{
+		SourceRank = -1; // judged at your rank as it goes off
+		LitAtFire = -1;
+		Detonate(FPressureArsenalRules::ShotDetonationRadius, Weapon == EPressureWeapon::GrenadeLauncher ? EPressureTrick::Grenade : EPressureTrick::Orb);
+		return;
+	}
 	if (Weapon != EPressureWeapon::RocketArm || Source != By || bTrickShot || bParried
 		|| FMath::PointDistToSegment(GetActorLocation(), Origin, Origin + Dir * Range) > 70.f)
 	{
@@ -371,6 +433,10 @@ void APressureProjectile::OnWorld(const FHitResult& Hit)
 		StartReturn();
 		return;
 	}
+	if (Weapon == EPressureWeapon::GrenadeLauncher && !bParried)
+	{
+		return; // came to rest: it waits for its fuse
+	}
 	Impact(nullptr, Hit);
 }
 
@@ -385,7 +451,15 @@ void APressureProjectile::Impact(AActor* Direct, const FHitResult& Hit)
 	if (Direct)
 	{
 		AlreadyHit.Add(Direct);
-		Deal(Direct, GetActorForwardVector(), Point, true);
+		const FVector Along = GetVelocity().IsNearlyZero() ? GetActorForwardVector() : GetVelocity().GetSafeNormal();
+		const bool bPinned = Weapon == EPressureWeapon::StakeGun && StakePinsVictim(Direct, Along);
+		HitBonus = bPinned ? EPressureTrick::Pin : EPressureTrick::Count;
+		Deal(Direct, Along, Point, true);
+		HitBonus = EPressureTrick::Count;
+		if (Weapon == EPressureWeapon::StakeGun)
+		{
+			StakeAfterHit(Direct, Along, bPinned);
+		}
 	}
 	if (!Direct && Weapon == EPressureWeapon::Nailgun) // a nail that sticks in the level leaves a hole
 	{
@@ -410,9 +484,15 @@ void APressureProjectile::Impact(AActor* Direct, const FHitResult& Hit)
 void APressureProjectile::Splash(const FVector& At, AActor* Direct)
 {
 	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(Weapon);
+	const float Radius = Spec.SplashRadius * SplashScale;
+	// Every machine sees and feels it (sent through the shooter, as this actor is about to go).
+	if (const APressureCharacter* Shooter = Cast<APressureCharacter>(Source))
+	{
+		if (UPressureArsenalComponent* Arsenal = Shooter->GetArsenal()) { Arsenal->ShowBlast(At, Radius, Weapon); }
+	}
 	TArray<FOverlapResult> Overlaps;
 	GetWorld()->OverlapMultiByObjectType(Overlaps, At, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
-		FCollisionShape::MakeSphere(Spec.SplashRadius), FCollisionQueryParams(SCENE_QUERY_STAT(PressureSplash), false, this));
+		FCollisionShape::MakeSphere(Radius), FCollisionQueryParams(SCENE_QUERY_STAT(PressureSplash), false, this));
 	TArray<AActor*, TInlineAllocator<8>> Seen;
 	bool bCounted = Direct != nullptr;
 	for (const FOverlapResult& Overlap : Overlaps)
@@ -434,7 +514,7 @@ void APressureProjectile::Splash(const FVector& At, AActor* Direct)
 			APressureCharacter* Self = Cast<APressureCharacter>(Victim);
 			if (Self && !Self->IsDead())
 			{
-				const float Falloff = FMath::Clamp(1.f - Away.Size() / Spec.SplashRadius, 0.f, 1.f);
+				const float Falloff = FMath::Clamp(1.f - Away.Size() / Radius, 0.f, 1.f);
 				Self->ServerLaunch(Self->GetVelocity() + Away.GetSafeNormal() * RocketSelfKnockback * Falloff); // keeps your momentum
 				const float Hurt = FPressureArsenalRules::SelfDamage(Spec.SelfSplash * Falloff, Self->GetHealth());
 				UGameplayStatics::ApplyDamage(Self, Hurt, Self->GetController(), Self, UDamageType::StaticClass());
@@ -481,6 +561,14 @@ void APressureProjectile::Deal(AActor* Victim, const FVector& Dir, const FVector
 	{
 		Strike.Trick = EPressureTrick::Rocket;
 	}
+	else if (BlastTrick != EPressureTrick::Count)
+	{
+		Strike.Trick = BlastTrick; // a grenade or orb shot out of the air
+	}
+	if (HitBonus != EPressureTrick::Count)
+	{
+		Strike.Bonus = HitBonus; // the stake's pin
+	}
 	if (bSmacked)
 	{
 		Strike.bSmacked = true;
@@ -497,5 +585,114 @@ void APressureProjectile::Deal(AActor* Victim, const FVector& Dir, const FVector
 	else
 	{
 		Fighter->GetCombo()->ServerStrike(Strike);
+	}
+}
+
+// ---------------------------------------------------------------- grenade, stake and reactor orb (2026-12-16)
+
+void APressureProjectile::Detonate(float RadiusScale, EPressureTrick Trick)
+{
+	if (bSpent || !HasAuthority())
+	{
+		return;
+	}
+	bSpent = true;
+	SplashScale = RadiusScale;
+	BlastTrick = Trick;
+	Splash(GetActorLocation(), nullptr);
+	Destroy();
+}
+
+void APressureProjectile::Zap()
+{
+	// Everyone the orb could arc to: enemy fighters and training dummies, alive and in its line of sight.
+	TArray<AActor*> Candidates;
+	TArray<FVector> Where;
+	auto Consider = [&](AActor* Who)
+	{
+		if (Who && Who != Source && PressureCombat::IsEnemy(Source, Who) && PressureCombat::IsAlive(Who)
+			&& FVector::DistSquared(Who->GetActorLocation(), GetActorLocation()) <= FMath::Square(FPressureArsenalRules::OrbZapRange)
+			&& PressureCombat::CanSee(GetWorld(), GetActorLocation(), Who))
+		{
+			Candidates.Add(Who);
+			Where.Add(Who->GetActorLocation());
+		}
+	};
+	for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { Consider(*It); }
+	for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { Consider(*It); }
+	const TArray<int32> Targets = FPressureArsenalRules::OrbZapTargets(GetActorLocation(), Where);
+	if (Targets.Num() == 0)
+	{
+		return;
+	}
+	TArray<FVector_NetQuantize> Ends;
+	const float Full = DamageScale;
+	DamageScale = Full * FPressureArsenalRules::OrbZapDamageScale; // a sting each pulse; the blast is the real hit
+	for (const int32 i : Targets)
+	{
+		AActor* Victim = Candidates[i];
+		const bool bFirst = !Zapped.Contains(Victim); // each victim is one combo hit per orb, however often it is zapped
+		if (bFirst) { Zapped.Add(Victim); }
+		Ends.Add(Where[i]);
+		Deal(Victim, (Where[i] - GetActorLocation()).GetSafeNormal(), Where[i], bFirst);
+	}
+	DamageScale = Full;
+	MulticastZaps(Ends);
+}
+
+void APressureProjectile::MulticastZaps_Implementation(const TArray<FVector_NetQuantize>& Ends)
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	// A crooked arc: three short cyan streaks with a kink, from the orb to each victim.
+	for (const FVector_NetQuantize& End : Ends)
+	{
+		const FVector From = GetActorLocation();
+		const FVector To(End);
+		const FVector Side = FVector::CrossProduct((To - From).GetSafeNormal(), FVector::UpVector).GetSafeNormal() * FMath::FRandRange(-40.f, 40.f);
+		const FVector A = FMath::Lerp(From, To, 0.33f) + Side + FVector(0.f, 0.f, FMath::FRandRange(-30.f, 30.f));
+		const FVector B = FMath::Lerp(From, To, 0.66f) - Side * 0.6f;
+		const FLinearColor Cyan(0.3f, 0.95f, 1.f);
+		APressureTracer::Spawn(GetWorld(), From, A, Cyan, 3.f, 0.12f);
+		APressureTracer::Spawn(GetWorld(), A, B, Cyan, 3.f, 0.12f);
+		APressureTracer::Spawn(GetWorld(), B, To, Cyan, 3.f, 0.12f);
+	}
+}
+
+bool APressureProjectile::StakePinsVictim(AActor* Victim, const FVector& Dir) const
+{
+	if (!Cast<APressureCharacter>(Victim))
+	{
+		return false; // dummies don't move anyway
+	}
+	// Is there level geometry close behind them, along the shot?
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureStakePin), false, this);
+	Params.AddIgnoredActor(Victim);
+	if (Source) { Params.AddIgnoredActor(Source); }
+	for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { Params.AddIgnoredActor(*It); }
+	FHitResult Wall;
+	const FVector From = Victim->GetActorLocation();
+	const bool bWall = GetWorld()->LineTraceSingleByChannel(Wall, From, From + Dir * FPressureArsenalRules::StakePinWallDistance, ECC_Visibility, Params);
+	return FPressureArsenalRules::StakePins(bWall, bWall ? Wall.Distance : 0.f);
+}
+
+void APressureProjectile::StakeAfterHit(AActor* Victim, const FVector& Dir, bool bPinned)
+{
+	APressureCharacter* Hit = Cast<APressureCharacter>(Victim);
+	if (!Hit || Hit->IsDead())
+	{
+		return;
+	}
+	if (bPinned)
+	{
+		// Nailed to the wall: slammed into it, then held there (no movement or harpoon) for a moment.
+		Hit->ServerLaunch(Dir * 300.f);
+		Hit->ApplyStagger(FPressureArsenalRules::StakePinTime);
+	}
+	else
+	{
+		Hit->ServerLaunch(Hit->GetVelocity() * 0.3f + Dir * FPressureArsenalRules::StakeKnockback + FVector(0.f, 0.f, 200.f));
 	}
 }

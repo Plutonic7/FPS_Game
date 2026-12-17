@@ -496,6 +496,34 @@ bool FRulesLightningGunWords::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesNewArsenalWords, "Pressure.Combo.NewArsenalWords", RulesFlags)
+bool FRulesNewArsenalWords::RunTest(const FString&)
+{
+	// The grenade launcher, stake gun, reactor orb and trick cleaver (2026-12-16): S words still to write, so they fall back.
+	TestEqual(TEXT("grenade launcher: intermediate group"), FPressureRules::SGroup(EW::GrenadeLauncher), 1);
+	TestEqual(TEXT("stake gun: intermediate group"), FPressureRules::SGroup(EW::StakeGun), 1);
+	TestEqual(TEXT("reactor orb: advanced group"), FPressureRules::SGroup(EW::ReactorOrb), 2);
+	TestEqual(TEXT("trick cleaver: basic group"), FPressureRules::SGroup(EW::TrickCleaver), 0);
+	const TPair<EW, const TCHAR*> Fallbacks[] = { { EW::GrenadeLauncher, TEXT("SHRAPNEL") }, { EW::StakeGun, TEXT("IMPALE") },
+		{ EW::ReactorOrb, TEXT("CRITICAL MASS") }, { EW::TrickCleaver, TEXT("METAMORPH") } };
+	for (const TPair<EW, const TCHAR*>& F : Fallbacks)
+	{
+		TestEqual(TEXT("the S word falls back to the element word"), FPressureRules::FinisherWord(F.Key, EW::HandCannon, EW::Shotgun, false), FString(F.Value));
+		TestFalse(TEXT("a path line"), FPressureRules::PathLine(F.Key, EW::Count).IsEmpty());
+		const FPressureRules::FFinisherSound Sound = FPressureRules::FinisherSoundFor(F.Key, EW::HandCannon, EW::Shotgun, false);
+		TestTrue(TEXT("its own finisher theme (S_FinTheme_16-19)"), Sound.Theme >= 16 && Sound.Theme <= 19);
+	}
+	TestEqual(TEXT("the reactor orb as the 2nd group names its fallout"), FPressureRules::PathLine(EW::AssaultRifle, EW::ReactorOrb), FString(TEXT("BLEED / FALLOUT")));
+	// A trick cleaver flip that lands is a bonus: more points than a plain cleave, halving with repeats.
+	FPressureComboState C = RulesAtC();
+	FPressureHitInfo Plain;
+	Plain.Attack = EW::TrickCleaver;
+	FPressureHitInfo Flip = Plain;
+	Flip.Bonus = EPressureTrick::Transform;
+	TestTrue(TEXT("a flip scores more than a cleave"), C.Score(Flip) > C.Score(Plain));
+	return true;
+}
+
 #endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesSPayoff, "Pressure.Combo.SWordFollowsMostUsedAtA", RulesFlags)
