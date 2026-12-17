@@ -72,6 +72,21 @@ struct PRESSURE_API FPressureArsenalRules
 		if (W == EPressureWeapon::ChainWhip) { return FPulloutPose{ FVector(0.f, -4.f, 4.f), FRotator::ZeroRotator }; } // a little raised and drawn in so the coil in the left hand is in view
 		return W == EPressureWeapon::Greatsword ? FPulloutPose{ FVector(-6.f, 8.f, -16.f), FRotator(40.f, -34.f, 0.f) } : FPulloutPose{ FVector::ZeroVector, FRotator::ZeroRotator };
 	}
+	/** Size of the weapon in your own view, as a fraction of its model (2026-12-17). The Ashen Forge models are true to life,
+	 *  which fills the screen at 55 cm from the eye for the bulkier guns; other players still see them at full size. */
+	static float ViewScale(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::AssaultRifle:    return 0.6f;
+		case EPressureWeapon::LightningGun:    return 0.45f;
+		case EPressureWeapon::GrenadeLauncher: return 0.45f;
+		case EPressureWeapon::RocketArm:       return 0.55f;
+		case EPressureWeapon::StakeGun:        return 0.6f;
+		case EPressureWeapon::ReactorOrb:      return 0.5f;
+		default:                               return 1.f;
+		}
+	}
 	static FPulloutStyle PulloutStyle(EPressureWeapon W)
 	{
 		static const FPulloutStyle Styles[] = {

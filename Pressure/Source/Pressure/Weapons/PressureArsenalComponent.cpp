@@ -1074,7 +1074,8 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			}
 			BodyBall->SetHiddenInGame(!bBall);
 		}
-		ViewBlock->SetRelativeScale3D(bCalm ? Full * Alpha : Full);
+		const FVector ViewFull = Full * FPressureArsenalRules::ViewScale(Switch.Weapon);
+		ViewBlock->SetRelativeScale3D(bCalm ? ViewFull * Alpha : ViewFull);
 		BodyBlock->SetWorldScale3D((Switch.Weapon == EPressureWeapon::ChainWhip ? FVector::OneVector : Full) * Alpha); // on the full-size body the kusarigama is drawn at model size
 		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->SeesFirstPerson());
 		// Your own mannequin arms: one hand grips the weapon, the free hand holds the kusarigama's coil (loosely), the inspect
