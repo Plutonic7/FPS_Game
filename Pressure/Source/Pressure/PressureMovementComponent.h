@@ -65,6 +65,13 @@ public:
 
 	UPressureMovementComponent();
 
+	// ---------------------------------------------------------------- speed cap
+
+	/** Hard cap on horizontal speed (cm/s), on the ground and in the air. Applied after every velocity
+	 *  update, so it also clips dashes, grapple slingshots and slides. Vertical speed is untouched. 0 = no cap. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Speed", meta=(ClampMin="0", Units="CentimetersPerSecond"))
+	float MaxHorizontalSpeed = 1900.f;
+
 	// ---------------------------------------------------------------- air / jump
 
 	/** Air strafing: the most speed air acceleration may add along the wish direction (cm/s). Quake uses 30. */
@@ -451,6 +458,8 @@ public:
 protected:
 	virtual void UpdateFromCompressedFlags(uint8 Flags) override;
 	virtual void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) override;
+	/** The velocity update itself, before the MaxHorizontalSpeed cap. CalcVelocity calls it, then caps. */
+	void CalcVelocityUncapped(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration);
 	virtual void ProcessLanded(const FHitResult& Hit, float remainingTime, int32 Iterations) override;
 	virtual void PhysCustom(float deltaTime, int32 Iterations) override;
 	virtual void OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode) override;
