@@ -87,6 +87,45 @@ struct PRESSURE_API FPressureArsenalRules
 		default:                               return 1.f;
 		}
 	}
+	/** Where the holding fist closes, in the model's own space (cm, X forward, Z up), measured from each Ashen Forge model's
+	 *  AF_Grip handle (2026-12-17): the upper middle of a pistol grip, the wrist of a stock, or along a haft. Used by your own
+	 *  view and by the body others see, so the weapon is held the same way in both. */
+	static FVector GripPoint(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::AssaultRifle:    return FVector(-1.f, 0.f, -4.f);
+		case EPressureWeapon::HandCannon:      return FVector(-2.f, 0.f, -4.f);
+		case EPressureWeapon::Shotgun:         return FVector(-4.f, 0.f, 1.f);
+		case EPressureWeapon::SuperShotgun:    return FVector(-4.f, 0.f, 1.f);
+		case EPressureWeapon::Nailgun:         return FVector(-2.f, 0.f, -4.f);
+		case EPressureWeapon::Railcannon:      return FVector(-6.f, 0.f, -3.f);
+		case EPressureWeapon::Knives:          return FVector(1.f, 0.f, 0.f);
+		case EPressureWeapon::ChainWhip:       return FVector(-4.f, 0.f, 0.f); // by the handle, toward the pommel, leaving the coil clear
+		case EPressureWeapon::Greatsword:      return FVector(3.5f, 0.f, 0.f); // under the guard; the other fist below it
+		case EPressureWeapon::Shoto:           return FVector(-3.f, 0.f, 0.f);
+		case EPressureWeapon::LightningGun:    return FVector(-1.f, 0.f, -4.f);
+		case EPressureWeapon::GrenadeLauncher: return FVector(-2.5f, 0.f, -5.5f);
+		case EPressureWeapon::StakeGun:        return FVector(-1.5f, 0.f, -5.f);
+		case EPressureWeapon::ReactorOrb:      return FVector(-2.5f, 0.f, -6.f);
+		default:                               return FVector::ZeroVector; // Axe, Coin, TrickCleaver, Grapple, and the arm-mounted RocketArm / FlameArm
+		}
+	}
+	/** Two-handed weapons: where the other fist closes, under the barrel or lower on the grip (model space, cm). */
+	static FVector SupportPoint(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::SuperShotgun: return FVector(30.f, 0.f, -5.f);
+		case EPressureWeapon::Railcannon:   return FVector(35.f, 0.f, 0.f);
+		case EPressureWeapon::StakeGun:     return FVector(30.f, 0.f, -6.f);
+		case EPressureWeapon::ReactorOrb:   return FVector(30.f, 0.f, -7.f);
+		case EPressureWeapon::Greatsword:   return FVector(-4.5f, 0.f, 0.f);
+		default:                            return FVector(12.f, 0.f, 0.f);
+		}
+	}
+	/** How far the holding fingers close (1 a full fist round a handle; the coin is pinched). */
+	static float GripCurl(EPressureWeapon W) { return W == EPressureWeapon::Coin ? 0.5f : 1.f; }
 	static FPulloutStyle PulloutStyle(EPressureWeapon W)
 	{
 		static const FPulloutStyle Styles[] = {
