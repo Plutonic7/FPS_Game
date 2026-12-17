@@ -396,6 +396,15 @@ void APressureCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult
 	OutResult.Rotation = Look;
 }
 
+FRotator APressureCharacter::GetBaseAimRotation() const
+{
+	if (const AController* C = GetController())
+	{
+		return C->GetControlRotation();
+	}
+	return Super::GetBaseAimRotation();
+}
+
 void APressureCharacter::ZoomThirdPerson(float Step)
 {
 	if (bThirdPerson)

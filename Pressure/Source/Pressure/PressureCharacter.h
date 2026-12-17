@@ -308,6 +308,11 @@ public:
 	void SetOrbiting(bool bOn) { bOrbiting = bOn && bThirdPerson; }
 	/** Debug third person: + moves the camera in toward your character (Step < 0), - moves it back out. 50 to 400 cm, kept across F3 toggles. */
 	void ZoomThirdPerson(float Step);
+	/** Where the player aims: the crosshair (the controller's rotation), never the camera. The engine's version returns the
+	 *  camera's rotation for a human player, which in the F3 camera includes the middle-mouse orbit (and always the screen
+	 *  shake), so held weapons, arm pitch and nail spread turned with the camera. Without a controller (other players' copies),
+	 *  the engine's replicated aim. */
+	virtual FRotator GetBaseAimRotation() const override;
 	static constexpr float ThirdPersonMinDistance = 50.f;
 	static constexpr float ThirdPersonMaxDistance = 400.f;
 	/** True while your own eyes are the camera: the first-person arms, weapon and effects draw only then (not in the F3 camera, where the full body shows). */
