@@ -529,6 +529,17 @@ void UPressureMovementComponent::PhysCustom(float deltaTime, int32 Iterations)
 
 void UPressureMovementComponent::CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration)
 {
+	CalcVelocityUncapped(DeltaTime, Friction, bFluid, BrakingDeceleration);
+
+	// Hard speed cap. Runs on client and server alike, so prediction stays in step.
+	if (MaxHorizontalSpeed > 0.f)
+	{
+		Velocity = Velocity.GetClampedToMaxSize2D(MaxHorizontalSpeed);
+	}
+}
+
+void UPressureMovementComponent::CalcVelocityUncapped(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration)
+{
 	if (HasAnimRootMotion() || CurrentRootMotion.HasOverrideVelocity() || !HasValidData() || DeltaTime < MIN_TICK_TIME)
 	{
 		Super::CalcVelocity(DeltaTime, Friction, bFluid, BrakingDeceleration);
