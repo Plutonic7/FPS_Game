@@ -69,27 +69,54 @@ bool FRulesGuarantee::RunTest(const FString&)
 	const TPair<EW, int32> Trees[] = { { EW::AssaultRifle, 17 }, { EW::HandCannon, 16 }, { EW::Railcannon, 15 } };
 	for (const TPair<EW, int32>& Tree : Trees)
 	{
+		// The mark counts weighted hits (rifle bullets weigh ComboScale, about a third), so the expected
+		// hit count is the first one whose weights reach the mark: the opening hit, then rifle bullets.
+		float Weight = FPressureArsenalRules::Spec(Tree.Key).ComboScale;
+		int32 Expected = 1;
+		while (Weight < Tree.Value && Expected < 200)
+		{
+			Weight += FPressureArsenalRules::Spec(EW::AssaultRifle).ComboScale;
+			++Expected;
+		}
 		FPressureComboState C = RulesAtC();
 		int32 Hits = 0;
-		while (C.Rank < 4 && Hits < 40)
+		while (C.Rank < 4 && Hits < 200)
 		{
 			FPressureHitInfo Info = RulesHit(Hits == 0 ? Tree.Key : EW::AssaultRifle);
 			Info.Volley = 0.f;
 			C.Hit(Info);
 			++Hits;
 		}
-		TestEqual(TEXT("S exactly on the mark"), Hits, Tree.Value);
+		TestEqual(TEXT("S exactly on the mark"), Hits, Expected);
 	}
 	// With score on, never later.
 	FPressureComboState C = RulesAtC();
 	int32 Hits = 0;
-	while (C.Rank < 4 && Hits < 40)
+	float Weight = 0.f;
+	int32 Expected = -1;
+	while (C.Rank < 4 && Hits < 200)
 	{
-		C.Hit(RulesHit(Hits % 2 ? EW::Shoto : EW::AssaultRifle));
+		const EW Attack = Hits % 2 ? EW::Shoto : EW::AssaultRifle;
+		Weight += FPressureArsenalRules::Spec(Attack).ComboScale;
+		if (Expected < 0 && Weight >= 17.f)
+		{
+			Expected = Hits + 1;
+		}
+		C.Hit(RulesHit(Attack));
 		++Hits;
 	}
-	TestTrue(TEXT("alternating basics reaches S by hit 17"), Hits <= 17);
+	TestTrue(TEXT("alternating basics reach S no later than their weights sum to 17"), Expected > 0 && Hits <= Expected);
 	TestEqual(TEXT("every weapon is recorded"), C.Used.Num(), Hits);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesSightBlockedByPawn, "Pressure.Combo.SightBlockedByPawn", RulesFlags)
+bool FRulesSightBlockedByPawn::RunTest(const FString&)
+{
+	// A pawn standing between you and an enemy blocks the sight line. Regression: the old rule treated it as clear.
+	TestFalse(TEXT("another pawn in the line blocks sight"), FPressureRules::SightIsClear(true, true));
+	TestFalse(TEXT("a wall in the line blocks sight"), FPressureRules::SightIsClear(true, false));
+	TestTrue(TEXT("an open line is clear"), FPressureRules::SightIsClear(false, false));
 	return true;
 }
 

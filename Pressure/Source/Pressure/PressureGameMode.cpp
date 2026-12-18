@@ -21,7 +21,8 @@ void APressureGameMode::PostLogin(APlayerController* NewPlayer)
 {
 	if (APressurePlayerState* State = NewPlayer->GetPlayerState<APressurePlayerState>())
 	{
-		State->Team = static_cast<uint8>(Joined++ % 2); // before the pawn spawns
+		// Free-for-all (Plan.md): every player is their own team, so every other player is an enemy.
+		State->Team = static_cast<uint8>(Joined++); // before the pawn spawns
 	}
 	Super::PostLogin(NewPlayer);
 }

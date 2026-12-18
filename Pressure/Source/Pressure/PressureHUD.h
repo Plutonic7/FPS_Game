@@ -11,6 +11,7 @@ class APressureCharacter;
 class APressureMapZone;
 class APressureObjectiveMarker;
 class APressureProjectile;
+class APressureTarget;
 class UPressureGameUserSettings;
 class USceneCaptureComponent2D;
 class UTexture2D;
@@ -186,6 +187,15 @@ private:
 	TArray<TWeakObjectPtr<APressureObjectiveMarker>> Markers;
 	TWeakObjectPtr<APressureMapZone> CurrentZone;
 	double LastMapRefresh = -100.0;
+
+	// Actors gathered once per frame in BeginFrame, so the draw passes don't each sweep the whole level.
+	TArray<APressureCharacter*> FrameCharacters;
+	TArray<APressureTarget*> FrameTargets;
+	TArray<APressureProjectile*> FrameProjectiles;
+	/** Sight results for this frame: every draw pass uses the same eye point. */
+	TMap<const AActor*, bool> SightCache;
+	void GatherFrameActors();
+	bool SightCached(const AActor* Who, const FVector& Eye);
 
 	// Banner
 	FString BannerTitle, BannerSubtitle;

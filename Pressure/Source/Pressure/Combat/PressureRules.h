@@ -117,6 +117,10 @@ struct FPressureRules
 		return Hits >= S ? 4 : Hits >= A ? 3 : Hits >= 6 ? 2 : 0;
 	}
 
+	/** Whether a target is in sight. bTraceHit: the eye-to-target trace hit something (the target itself is ignored).
+	 *  Any blocker, a wall or another player, hides the target. bHitIsOtherPawn is kept for callers' readability. */
+	static bool SightIsClear(bool bTraceHit, bool bHitIsOtherPawn) { return !bTraceHit && !bHitIsOtherPawn; }
+
 	static float AttackRepeat(int32 TimesUsed) { return FMath::Max(0.5f, 1.f / (1 + TimesUsed)); }
 	static float MoveRepeat(int32 TimesUsed) { return TimesUsed <= 0 ? 1.f : TimesUsed == 1 ? 0.5f : 0.25f; }
 	/** Skill moves pay more than basic ones (2026-12-11): seconds of wall-run value per burst. Held moves and Momentum pay per second instead. */

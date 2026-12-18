@@ -17,7 +17,7 @@ class APressureGameMode : public AGameModeBase
 public:
 	APressureGameMode();
 
-	/** Teams alternate as players join. */
+	/** Each player gets their own team index as they join (free-for-all). */
 	virtual void PostLogin(APlayerController* NewPlayer) override;
 	/** Puts the advanced weapons in the map. */
 	virtual void BeginPlay() override;

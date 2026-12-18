@@ -256,13 +256,13 @@ void APressureHUD::UpdateCombat(float DeltaTime)
 	// A beep as each enemy shot closes in. One that turns away and comes back (a rally) beeps again.
 	TArray<TWeakObjectPtr<APressureProjectile>> Incoming;
 	bool bNewShot = false;
-	for (TActorIterator<APressureProjectile> It(GetWorld()); It && !Character->IsDead(); ++It)
+	for (APressureProjectile* It : FrameProjectiles)
 	{
-		if (It->CanBeParriedBy(Character) && It->SecondsToHit(Character) < 100.f
+		if (!Character->IsDead() && It->CanBeParriedBy(Character) && It->SecondsToHit(Character) < 100.f
 			&& FVector::Dist(It->GetActorLocation(), Character->GetActorLocation()) <= IncomingCueRange)
 		{
-			bNewShot |= !CuedShots.Contains(*It);
-			Incoming.Add(*It);
+			bNewShot |= !CuedShots.Contains(TWeakObjectPtr<APressureProjectile>(It));
+			Incoming.Add(TWeakObjectPtr<APressureProjectile>(It));
 		}
 	}
 	CuedShots = MoveTemp(Incoming);
@@ -831,13 +831,13 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 
 void APressureHUD::DrawHomingBrackets(const APressureCharacter& Me)
 {
-	for (TActorIterator<APressureProjectile> It(GetWorld()); It; ++It)
+	for (APressureProjectile* It : FrameProjectiles)
 	{
 		const AActor* Target = It->GetHomingTarget();
 		FVector Eye;
 		FRotator Look;
 		GetOwningPlayerController()->GetPlayerViewPoint(Eye, Look);
-		if (It->GetSource() != &Me || !Target || !PressureCombat::IsAlive(Target) || !PressureCombat::CanSee(GetWorld(), Eye, Target)
+		if (It->GetSource() != &Me || !Target || !PressureCombat::IsAlive(Target) || !SightCached(Target, Eye)
 			|| FVector::DotProduct(MiddleOf(Target) - Eye, Look.Vector()) <= 0.f)
 		{
 			continue;
@@ -918,13 +918,13 @@ void APressureHUD::DrawDashHoming(const APressureCharacter& Me)
 		{
 			const FVector To = MiddleOf(Who) - Eye;
 			if (Who != Best && FVector::DotProduct(To.GetSafeNormal(), Dir) > MinDot && To.Size() <= Move->DashAssistRange
-				&& PressureCombat::IsAlive(Who) && PressureCombat::IsEnemy(&Me, Who) && PressureCombat::CanSee(GetWorld(), Eye, Who))
+				&& PressureCombat::IsAlive(Who) && PressureCombat::IsEnemy(&Me, Who) && SightCached(Who, Eye))
 			{
 				Bracket(Who, 0.45f * HomingFade, false);
 			}
 		};
-		for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { Consider(*It); }
-		for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { Consider(*It); }
+		for (APressureCharacter* It : FrameCharacters) { Consider(It); }
+		for (APressureTarget* It : FrameTargets) { Consider(It); }
 	}
 	if (Best && PressureCombat::IsAlive(Best))
 	{
@@ -940,12 +940,12 @@ void APressureHUD::DrawEnemyBar(const APressureCharacter& Me)
 	auto Visible = [&](const AActor* Who)
 	{
 		return Who && PressureCombat::IsAlive(Who) && PressureCombat::IsEnemy(&Me, Who) && FVector::Dist(Who->GetActorLocation(), Eye) <= EnemyRange
-			&& FVector::DotProduct(MiddleOf(Who) - Eye, Look.Vector()) > 0.f && PressureCombat::CanSee(GetWorld(), Eye, Who);
+			&& FVector::DotProduct(MiddleOf(Who) - Eye, Look.Vector()) > 0.f && SightCached(Who, Eye);
 	};
 	const AActor* Shown = nullptr;
-	for (TActorIterator<APressureProjectile> It(GetWorld()); It && !Shown; ++It)
+	for (APressureProjectile* It : FrameProjectiles)
 	{
-		if (It->GetSource() == &Me && Visible(It->GetHomingTarget()))
+		if (!Shown && It->GetSource() == &Me && Visible(It->GetHomingTarget()))
 		{
 			Shown = It->GetHomingTarget();
 		}
@@ -962,8 +962,8 @@ void APressureHUD::DrawEnemyBar(const APressureCharacter& Me)
 				Best = Dot;
 			}
 		};
-		for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { Consider(*It); }
-		for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { Consider(*It); }
+		for (APressureCharacter* It : FrameCharacters) { Consider(It); }
+		for (APressureTarget* It : FrameTargets) { Consider(It); }
 	}
 	if (!Shown)
 	{

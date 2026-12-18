@@ -19,6 +19,8 @@
 #include "GameFramework/PlayerState.h"
 #include "Misc/App.h"
 #include "PressureCharacter.h"
+#include "Weapons/PressureProjectile.h"
+#include "Weapons/PressureTarget.h"
 #include "PressureGameUserSettings.h"
 #include "PressureMapMarkers.h"
 #include "PressureMatchSubsystem.h"
@@ -91,8 +93,36 @@ bool APressureHUD::BeginFrame()
 	const float DeltaTime = GetWorld()->IsPaused() ? 0.f : FApp::GetDeltaTime();
 	Time += DeltaTime;
 	UIScale = Canvas->ClipY / 1080.f;
+	GatherFrameActors();
 	UpdateCombat(DeltaTime);
 	return true;
+}
+
+void APressureHUD::GatherFrameActors()
+{
+	FrameCharacters.Reset();
+	FrameTargets.Reset();
+	FrameProjectiles.Reset();
+	SightCache.Reset();
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	for (TActorIterator<APressureCharacter> It(World); It; ++It) { FrameCharacters.Add(*It); }
+	for (TActorIterator<APressureTarget> It(World); It; ++It) { FrameTargets.Add(*It); }
+	for (TActorIterator<APressureProjectile> It(World); It; ++It) { FrameProjectiles.Add(*It); }
+}
+
+bool APressureHUD::SightCached(const AActor* Who, const FVector& Eye)
+{
+	if (const bool* Seen = SightCache.Find(Who))
+	{
+		return *Seen;
+	}
+	const bool bSeen = PressureCombat::CanSee(GetWorld(), Eye, Who);
+	SightCache.Add(Who, bSeen);
+	return bSeen;
 }
 
 void APressureHUD::DrawHUD()
@@ -429,9 +459,9 @@ void APressureHUD::DrawNameplates()
 	const FVector ViewDir = ViewRot.Vector();
 
 	// A thin health strip and a name over other players; teammates in their own colour.
-	for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It)
+	for (APressureCharacter* It : FrameCharacters)
 	{
-		if (*It == Pawn)
+		if (It == Pawn)
 		{
 			continue;
 		}
@@ -442,7 +472,7 @@ void APressureHUD::DrawNameplates()
 		}
 		const FVector P = Project(Head, false);
 		const FString Name = It->GetPlayerState() ? It->GetPlayerState()->GetPlayerName().Left(14).ToUpper() : TEXT("HOSTILE");
-		Text(Name, P.X, P.Y - S(30.f), S(13.f), PressureCombat::IsEnemy(Pawn, *It) ? HudHostile : HudCyan, 1);
+		Text(Name, P.X, P.Y - S(30.f), S(13.f), PressureCombat::IsEnemy(Pawn, It) ? HudHostile : HudCyan, 1);
 		if (It->GetCombo()->IsBoostCarried())
 		{
 			Text(TEXT("BOOST"), P.X, P.Y - S(46.f), S(13.f), FLinearColor(0.3f, 1.f, 0.4f), 1);
@@ -690,9 +720,9 @@ void APressureHUD::DrawMinimap()
 	}
 
 	// Other players.
-	for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It)
+	for (APressureCharacter* It : FrameCharacters)
 	{
-		if (*It == Pawn)
+		if (It == Pawn)
 		{
 			continue;
 		}
