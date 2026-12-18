@@ -45,8 +45,8 @@ UnrealEditor-Cmd.exe Pressure/Pressure.uproject -run=pythonscript -script=<full 
 ## Building from source
 
 ### You need
-- **Unreal Engine 5.8** (from the Epic Games Launcher)
-- **Visual Studio 2026** with the *Game development with C++* workload. UE 5.8 does not support VS 2022. Opening `Pressure/.vsconfig` in the Visual Studio Installer selects the right components for you.
+- **Unreal Engine 5.9** (from the Epic Games Launcher)
+- **Visual Studio 2026** with the *Game development with C++* workload. UE 5.9 does not support VS 2022. Opening `Pressure/.vsconfig` in the Visual Studio Installer selects the right components for you.
 - **Git LFS**. Maps and assets are stored with it, and a clone without it gives you broken placeholder files.
 
 ### Get it running
