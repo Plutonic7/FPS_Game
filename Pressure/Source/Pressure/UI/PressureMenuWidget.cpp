@@ -268,6 +268,13 @@ UVerticalBox* UPressureMenuWidget::BuildPausePage()
 	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnMultiplayerClicked);
 	AddTextButton(Page, LOCTEXT("Settings", "SETTINGS"), Button);
 	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnSettingsClicked);
+	if (APressurePlayerController* PC = Cast<APressurePlayerController>(GetOwningPlayer()); PC && !PC->IsOnShipHub())
+	{
+		const FText Label = PC->GetNetMode() == NM_ListenServer
+			? LOCTEXT("PartyHub", "RETURN PARTY TO HUB") : LOCTEXT("Hub", "RETURN TO HUB");
+		AddTextButton(Page, Label, Button);
+		Button->OnClicked.AddDynamic(PC, &APressurePlayerController::ReturnToShip);
+	}
 	QuitLabel = AddTextButton(Page, LOCTEXT("QuitGame", "QUIT GAME"), Button);
 	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnQuitClicked);
 
@@ -601,7 +608,6 @@ void UPressureMenuWidget::OnSettingsClicked()
 
 void UPressureMenuWidget::OnQuitClicked()
 {
-	// No ship hub or main menu any more: quitting leaves the game.
 	UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
 }
 
@@ -613,7 +619,7 @@ void UPressureMenuWidget::OnMultiplayerClicked()
 void UPressureMenuWidget::OnHostClicked()
 {
 	OnResumeClicked();
-	UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/Lvl_TestArena"), true, TEXT("listen"));
+	UGameplayStatics::OpenLevel(this, APressurePlayerController::HubMap(), true, TEXT("listen"));
 }
 
 void UPressureMenuWidget::OnJoinClicked()

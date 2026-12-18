@@ -1,7 +1,15 @@
 # Start Area: Plan and Build Options (for review)
 
-> Status: proposal. Nothing here is built yet. Source of intent: `Plan.md` (Design Bible update, 17 Dec 2026), which is the main source of truth.
+> Status: Option A is built for layout review. The longer proposal below describes future features too. The Design Bible update in `Plan.md` (17 Dec 2026) remains the source of truth.
 > Asset generation: the requested tool, Astra 6.3, is not reachable from this build environment. Option C (below) needs your asset files or access to the tool.
+
+## Built
+
+Open `Pressure/Content/Maps/Lvl_StartArea.umap` and press Play from Player Start. [Top-down layout](../../Pressure/Content/Maps/start_area_check.png) · [Rebuild script](../../Pressure/Tools/BuildStartArea.py) (running it replaces this level).
+
+- **Hub** — Check whether both exits are easy to spot from spawn. Approach FIND MATCH to reveal the offline prompt. The interaction ends there. No queue, bots or map travel.
+- **Movement, left** — Go under the first deck and turn left to climb the ladder. Jump to the monkey bar, jump again, drop to the pad and steer toward either wall on the last jump. Check the landings and the return aisle. The four yellow checkpoints are visual markers only.
+- **Range, right** — Try the weapon racks and check sightlines from the orange firing line. Each row at 5, 10, 20 and 40 m has one standing target and one that travels 3 m side to side.
 
 ## Goal
 
