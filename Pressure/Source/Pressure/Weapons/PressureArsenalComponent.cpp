@@ -1158,7 +1158,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 				(i % 4 == 3 ? Gold : Chain).Add(FTransform(FRotationMatrix::MakeFromX(Along).ToQuat() * FQuat(FVector::XAxisVector, (i % 2) * HALF_PI), OnChain(T), FVector(1.5f)));
 			}
 			TArray<FVector> Pts; // the links from the pommel to the coil, and the ones still coiled
-			for (int32 i = 0; i < R::KusaConnector; ++i) { Pts.Add(FMath::Lerp(R::KusaPommel(), R::KusaCoilLink(0), (i + 0.5f) / R::KusaConnector)); }
+			for (int32 i = 0; i < R::KusaConnector; ++i) { Pts.Add(FMath::Lerp(R::KusaPommel(), R::KusaCoilLink(0), (i + 0.5f) / float(R::KusaConnector))); }
 			for (int32 k = 0; k < Coiled; ++k) { Pts.Add(R::KusaCoilLink(k)); }
 			for (int32 i = 0; i < Pts.Num(); ++i)
 			{
