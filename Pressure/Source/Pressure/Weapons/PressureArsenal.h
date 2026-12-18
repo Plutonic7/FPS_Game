@@ -102,28 +102,28 @@ struct PRESSURE_API FPressureArsenalRules
 		}
 	}
 	/** Where the holding fist closes, in the model's own space (cm, X forward, Z up), measured from each Ashen Forge model's
-	 *  AF_Grip handle (2026-12-17): the upper middle of a pistol grip, the wrist of a stock, or along a haft. Used by your own
+	 *  AF_Grip handle (2026-12-17): the middle of a pistol grip (re-measured 2026-12-18, so the palm and wrist clear the receiver and stock), under the wrist of a stock, or along a haft. Used by your own
 	 *  view and by the body others see, so the weapon is held the same way in both. */
 	static FVector GripPoint(EPressureWeapon W)
 	{
 		switch (W)
 		{
-		case EPressureWeapon::AssaultRifle:    return FVector(-1.f, 0.f, -4.f);
-		case EPressureWeapon::HandCannon:      return FVector(-2.f, 0.f, -4.f);
-		case EPressureWeapon::Shotgun:         return FVector(-4.f, 0.f, 1.f);
-		case EPressureWeapon::SuperShotgun:    return FVector(-4.f, 0.f, 1.f);
-		case EPressureWeapon::Nailgun:         return FVector(-2.f, 0.f, -4.f);
-		case EPressureWeapon::Railcannon:      return FVector(-6.f, 0.f, -3.f);
+		case EPressureWeapon::AssaultRifle:    return FVector(-5.f, 0.f, -6.f);
+		case EPressureWeapon::HandCannon:      return FVector(-5.f, 0.f, -5.f);
+		case EPressureWeapon::Shotgun:         return FVector(-6.f, 0.f, -2.f);  // under the wrist of the stock, fingers round it
+		case EPressureWeapon::SuperShotgun:    return FVector(-6.f, 0.f, -3.f);
+		case EPressureWeapon::Nailgun:         return FVector(-5.f, 0.f, -5.f);
+		case EPressureWeapon::Railcannon:      return FVector(-9.f, 0.f, -5.f);
 		case EPressureWeapon::Knives:          return FVector(1.f, 0.f, 0.f);
 		case EPressureWeapon::ChainWhip:       return FVector(-4.f, 0.f, 0.f); // by the handle, toward the pommel, leaving the coil clear
 		case EPressureWeapon::Greatsword:      return FVector(3.5f, 0.f, 0.f); // under the guard; the other fist below it
 		case EPressureWeapon::Shoto:           return FVector(-3.f, 0.f, 0.f);
 		case EPressureWeapon::TrickCleaver:    return FVector(-3.f, 0.f, 0.f); // mid-handle, below the blade (starts at +7)
 		case EPressureWeapon::Axe:             return FVector(3.f, 0.f, 0.f);  // low on the haft, just above the pommel knob, for reach
-		case EPressureWeapon::LightningGun:    return FVector(-1.f, 0.f, -4.f);
-		case EPressureWeapon::GrenadeLauncher: return FVector(-2.5f, 0.f, -5.5f);
-		case EPressureWeapon::StakeGun:        return FVector(-1.5f, 0.f, -5.f);
-		case EPressureWeapon::ReactorOrb:      return FVector(-2.5f, 0.f, -6.f);
+		case EPressureWeapon::LightningGun:    return FVector(-3.f, 0.f, -5.f);
+		case EPressureWeapon::GrenadeLauncher: return FVector(-7.f, 0.f, -8.f);
+		case EPressureWeapon::StakeGun:        return FVector(-5.f, 0.f, -6.f);
+		case EPressureWeapon::ReactorOrb:      return FVector(-7.f, 0.f, -9.f);
 		default:                               return FVector::ZeroVector; // Coin, Grapple, and the arm-mounted RocketArm / FlameArm
 		}
 	}
@@ -132,10 +132,10 @@ struct PRESSURE_API FPressureArsenalRules
 	{
 		switch (W)
 		{
-		case EPressureWeapon::SuperShotgun: return FVector(20.f, 0.f, -5.f);
-		case EPressureWeapon::Railcannon:   return FVector(22.f, 0.f, 0.f);
-		case EPressureWeapon::StakeGun:     return FVector(20.f, 0.f, -6.f);
-		case EPressureWeapon::ReactorOrb:   return FVector(20.f, 0.f, -7.f);
+		case EPressureWeapon::SuperShotgun: return FVector(16.f, 0.f, -5.f);
+		case EPressureWeapon::Railcannon:   return FVector(18.f, 0.f, 3.f);
+		case EPressureWeapon::StakeGun:     return FVector(16.f, 0.f, -6.f);
+		case EPressureWeapon::ReactorOrb:   return FVector(16.f, 0.f, -14.f);
 		case EPressureWeapon::Greatsword:   return FVector(-4.5f, 0.f, 0.f);
 		default:                            return FVector(12.f, 0.f, 0.f);
 		}
@@ -159,7 +159,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::Axe:
 		case EPressureWeapon::Shoto:     return { FVector(0.f, 0.f, -1.f), FVector(-1.f, 0.f, 0.f) };
 		case EPressureWeapon::ChainWhip: return { FVector(0.f, 0.f, 1.f), FVector(-1.f, 0.f, 0.f) };
-		default:                         return { FVector(1.f, 0.f, -0.15f), FVector(-0.3f, 0.f, -1.f) };
+		default:                         return { FVector(1.f, 0.f, 0.1f), FVector(-0.15f, 0.f, -1.f) };
 		}
 	}
 	/** The other hand on a two-handed weapon: below the first on a sword's handle (the same grip), or under the barrel with the palm up
@@ -181,7 +181,12 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::Axe:          return FVector(30.f, 2.f, -12.f);
 		case EPressureWeapon::ChainWhip:    return FVector(30.f, -4.f, -30.f);
 		case EPressureWeapon::Coin:         return FVector(38.f, -4.f, -16.f);
-		default:                            return Hand(W) == 0 ? FVector(22.f, -10.f, -16.f) : FVector(36.f, -6.f, -18.f);
+		// Long stocks (measured: 17-23 cm behind the grip) are held far enough out that the butt meets the chest rather than going into it.
+		case EPressureWeapon::AssaultRifle:
+		case EPressureWeapon::Shotgun:      return FVector(48.f, 0.f, -18.f);
+		case EPressureWeapon::SuperShotgun: return FVector(34.f, -10.f, -14.f);
+		case EPressureWeapon::StakeGun:     return FVector(30.f, -10.f, -14.f);
+		default:                            return Hand(W) == 0 ? FVector(28.f, -14.f, -14.f) : FVector(36.f, -6.f, -18.f);
 		}
 	}
 	/** In your own view a held blade also leans out to the side of its hand (degrees about the view's forward axis), so it rises
