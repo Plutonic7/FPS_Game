@@ -53,6 +53,8 @@ public:
 	APressureProjectile* FindSmackable() const;
 
 	void RequestSlot(int32 Index);
+	/** Dev only (-WeaponShots): put any weapon in hand, whatever the loadout. */
+	void DebugEquip(EPressureWeapon W);
 	void RequestCycle(int32 Dir);
 	void FirePressed();
 	void FireReleased() { bTriggerHeld = false; }

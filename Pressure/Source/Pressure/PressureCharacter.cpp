@@ -665,6 +665,26 @@ void APressureCharacter::BeginPlay()
 		FTimerHandle Auto;
 		GetWorldTimerManager().SetTimer(Auto, FTimerDelegate::CreateWeakLambda(this, [this] { PressureShotoShots(); }), 8.f, false); // let the level settle first
 	}
+	if (IsLocallyControlled() && FParse::Param(FCommandLine::Get(), TEXT("WeaponShots")))
+	{
+		FTimerHandle Auto;
+		GetWorldTimerManager().SetTimer(Auto, FTimerDelegate::CreateWeakLambda(this, [this] { PressureWeaponShots(); }), 8.f, false);
+	}
+	if (IsLocallyControlled() && FParse::Param(FCommandLine::Get(), TEXT("AimShots")))
+	{
+		FTimerHandle Auto;
+		GetWorldTimerManager().SetTimer(Auto, FTimerDelegate::CreateWeakLambda(this, [this] { PressureAimShots(); }), 8.f, false);
+	}
+	if (IsLocallyControlled() && FParse::Param(FCommandLine::Get(), TEXT("BladeShots")))
+	{
+		FTimerHandle Auto;
+		GetWorldTimerManager().SetTimer(Auto, FTimerDelegate::CreateWeakLambda(this, [this] { PressureBladeShots(); }), 8.f, false);
+	}
+	if (IsLocallyControlled() && FParse::Param(FCommandLine::Get(), TEXT("HandShots")))
+	{
+		FTimerHandle Auto;
+		GetWorldTimerManager().SetTimer(Auto, FTimerDelegate::CreateWeakLambda(this, [this] { PressureHandShots(); }), 8.f, false);
+	}
 #endif
 
 	// Optional: until the animation pack is imported these are missing and the fallback pose is used.

@@ -417,6 +417,18 @@ protected:
 	/** Console test command "PressureShotoShots": presses V and takes screenshots through the draw, the cut and the sheathe (Saved/Screenshots). */
 	UFUNCTION(Exec)
 	void PressureShotoShots();
+	/** Dev: every weapon in turn, screenshotted switching in, at rest, firing, in inspect and in a close third person
+	 *  (Saved/Screenshots/WindowsEditor/<phase>_<Name>.png), then quits. Also -WeaponShots on the command line. */
+	UFUNCTION(Exec)
+	void PressureWeaponShots();
+	/** Dev: the coin flick, then every weapon in third person from behind and the side (-AimShots on the command line). */
+	UFUNCTION(Exec)
+	void PressureAimShots();
+	/** Dev: the blades and the kusarigama at rest and mid-swing, first person and close third person (-BladeShots). */
+	UFUNCTION(Exec)
+	void PressureBladeShots();
+	UFUNCTION(Exec)
+	void PressureHandShots();
 	/** Console test command "PressureUpgrade 0" (grapple): plays the upgrade inspect. */
 	UFUNCTION(Exec)
 	void PressureUpgrade(int32 Item = 0);

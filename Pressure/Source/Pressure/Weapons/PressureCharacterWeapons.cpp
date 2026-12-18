@@ -444,3 +444,192 @@ void APressureCharacter::PressureShotoShots()
 		GetWorldTimerManager().SetTimer(Shoot, FTimerDelegate::CreateWeakLambda(this, [PC, i] { PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1280x720 filename=shoto_%d"), i)); }), At + Delays[i], false);
 	}
 }
+
+void APressureCharacter::PressureWeaponShots()
+{
+	// Dev harness: each weapon switched in, at rest, firing, in inspect and in a close third person, 7 s apart.
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC) { return; }
+	PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw, 0.f));
+	auto At = [this](float When, TFunction<void()> Do)
+	{
+		FTimerHandle H;
+		GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(this, [Do] { Do(); }), When, false);
+	};
+	auto Shot = [PC](const FString& File) { PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1280x720 filename=%s"), *File)); };
+	const int32 N = static_cast<int32>(EPressureWeapon::Count);
+	Arsenal->DebugEquip(static_cast<EPressureWeapon>(N - 1)); // so the first weapon really switches in
+	for (int32 i = 0; i < N; ++i)
+	{
+		const EPressureWeapon W = static_cast<EPressureWeapon>(i);
+		const FString Name = StaticEnum<EPressureWeapon>()->GetNameStringByValue(i);
+		const float T = 1.5f + i * 7.f;
+		At(T, [this, W] { Arsenal->DebugEquip(W); });
+		At(T + 0.12f, [Shot, Name] { Shot(TEXT("switch_a_") + Name); });  // early in the pullout
+		At(T + 0.28f, [Shot, Name] { Shot(TEXT("switch_b_") + Name); });  // late in the pullout
+		At(T + 1.2f, [Shot, Name] { Shot(TEXT("rest_") + Name); });
+		At(T + 1.6f, [this] { Arsenal->FirePressed(); });
+		At(T + 1.7f, [Shot, Name] { Shot(TEXT("fire_a_") + Name); });
+		At(T + 1.85f, [Shot, Name] { Shot(TEXT("fire_b_") + Name); });
+		At(T + 2.3f, [this] { Arsenal->FireReleased(); });
+		At(T + 3.f, [this] { Arsenal->InspectPressed(); });
+		At(T + 3.6f, [Shot, Name] { Shot(TEXT("inspect_a_") + Name); });
+		At(T + 4.4f, [Shot, Name] { Shot(TEXT("inspect_b_") + Name); });
+		At(T + 5.6f, [this] { PressureThirdPerson(); OrbitOffset = FRotator(-5.f, -95.f, 0.f); PressureZoom(90.f); });
+		At(T + 6.2f, [Shot, Name] { Shot(TEXT("tp_") + Name); });
+		At(T + 6.6f, [this] { PressureThirdPerson(); });
+	}
+	At(2.5f + N * 7.f, [this, PC] { PressureZoom(260.f); PC->ConsoleCommand(TEXT("quit")); });
+}
+
+void APressureCharacter::PressureAimShots()
+{
+	// Dev harness: the coin flick in first and third person, then every weapon in third person from behind and from the side
+	// with the camera orbited, to check the held weapon points where you aim and not where the camera looks.
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC) { return; }
+	PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw, 0.f));
+	auto At = [this](float When, TFunction<void()> Do)
+	{
+		FTimerHandle H;
+		GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(this, [Do] { Do(); }), When, false);
+	};
+	auto Shot = [PC](const FString& File) { PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1280x720 filename=%s"), *File)); };
+	At(0.5f, [this] { Arsenal->DebugEquip(EPressureWeapon::Coin); });
+	At(2.f, [Shot] { Shot(TEXT("coin_fp_rest")); });
+	At(2.5f, [this] { Arsenal->FirePressed(); });
+	At(2.75f, [this] { Arsenal->FireReleased(); });
+	for (const float D : { 0.1f, 0.3f, 0.5f, 0.7f, 0.9f, 1.3f })
+	{
+		At(2.5f + D, [Shot, D] { Shot(FString::Printf(TEXT("coin_fp_%03d"), FMath::RoundToInt(D * 100.f))); });
+	}
+	At(5.f, [this] { PressureThirdPerson(); OrbitOffset = FRotator(-10.f, -60.f, 0.f); PressureZoom(70.f); });
+	At(5.6f, [Shot] { Shot(TEXT("coin_tp_rest")); });
+	At(6.f, [this] { Arsenal->FirePressed(); });
+	At(6.25f, [this] { Arsenal->FireReleased(); });
+	for (const float D : { 0.1f, 0.3f, 0.5f, 0.7f, 0.9f, 1.3f })
+	{
+		At(6.f + D, [Shot, D] { Shot(FString::Printf(TEXT("coin_tp_%03d"), FMath::RoundToInt(D * 100.f))); });
+	}
+	// Close on the coin hand from three sides, to see the coin on the finger and the thumb under it.
+	At(7.5f, [this] { PressureZoom(50.f); OrbitOffset = FRotator(-30.f, -150.f, 0.f); });
+	At(7.8f, [Shot] { Shot(TEXT("coin_close_a")); });
+	At(7.9f, [this] { OrbitOffset = FRotator(-35.f, 150.f, 0.f); });
+	At(8.1f, [Shot] { Shot(TEXT("coin_close_b")); });
+	At(8.2f, [this] { OrbitOffset = FRotator(-50.f, 80.f, 0.f); });
+	At(8.4f, [Shot] { Shot(TEXT("coin_close_c")); });
+	At(8.5f, [this] { PressureThirdPerson(); });
+	// Shot out of the air: gone, then a fresh coin on the finger.
+	At(9.f, [this] { Arsenal->FirePressed(); });
+	At(9.25f, [this] { Arsenal->FireReleased(); });
+	At(9.4f, [this] { Arsenal->FirePressed(); });
+	At(9.5f, [this] { Arsenal->FireReleased(); });
+	At(9.6f, [Shot] { Shot(TEXT("coin_fp_shotgone")); });
+	At(10.6f, [Shot] { Shot(TEXT("coin_fp_back")); });
+	// Every weapon from behind and from the side, the camera orbited round with the middle mouse.
+	const int32 N = static_cast<int32>(EPressureWeapon::Count);
+	At(11.f, [this] { PressureThirdPerson(); PressureZoom(150.f); });
+	for (int32 i = 0; i < N; ++i)
+	{
+		const EPressureWeapon W = static_cast<EPressureWeapon>(i);
+		const FString Name = StaticEnum<EPressureWeapon>()->GetNameStringByValue(i);
+		const float T = 11.5f + i * 2.f;
+		At(T, [this, W] { Arsenal->DebugEquip(W); OrbitOffset = FRotator(-10.f, 0.f, 0.f); });
+		At(T + 1.f, [Shot, Name] { Shot(TEXT("aim_back_") + Name); });
+		At(T + 1.2f, [this] { OrbitOffset = FRotator(-5.f, -90.f, 0.f); });
+		At(T + 1.7f, [Shot, Name] { Shot(TEXT("aim_side_") + Name); });
+	}
+	At(12.f + N * 2.f, [this, PC] { PressureThirdPerson(); PressureZoom(260.f); PC->ConsoleCommand(TEXT("quit")); });
+}
+
+void APressureCharacter::PressureBladeShots()
+{
+	// Dev harness: each blade and the kusarigama, at rest and mid-swing, in first person and in a close third person from
+	// the side, the front and behind.
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC) { return; }
+	PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw, 0.f));
+	auto At = [this](float When, TFunction<void()> Do)
+	{
+		FTimerHandle H;
+		GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(this, [Do] { Do(); }), When, false);
+	};
+	auto Shot = [PC](const FString& File) { PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1280x720 filename=%s"), *File)); };
+	const EPressureWeapon Blades[] = { EPressureWeapon::Greatsword, EPressureWeapon::TrickCleaver,
+		EPressureWeapon::Axe, EPressureWeapon::ChainWhip, EPressureWeapon::Knives };
+	Arsenal->DebugEquip(EPressureWeapon::AssaultRifle);
+	for (int32 i = 0; i < UE_ARRAY_COUNT(Blades); ++i)
+	{
+		const EPressureWeapon W = Blades[i];
+		const FString Name = StaticEnum<EPressureWeapon>()->GetNameStringByValue(static_cast<int64>(W));
+		const float T = 1.f + i * 9.f;
+		At(T, [this, W] { Arsenal->DebugEquip(W); });
+		At(T + 1.f, [Shot, Name] { Shot(TEXT("b_fp_") + Name); });
+		At(T + 1.2f, [this] { PressureThirdPerson(); PressureZoom(130.f); OrbitOffset = FRotator(-5.f, -90.f, 0.f); });
+		At(T + 1.7f, [Shot, Name] { Shot(TEXT("b_side_") + Name); });
+		At(T + 1.8f, [this] { OrbitOffset = FRotator(-10.f, -150.f, 0.f); });
+		At(T + 2.2f, [Shot, Name] { Shot(TEXT("b_front_") + Name); });
+		At(T + 2.3f, [this] { OrbitOffset = FRotator(-15.f, 60.f, 0.f); });
+		At(T + 2.7f, [Shot, Name] { Shot(TEXT("b_right_") + Name); });
+		At(T + 2.8f, [this] { OrbitOffset = FRotator(-5.f, -90.f, 0.f); });
+		At(T + 3.3f, [this] { Arsenal->FirePressed(); });
+		At(T + 3.45f, [Shot, Name] { Shot(TEXT("b_swing_tp_") + Name); });
+		At(T + 3.6f, [this] { Arsenal->FireReleased(); });
+		At(T + 5.f, [this] { PressureThirdPerson(); });
+		At(T + 6.f, [this] { Arsenal->FirePressed(); });
+		At(T + 6.15f, [Shot, Name] { Shot(TEXT("b_swing_fp_") + Name); });
+		At(T + 6.3f, [this] { Arsenal->FireReleased(); });
+	}
+	At(2.f + UE_ARRAY_COUNT(Blades) * 9.f, [this, PC] { PressureZoom(260.f); PC->ConsoleCommand(TEXT("quit")); });
+}
+
+void APressureCharacter::PressureHandShots()
+{
+	// Dev harness: every weapon (or -HandOnly=Name+Name), first person looking level, up and down, then the hands close up in
+	// third person from the right, the front and the left, at level, up and down aim.
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC) { return; }
+	const float Yaw = GetControlRotation().Yaw;
+	auto At = [this](float When, TFunction<void()> Do)
+	{
+		FTimerHandle H;
+		GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(this, [Do] { Do(); }), When, false);
+	};
+	auto Shot = [PC](const FString& File) { PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1280x720 filename=%s"), *File)); };
+	auto Look = [PC, Yaw](float Pitch) { PC->SetControlRotation(FRotator(Pitch, Yaw, 0.f)); };
+	FString Only;
+	FParse::Value(FCommandLine::Get(), TEXT("HandOnly="), Only);
+	TArray<EPressureWeapon> List;
+	for (int32 i = 0; i < static_cast<int32>(EPressureWeapon::Count); ++i)
+	{
+		const FString Name = StaticEnum<EPressureWeapon>()->GetNameStringByValue(i);
+		if (Only.IsEmpty() || Only.Contains(Name)) { List.Add(static_cast<EPressureWeapon>(i)); }
+	}
+	const float Zoom = FParse::Param(FCommandLine::Get(), TEXT("HandFar")) ? 120.f : 75.f;
+	Arsenal->DebugEquip(List[0] == EPressureWeapon::AssaultRifle ? EPressureWeapon::Shotgun : EPressureWeapon::AssaultRifle);
+	const float Step = 6.4f;
+	for (int32 i = 0; i < List.Num(); ++i)
+	{
+		const EPressureWeapon W = List[i];
+		const FString Name = StaticEnum<EPressureWeapon>()->GetNameStringByValue(static_cast<int64>(W));
+		const float T = 1.f + i * Step;
+		At(T, [this, W, Look] { Arsenal->DebugEquip(W); Look(0.f); });
+		At(T + 1.1f, [Shot, Name] { Shot(TEXT("h_fp_0_") + Name); });
+		At(T + 1.2f, [Look] { Look(40.f); });
+		At(T + 1.5f, [Shot, Name] { Shot(TEXT("h_fp_up_") + Name); });
+		At(T + 1.6f, [Look] { Look(-45.f); });
+		At(T + 1.9f, [Shot, Name] { Shot(TEXT("h_fp_dn_") + Name); });
+		At(T + 2.0f, [this, Look, Zoom] { Look(0.f); PressureThirdPerson(); PressureZoom(60.f); OrbitOffset = FRotator(-20.f, 160.f, 0.f); });
+		At(T + 2.5f, [Shot, Name] { Shot(TEXT("h_tp_r_") + Name); });
+		At(T + 2.6f, [this] { OrbitOffset = FRotator(-12.f, 125.f, 0.f); });
+		At(T + 3.0f, [Shot, Name] { Shot(TEXT("h_tp_f_") + Name); });
+		At(T + 3.1f, [this, Zoom] { PressureZoom(Zoom); OrbitOffset = FRotator(-12.f, -110.f, 0.f); });
+		At(T + 3.5f, [Shot, Name] { Shot(TEXT("h_tp_l_") + Name); });
+		At(T + 3.6f, [this, Look] { Look(40.f); OrbitOffset = FRotator(-15.f, 140.f, 0.f); });
+		At(T + 4.1f, [Shot, Name] { Shot(TEXT("h_tp_up_") + Name); });
+		At(T + 4.2f, [this, Look] { Look(-45.f); OrbitOffset = FRotator(-15.f, 140.f, 0.f); });
+		At(T + 4.7f, [Shot, Name] { Shot(TEXT("h_tp_dn_") + Name); });
+		At(T + 4.8f, [this, Look] { Look(0.f); PressureThirdPerson(); });
+	}
+	At(2.f + List.Num() * Step, [this, PC] { PressureZoom(260.f); PC->ConsoleCommand(TEXT("quit")); });
+}

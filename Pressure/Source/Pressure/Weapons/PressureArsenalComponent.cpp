@@ -634,6 +634,13 @@ void UPressureArsenalComponent::RequestSlot(int32 Index)
 	}
 }
 
+void UPressureArsenalComponent::DebugEquip(EPressureWeapon W)
+{
+	if (W >= EPressureWeapon::Count || W == Switch.Weapon) { return; }
+	Equip(W);
+	if (GetOwner()->HasAuthority()) { Current = W; ServerCoinEnd = 0.f; }
+}
+
 void UPressureArsenalComponent::RequestCycle(int32 Dir)
 {
 	EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
