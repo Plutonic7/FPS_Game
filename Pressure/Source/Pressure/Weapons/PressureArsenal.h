@@ -132,12 +132,56 @@ struct PRESSURE_API FPressureArsenalRules
 	{
 		switch (W)
 		{
-		case EPressureWeapon::SuperShotgun: return FVector(30.f, 0.f, -5.f);
-		case EPressureWeapon::Railcannon:   return FVector(35.f, 0.f, 0.f);
-		case EPressureWeapon::StakeGun:     return FVector(30.f, 0.f, -6.f);
-		case EPressureWeapon::ReactorOrb:   return FVector(30.f, 0.f, -7.f);
+		case EPressureWeapon::SuperShotgun: return FVector(20.f, 0.f, -5.f);
+		case EPressureWeapon::Railcannon:   return FVector(22.f, 0.f, 0.f);
+		case EPressureWeapon::StakeGun:     return FVector(20.f, 0.f, -6.f);
+		case EPressureWeapon::ReactorOrb:   return FVector(20.f, 0.f, -7.f);
 		case EPressureWeapon::Greatsword:   return FVector(-4.5f, 0.f, 0.f);
 		default:                            return FVector(12.f, 0.f, 0.f);
+		}
+	}
+	/** How a fist sits on a handle, in the model's own space (2026-12-18): Fwd from the wrist to the knuckles, Across from the index
+	 *  knuckle to the little finger's. The hand is turned to match, so the fingers wrap the handle whatever the arm does. */
+	struct FGripFrame
+	{
+		FVector Fwd;
+		FVector Across;
+	};
+	/** The holding hand. A pistol grip: index finger at the top by the trigger, little finger at the bottom, knuckles forward round
+	 *  the front of the grip. A blade or haft (along X, edge on -Z): a hammer grip with the index finger at the guard and the knuckles
+	 *  lined up with the edge, as a sword is gripped. The sickle: the knuckles toward the blade, as a hammer is held toward its head. */
+	static FGripFrame GripFrame(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::Greatsword:
+		case EPressureWeapon::TrickCleaver:
+		case EPressureWeapon::Axe:
+		case EPressureWeapon::Shoto:     return { FVector(0.f, 0.f, -1.f), FVector(-1.f, 0.f, 0.f) };
+		case EPressureWeapon::ChainWhip: return { FVector(0.f, 0.f, 1.f), FVector(-1.f, 0.f, 0.f) };
+		default:                         return { FVector(1.f, 0.f, -0.15f), FVector(-0.3f, 0.f, -1.f) };
+		}
+	}
+	/** The other hand on a two-handed weapon: below the first on a sword's handle (the same grip), or under the barrel with the palm up
+	 *  and the fingers round the far side of a gun. */
+	static FGripFrame SupportFrame(EPressureWeapon W)
+	{
+		if (W == EPressureWeapon::Greatsword) { return GripFrame(W); }
+		return { FVector(0.2f, 1.f, 0.25f), FVector(-1.f, 0.f, 0.f) };
+	}
+	/** On the body others see: where the holding fist is, from the holding shoulder, in the aim (cm; X forward, Y out from the body,
+	 *  Z up). A gun is held out at chest height, a two-handed one in toward the middle; a blade up at the shoulder (vom Tag); the
+	 *  sickle lower, so the chain hand on its coil stays at the chest. */
+	static FVector BodyHoldAt(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::Greatsword:   return FVector(26.f, 2.f, -14.f);
+		case EPressureWeapon::TrickCleaver:
+		case EPressureWeapon::Axe:          return FVector(30.f, 2.f, -12.f);
+		case EPressureWeapon::ChainWhip:    return FVector(30.f, -4.f, -30.f);
+		case EPressureWeapon::Coin:         return FVector(38.f, -4.f, -16.f);
+		default:                            return Hand(W) == 0 ? FVector(22.f, -10.f, -16.f) : FVector(36.f, -6.f, -18.f);
 		}
 	}
 	/** In your own view a held blade also leans out to the side of its hand (degrees about the view's forward axis), so it rises
@@ -167,7 +211,7 @@ struct PRESSURE_API FPressureArsenalRules
 	 *  (the window to shoot or parry it). A real toss tumbles 20+ times a second, too fast to read at 60 fps, so it turns
 	 *  CoinFlips times over the flight, a whole number so it lands flat, and wobbles a little like a real coin. */
 	static constexpr float CoinAirTime = 1.f;
-	static constexpr float CoinSeat = 5.5f;
+	static constexpr float CoinSeat = 3.5f;
 	static constexpr float CoinRise = 16.f;  // cm above the hand at the top of the toss: kept in view
 	static constexpr int32 CoinFlips = 5;
 	/** The coin's flight at T (0..1 of CoinAirTime), from where it rests: Offset in the view (cm, X forward, Y toward the

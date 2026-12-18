@@ -86,35 +86,83 @@ void UPressureBodyMesh::ApplyReach()
 				}
 			};
 			const FTransform ToActor = GetRelativeTransform();
+			const FTransform ToWorld = GetComponentTransform();
+			// Move a bone and everything below it.
+			auto Shift = [&](int32 Bone, const FVector& By)
+			{
+				TBitArray<> Below(false, Space.Num());
+				Below[Bone] = true;
+				Space[Bone].AddToTranslation(By);
+				for (int32 i = Bone + 1; i < Space.Num(); ++i)
+				{
+					const int32 Parent = Ref.GetParentIndex(i);
+					if (Parent != INDEX_NONE && Below[Parent]) { Below[i] = true; Space[i].AddToTranslation(By); }
+				}
+			};
 			for (int32 Side = 0; Side < 2; ++Side)
 			{
 				if (!bReach[Side]) { continue; }
 				const bool bRight = Side == 1;
+				const TCHAR* Suffix = bRight ? TEXT("r") : TEXT("l");
 				const int32 Upper = GetBoneIndex(bRight ? TEXT("upperarm_r") : TEXT("upperarm_l"));
 				const int32 Lower = GetBoneIndex(bRight ? TEXT("lowerarm_r") : TEXT("lowerarm_l"));
 				const int32 Hand = GetBoneIndex(bRight ? TEXT("hand_r") : TEXT("hand_l"));
 				if (Upper == INDEX_NONE || Lower == INDEX_NONE || Hand == INDEX_NONE) { continue; }
+				// Your own arms: the shoulder keeps its place relative to the camera as you look up and down, so the weapon in view and
+				// the shoulder move together and the arm never stretches or folds (the arms of a viewmodel are parented to the camera).
+				if (bFollowCamera)
+				{
+					const FVector InCamera(ViewShoulder.X, bRight ? ViewShoulder.Y : -ViewShoulder.Y, ViewShoulder.Z);
+					const FTransform Turned(CameraFrame.Rotator(), CameraFrame.GetLocation());
+					Shift(Upper, ToWorld.InverseTransformPosition(Turned.TransformPosition(InCamera)) - Space[Upper].GetLocation());
+				}
 				const FVector U = Space[Upper].GetLocation();
-				const double A = (Space[Lower].GetLocation() - U).Size();
-				const double B = (Space[Hand].GetLocation() - Space[Lower].GetLocation()).Size();
-				const FVector Fist = GetComponentTransform().InverseTransformPosition(ReachTarget[Side]);
-				const FVector Toward = (Fist - U).GetSafeNormal();
-				const FVector Wrist = Fist - Toward * GripBack;
+				const double A = (Space[Lower].GetLocation() - U).Size() * ArmStretch;
+				const double B = (Space[Hand].GetLocation() - Space[Lower].GetLocation()).Size() * ArmStretch;
+				const FVector Fist = ToWorld.InverseTransformPosition(ReachTarget[Side]);
+				FVector Wrist = Fist - (Fist - U).GetSafeNormal() * GripBack;
+				// Turned to the handle: the hand's own frame (wrist to middle knuckle, index knuckle to little finger's) is matched to
+				// the grip's, and the wrist goes wherever that puts the handle through the middle of the closed fist.
+				FQuat HandTurned = FQuat::Identity;
+				const int32 IndexK = GetBoneIndex(*FString::Printf(TEXT("index_01_%s"), Suffix));
+				const int32 MiddleK = GetBoneIndex(*FString::Printf(TEXT("middle_01_%s"), Suffix));
+				const int32 PinkyK = GetBoneIndex(*FString::Printf(TEXT("pinky_01_%s"), Suffix));
+				const bool bTurnHand = bTurn[Side] && IndexK != INDEX_NONE && MiddleK != INDEX_NONE && PinkyK != INDEX_NONE;
+				if (bTurnHand)
+				{
+					const FVector HandAt = Space[Hand].GetLocation();
+					const FVector ToKnuckle = Space[MiddleK].GetLocation() - HandAt;
+					const FVector Fwd0 = ToKnuckle.GetSafeNormal();
+					const FVector Across0 = (Space[PinkyK].GetLocation() - Space[IndexK].GetLocation()).GetSafeNormal();
+					const FVector Palm0 = (bRight ? FVector::CrossProduct(Across0, Fwd0) : FVector::CrossProduct(Fwd0, Across0)).GetSafeNormal();
+					const FQuat Was = FRotationMatrix::MakeFromXY(Fwd0, Across0).ToQuat();
+					const FQuat Want = FRotationMatrix::MakeFromXY(ToWorld.InverseTransformVectorNoScale(GripFwd[Side]), ToWorld.InverseTransformVectorNoScale(GripAcross[Side])).ToQuat();
+					const FQuat Delta = Want * Was.Inverse();
+					HandTurned = (Delta * Space[Hand].GetRotation()).GetNormalized();
+					const FVector FistFromWrist = Delta.RotateVector(Fwd0 * (ToKnuckle.Size() * FistAlong) + Palm0 * FistPalm) * HandScale;
+					Wrist = Fist - FistFromWrist;
+				}
 				const FVector Reach = Wrist - U;
 				const double D = FMath::Clamp(Reach.Size(), FMath::Abs(A - B) + 0.5, A + B - 0.5);
 				const FVector Dir = Reach.GetSafeNormal();
-				// The elbow hangs below and out to the side of the line from the shoulder to the wrist.
-				const FVector Pole = ToActor.InverseTransformVectorNoScale(FVector(-0.2, bRight ? 0.7 : -0.7, -1.0));
-				const FVector Bend = (Pole - Dir * FVector::DotProduct(Pole, Dir)).GetSafeNormal();
+				// The elbow hangs below and out to the side of the line from the shoulder to the wrist: in the aim when it is given, so it
+				// stays put as the player looks around.
+				const FVector Down = ToActor.InverseTransformVectorNoScale(FVector(-0.2, bRight ? 0.7 : -0.7, -1.0));
+				const FVector PoleDir = bPole[Side] ? ToWorld.InverseTransformVectorNoScale(Pole[Side]) : Down;
+				FVector Bend = (PoleDir - Dir * FVector::DotProduct(PoleDir, Dir)).GetSafeNormal();
+				if (Bend.IsNearlyZero()) { Bend = (Down - Dir * FVector::DotProduct(Down, Dir)).GetSafeNormal(); }
 				const double Along = (A * A + D * D - B * B) / (2.0 * D);
 				const double Out = FMath::Sqrt(FMath::Max(A * A - Along * Along, 0.0));
 				const FVector Elbow = U + Dir * Along + Bend * Out;
 				Point(Upper, Lower, (Elbow - U).GetSafeNormal());
+				Shift(Lower, Elbow - Space[Lower].GetLocation()); // a stretched arm (ArmStretch) is longer than its bones
 				Point(Lower, Hand, (U + Dir * D - Space[Lower].GetLocation()).GetSafeNormal());
+				Shift(Hand, U + Dir * D - Space[Hand].GetLocation());
 				// Out of reach: the hand carries on to the target and the forearm skin stretches to meet it. The hand is drawn a little small so it
 				// does not fill the view.
 				const FVector Gap = Dir * static_cast<float>(Reach.Size() - D);
 				Space[Hand].AddToTranslation(Gap);
+				if (bTurnHand) { Space[Hand].SetRotation(HandTurned); }
 				Space[Hand].SetScale3D(Space[Hand].GetScale3D() * HandScale);
 				TBitArray<> Below(false, Space.Num());
 				Below[Hand] = true;

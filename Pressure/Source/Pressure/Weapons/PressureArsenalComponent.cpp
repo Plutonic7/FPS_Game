@@ -287,7 +287,7 @@ void UPressureArsenalComponent::ShowWeapon()
 		const bool bOnArm = Switch.Weapon == EPressureWeapon::RocketArm || Switch.Weapon == EPressureWeapon::FlameArm;
 		const FName HandBone = bOnArm ? (bLeft ? PressureSockets::OrBone(Mesh, TEXT("arm_module_l"), TEXT("lowerarm_l")) : PressureSockets::OrBone(Mesh, PressureSockets::ArmModule, TEXT("lowerarm_r")))
 			: FName(bLeft ? TEXT("hand_l") : TEXT("hand_r"));
-		BodyBlock->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, HandBone);
+		BodyBlock->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, bOnArm ? HandBone : NAME_None); // a held weapon is placed each tick and the hands locked to it, so it hangs off the body, not the hand
 		BodyModule->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, HandBone);
 		BodyBlock->SetUsingAbsoluteRotation(true); // turned each tick to point where the player aims, like the one in their view
 		BodyModule->SetUsingAbsoluteRotation(true);
@@ -1038,7 +1038,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			}
 		}
 		const FVector Moved = Held.Offset + (bCalm ? FVector::ZeroVector : Pose.Offset + Swing.Offset * Big) + FVector(-4.f, 12.f, -34.f) * Stow + Insp.Offset + FVector(-12.f, 0.f, 2.f) * Kick;
-		ViewBlock->SetRelativeLocation(FVector(55.f, Hand == 0 ? 12.f : 24.f * Side, Hand == 0 ? -24.f : -22.f) + FVector(Moved.X, Moved.Y * Side, Moved.Z) + FeelOffset);
+		ViewBlock->SetRelativeLocation(FVector(55.f, Hand == 0 ? 12.f : 24.f * Side, Hand == 0 ? -21.f : -15.f) + FVector(Moved.X, Moved.Y * Side, Moved.Z) + FeelOffset);
 		const FRotator InView = FRotator(Held.Rotation.Pitch - 28.f * Stow, Held.Rotation.Yaw * Side, Held.Rotation.Roll * Side)
 			+ (bCalm ? FRotator::ZeroRotator : FRotator(Pose.Rotation.Pitch + Swing.Rotation.Pitch * Big, (Pose.Rotation.Yaw + Swing.Rotation.Yaw * Big) * Side, (Pose.Rotation.Roll + Swing.Rotation.Roll * Big) * Side))
 			+ FRotator(Insp.Rotation.Pitch, Insp.Rotation.Yaw * Side, Insp.Rotation.Roll * Side) + FRotator(14.f * Kick, 0.f, 0.f);
@@ -1074,23 +1074,38 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		// swing and inspect motion stay, turned in the aim, then the hold.
 		const FRotator BladeHold = FPressureArsenalRules::BodyHold(Switch.Weapon);
 		const FRotator BodyInView = BladeHold.IsZero() ? InView : InView - FRotator(Held.Rotation.Pitch, Held.Rotation.Yaw * Side, Held.Rotation.Roll * Side);
-		BodyBlock->SetWorldRotation(Aim * BodyInView.Quaternion() * FRotator(BladeHold.Pitch, BladeHold.Yaw * Side, BladeHold.Roll * Side).Quaternion());
+		// A blade keeps its guard as the player looks up or down: only a third of the aim pitch turns it, where a gun follows the aim.
+		const FRotator AimFull = Owner->GetBaseAimRotation();
+		const float BladePitchShare = BladeHold.IsZero() ? 1.f : 0.3f;
+		const FQuat BodyAim = BladeHold.IsZero() ? Aim : FRotator(FRotator::NormalizeAxis(AimFull.Pitch) * BladePitchShare, AimFull.Yaw, 0.f).Quaternion();
+		BodyBlock->SetWorldRotation(BodyAim * BodyInView.Quaternion() * FRotator(BladeHold.Pitch, BladeHold.Yaw * Side, BladeHold.Roll * Side).Quaternion());
 		// Every hand-held weapon sits with its handle (GripPoint) in the middle of the fist, not its origin at the wrist,
 		// the same grip as in your own view. Arm-mounted weapons stay on the forearm.
 		const bool bOnArm = Switch.Weapon == EPressureWeapon::RocketArm || Switch.Weapon == EPressureWeapon::FlameArm;
+		FVector BodyFist = FVector::ZeroVector; // where the body's holding fist closes (zero: an arm-mounted weapon, no reach)
 		if (!bOnArm)
 		{
 			USkeletalMeshComponent* Mesh = Owner->GetMesh();
-			const FName HandBone = Hand < 0 ? TEXT("hand_l") : TEXT("hand_r"), ForearmBone = Hand < 0 ? TEXT("lowerarm_l") : TEXT("lowerarm_r");
-			if (Mesh->GetBoneIndex(HandBone) != INDEX_NONE && Mesh->GetBoneIndex(ForearmBone) != INDEX_NONE)
+			const FName ShoulderBone = Hand < 0 ? TEXT("upperarm_l") : TEXT("upperarm_r");
+			if (Mesh->GetBoneIndex(ShoulderBone) != INDEX_NONE)
 			{
-				const FVector Wrist = Mesh->GetBoneLocation(HandBone);
-				const FVector Fist = Wrist + (Wrist - Mesh->GetBoneLocation(ForearmBone)).GetSafeNormal() * 7.f;
+				// The weapon is placed first, from the holding shoulder along the aim, and the hands are then locked to it (2026-12-18), so
+				// the grip does not slide as the player looks around. It comes up from the hip pocket through the pullout; swings move it.
+				const FRotator AimRot = Owner->GetBaseAimRotation();
+				const float Pitch = FMath::Clamp(FRotator::NormalizeAxis(AimRot.Pitch), -60.f, 60.f);
+				const FQuat Lean = FRotator(Pitch * FMath::Min(0.85f, BladePitchShare), AimRot.Yaw, 0.f).Quaternion();
+				const FQuat Facing = FRotator(0.f, AimRot.Yaw, 0.f).Quaternion();
+				const FVector Shoulder = Mesh->GetBoneLocation(ShoulderBone);
+				const FVector HoldAt = FPressureArsenalRules::BodyHoldAt(Switch.Weapon);
+				const FVector Motion = bCalm ? FVector::ZeroVector : (Pose.Offset + Swing.Offset * Big) * 0.5f + FVector(0.f, 0.f, 12.f * Insp.Lift);
+				const FVector Held3P = Shoulder + Lean.RotateVector(FVector(HoldAt.X + Motion.X, (HoldAt.Y + Motion.Y) * Side, HoldAt.Z + Motion.Z));
+				const FVector Pocket = Shoulder + Facing.RotateVector(FVector(4.f, 6.f * Side, -52.f));
+				BodyFist = FMath::Lerp(Pocket, Held3P, FMath::SmoothStep(0.25f, 1.f, FMath::Clamp((Now - Switch.StartTime) / FPressureArsenalRules::PulloutTime, 0.f, 1.f)));
 				const FVector Grip = FPressureArsenalRules::GripPoint(Switch.Weapon) * BodyBlock->GetComponentScale();
-				BodyBlock->SetWorldLocation(Fist - BodyBlock->GetComponentQuat().RotateVector(Grip));
+				BodyBlock->SetWorldLocation(BodyFist - BodyBlock->GetComponentQuat().RotateVector(Grip));
 				if (bCoin) // on the finger, above the fist, and tossed from there
 				{
-					BodyBlock->SetWorldLocation(Fist + Aim.RotateVector(FVector(0.f, 0.f, 4.f) + Toss.Offset * 1.5f)); // the body coin rides higher: others must see the flick
+					BodyBlock->SetWorldLocation(BodyFist + Aim.RotateVector(FVector(0.f, 0.f, 4.f) + Toss.Offset * 1.5f)); // the body coin rides higher: others must see the flick
 					BodyBlock->SetWorldRotation(Aim * InView.Quaternion() * Toss.Rotation.Quaternion() * CoinFlat);
 				}
 			}
@@ -1112,17 +1127,24 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			if (!Owner->IsDead()) { BodyMesh->SetCurl(Hand < 0 ? 0 : 1, FPressureArsenalRules::GripCurl(Switch.Weapon)); } // fingers closed round the handle
 			if (bCoin && !Owner->IsDead()) { BodyMesh->SetFlick(Hand < 0 ? 0 : 1, true); }
 			if (Switch.Weapon == EPressureWeapon::ChainWhip && !Owner->IsDead()) { BodyMesh->SetCurl(Hand < 0 ? 1 : 0, 0.6f); } // loosely round the coil
-			// The greatsword's vom Tag: both fists up in front of the right shoulder, the blade standing beside the head rather
-			// than in front of the face. Once it is drawn, and not while inspecting.
-			if (Switch.Weapon == EPressureWeapon::Greatsword && !Owner->IsDead() && Insp.Hand <= 0.01f && BodyMesh->Draw >= 1.f
-				&& BodyMesh->GetBoneIndex(TEXT("upperarm_r")) != INDEX_NONE)
+			// The hands are locked to the weapon (placed above from the shoulder), turned to its handle; the elbows bend down and out
+			// in the aim, so neither the grip nor the arm moves as the player looks around.
+			const FRotator AimNow = Owner->GetBaseAimRotation();
+			const FQuat Elbows = FRotator(FMath::Clamp(FRotator::NormalizeAxis(AimNow.Pitch), -60.f, 60.f) * 0.85f, AimNow.Yaw, 0.f).Quaternion();
+			const FQuat HeldQ = BodyBlock->GetComponentQuat();
+			if (!BodyFist.IsZero() && !Owner->IsDead())
 			{
-				const FRotator Facing(0.f, Owner->GetBaseAimRotation().Yaw, 0.f);
-				BodyMesh->Reach(1, BodyMesh->GetBoneLocation(TEXT("upperarm_r")) + Facing.RotateVector(FVector(26.f, 2.f, -14.f)));
+				const int32 HoldSide = Hand < 0 ? 0 : 1;
+				const FPressureArsenalRules::FGripFrame G = FPressureArsenalRules::GripFrame(Switch.Weapon);
+				if (bCoin) { BodyMesh->ReachGrip(HoldSide, BodyFist, Aim.RotateVector(FVector(1.f, -0.3f * Side, 0.f)), Aim.RotateVector(FVector(0.f, 0.f, -1.f))); }
+				else { BodyMesh->ReachGrip(HoldSide, BodyFist, HeldQ.RotateVector(G.Fwd), HeldQ.RotateVector(G.Across)); }
+				BodyMesh->SetPole(HoldSide, Elbows.RotateVector(FVector(-0.3f, HoldSide == 1 ? 0.9f : -0.9f, -1.f)));
 			}
 			if (Hand == 0 && !Owner->IsDead() && Insp.Hand <= 0.01f) // two-handed: the left fist on the weapon too
 			{
-				BodyMesh->Reach(0, BodyBlock->GetComponentTransform().TransformPosition(FPressureArsenalRules::SupportPoint(Switch.Weapon)));
+				const FPressureArsenalRules::FGripFrame S = FPressureArsenalRules::SupportFrame(Switch.Weapon);
+				BodyMesh->ReachGrip(0, BodyBlock->GetComponentTransform().TransformPosition(FPressureArsenalRules::SupportPoint(Switch.Weapon)), HeldQ.RotateVector(S.Fwd), HeldQ.RotateVector(S.Across));
+				BodyMesh->SetPole(0, Elbows.RotateVector(FVector(-0.3f, -0.9f, -1.f)));
 				BodyMesh->SetCurl(0, 1.f);
 			}
 			if (Switch.Weapon == EPressureWeapon::ChainWhip && !Owner->IsDead() && Insp.Hand <= 0.01f) { BodyMesh->Reach(Hand < 0 ? 1 : 0, BodyBlock->GetComponentTransform().TransformPosition(FPressureArsenalRules::KusaCoilCentre())); }
@@ -1161,17 +1183,26 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			{
 				const int32 Hold = Hand < 0 ? 0 : 1;
 				// The fist closes round the weapon's own handle (FPressureArsenalRules::GripPoint), the same as on the body others see.
+				// Turned to it too (FPressureArsenalRules::GripFrame), and the shoulders and elbows kept in the camera's frame, so the hand
+				// stays wrapped round the handle as you look around (2026-12-18).
 				const FTransform BlockToWorld = ViewBlock->GetComponentTransform();
-				Arms->Reach(Hold, BlockToWorld.TransformPosition(FPressureArsenalRules::GripPoint(Switch.Weapon)));
+				const FQuat BlockQ = BlockToWorld.GetRotation();
+				const FTransform Camera = ViewBlock->GetAttachParent() ? ViewBlock->GetAttachParent()->GetSocketTransform(ViewBlock->GetAttachSocketName()) : Owner->GetActorTransform();
+				Arms->FollowCamera(Camera);
+				Arms->SetPole(1, Camera.GetRotation().RotateVector(FVector(-0.2f, 0.7f, -1.f)));
+				Arms->SetPole(0, Camera.GetRotation().RotateVector(FVector(-0.2f, -0.7f, -1.f)));
+				const FPressureArsenalRules::FGripFrame G = FPressureArsenalRules::GripFrame(Switch.Weapon);
+				Arms->ReachGrip(Hold, BlockToWorld.TransformPosition(FPressureArsenalRules::GripPoint(Switch.Weapon)), BlockQ.RotateVector(G.Fwd), BlockQ.RotateVector(G.Across));
 				Arms->SetCurl(Hold, FPressureArsenalRules::GripCurl(Switch.Weapon));
-				if (bCoin && ViewBlock->GetAttachParent()) // under the coin's resting place, still while the coin flies
+				if (bCoin) // under the coin's resting place, still while the coin flies: a thumbs-up fist, index finger on top
 				{
-					Arms->Reach(Hold, ViewBlock->GetAttachParent()->GetSocketTransform(ViewBlock->GetAttachSocketName()).TransformPosition(CoinHand));
+					Arms->ReachGrip(Hold, Camera.TransformPosition(CoinHand), Camera.GetRotation().RotateVector(FVector(1.f, -0.3f * Side, 0.f)), Camera.GetRotation().RotateVector(FVector(0.f, 0.f, -1.f)));
 					Arms->SetFlick(Hold, true);
 				}
 				if (Hand == 0) // two-handed: the left fist under the barrel, or lower on the grip
 				{
-					Arms->Reach(0, BlockToWorld.TransformPosition(FPressureArsenalRules::SupportPoint(Switch.Weapon)));
+					const FPressureArsenalRules::FGripFrame S = FPressureArsenalRules::SupportFrame(Switch.Weapon);
+					Arms->ReachGrip(0, BlockToWorld.TransformPosition(FPressureArsenalRules::SupportPoint(Switch.Weapon)), BlockQ.RotateVector(S.Fwd), BlockQ.RotateVector(S.Across));
 					Arms->SetCurl(0, 1.f);
 				}
 				const bool bKusaRest = Switch.Weapon == EPressureWeapon::ChainWhip && Insp.Hand <= 0.01f;
@@ -1270,7 +1301,9 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			if (UPressureViewArms* Arms = Cast<UPressureViewArms>(Owner->GetFirstPersonMesh()))
 			{
 				const FTransform CamToWorld = Owner->GetFirstPersonCameraComponent()->GetComponentTransform();
-				Arms->Reach(1, CamToWorld.TransformPosition(Fist));
+				const FQuat HandleQ = CamToWorld.GetRotation() * Q;
+				const FPressureArsenalRules::FGripFrame G = R::GripFrame(EPressureWeapon::ChainWhip);
+				Arms->ReachGrip(1, CamToWorld.TransformPosition(Fist), HandleQ.RotateVector(G.Fwd), HandleQ.RotateVector(G.Across));
 				Arms->Reach(0, CamToWorld.TransformPosition(Left));
 				Arms->SetCurl(0, 0.8f); // the chain loosely in the left fist
 			}
