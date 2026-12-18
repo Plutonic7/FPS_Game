@@ -185,6 +185,9 @@ private:
 	void ClientHit(bool bKill);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastFired(EPressureWeapon W);
+	/** The coin was shot or parried out of the air: other screens stop drawing it falling back into the hand. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastCoinGone();
 	/** Bullet tracers: one streak per pellet from the weapon to where it ended (every hitscan shot has them). The lightning gun's
 	 *  ticks instead move the end of its continuous beam (UpdateBeam). Cosmetic. */
 	UFUNCTION(NetMulticast, Unreliable)
@@ -212,6 +215,10 @@ private:
 	float ServerNextShot[static_cast<int32>(EPressureWeapon::Count)] = {}; // server
 	float ChargeUpEnd = 0.f;
 	float CoinEnd = 0.f;        // owner
+	// Every screen: the flicked coin is in the air until CoinTossEnd (the owner times it from the click, others from
+	// MulticastFired). Shot out of the air it is gone until then; a fresh one is on the finger after.
+	float CoinTossEnd = 0.f;
+	bool bCoinGone = false;
 	float OwnerParryTime = -100.f; // owner: when you last parried / smacked / redirected a coin with the Shoto
 	float ServerCoinEnd = 0.f;  // server
 	float ServerParryTime = -100.f; // server: when you last parried
@@ -252,6 +259,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> HandleMesh;           // the kusarigama's handle alone, in your hand while the sickle flies
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> FullKusaMesh;
 	bool bKusaThrown = false;
+	bool bKusaRestLook = false; // the sickle head shown at rest in your view (its own materials, not the flight glow)
 	float ThrowDist = 500.f;                                           // how far the sickle goes (cm): a wall or 5 m, whichever is first
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotoView;   // the katana swung by V
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotoHand;   // the left hand and forearm holding it

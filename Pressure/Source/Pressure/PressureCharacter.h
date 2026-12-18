@@ -71,6 +71,9 @@ protected:
 	/** Debug only: F3 or the console command "PressureThirdPerson" flips between your eyes and a camera behind you. */
 	UFUNCTION(Exec)
 	void PressureThirdPerson();
+	/** Console: "PressureZoom 80" puts the debug third-person camera that many cm from your character (50 to 400; + / - keys step it). */
+	UFUNCTION(Exec)
+	void PressureZoom(float Distance = 260.f);
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 
 	/** Console test command: "PressureDamage 25" hurts you, "PressureDamage -25" heals you. */
@@ -246,6 +249,7 @@ private:
 	bool bThirdPerson = false; // debug camera
 	bool bOrbiting = false;
 	FRotator OrbitOffset = FRotator::ZeroRotator; // camera spin on top of the aim, debug third person
+	float ThirdPersonDistance = 260.f; // debug third person: how far the camera sits from your character (+ / - to zoom)
 	float ShotoDrawEnd = 0.f;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedShotoDrawAnim;
 
@@ -302,6 +306,15 @@ public:
 	USkeletalMeshComponent* GetFirstPersonMesh() const { return FirstPersonMesh; }
 	/** Debug third person: hold the middle mouse button and move the mouse to spin the camera round your character (aim is untouched). */
 	void SetOrbiting(bool bOn) { bOrbiting = bOn && bThirdPerson; }
+	/** Debug third person: + moves the camera in toward your character (Step < 0), - moves it back out. 50 to 400 cm, kept across F3 toggles. */
+	void ZoomThirdPerson(float Step);
+	/** Where the player aims: the crosshair (the controller's rotation), never the camera. The engine's version returns the
+	 *  camera's rotation for a human player, which in the F3 camera includes the middle-mouse orbit (and always the screen
+	 *  shake), so held weapons, arm pitch and nail spread turned with the camera. Without a controller (other players' copies),
+	 *  the engine's replicated aim. */
+	virtual FRotator GetBaseAimRotation() const override;
+	static constexpr float ThirdPersonMinDistance = 50.f;
+	static constexpr float ThirdPersonMaxDistance = 400.f;
 	/** True while your own eyes are the camera: the first-person arms, weapon and effects draw only then (not in the F3 camera, where the full body shows). */
 	bool SeesFirstPerson() const { return IsLocallyControlled() && !bThirdPerson; }
 	/** Your own heavy shot: the FOV punches out this many degrees, then settles (local only). */

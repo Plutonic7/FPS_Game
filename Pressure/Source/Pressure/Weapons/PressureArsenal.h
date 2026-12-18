@@ -66,11 +66,171 @@ struct PRESSURE_API FPressureArsenalRules
 		return Rank >= 2 ? Hot[I] : Plain[I];
 	}
 	struct FPulloutPose { FVector Offset; FRotator Rotation; };
-	/** How a weapon rests in your view, on top of the pullout and firing motion. The greatsword is held across the body like a backslash, tip up and to the left. */
+	/** How a weapon rests in your view, on top of the pullout and firing motion. Blades (2026-12-17) are held in the longsword's
+	 *  vom Tag, "from the roof": the fist low at the side, the blade up and leaning back toward the shoulder with the edge
+	 *  forward, so little of the screen is covered and every swing starts from a wind-up. A pitch past 90 leans the blade back
+	 *  (the models run along X with the edge on -Z, so the edge then faces forward); a swing's pitch adds to it, so a chop
+	 *  goes from over the shoulder down to the front. The greatsword is the same in both hands, its flat edges turned to
+	 *  front and back. The Shoto has no held pose: it stays in its sheath until V draws it. */
 	static FPulloutPose HeldPose(EPressureWeapon W)
 	{
-		if (W == EPressureWeapon::ChainWhip) { return FPulloutPose{ FVector(0.f, -4.f, 4.f), FRotator::ZeroRotator }; } // a little raised and drawn in so the coil in the left hand is in view
-		return W == EPressureWeapon::Greatsword ? FPulloutPose{ FVector(-6.f, 8.f, -16.f), FRotator(40.f, -34.f, 0.f) } : FPulloutPose{ FVector::ZeroVector, FRotator::ZeroRotator };
+		switch (W)
+		{
+		case EPressureWeapon::Coin:         return { FVector(-8.f, -6.f, 9.f), FRotator::ZeroRotator }; // raised and drawn in, so the coin on the finger is in view
+		case EPressureWeapon::ChainWhip:    return { FVector(0.f, -4.f, 4.f), FRotator::ZeroRotator }; // a little raised and drawn in so the coil in the left hand is in view
+		case EPressureWeapon::Greatsword:   return { FVector(4.f, 8.f, 6.f), FRotator(100.f, 0.f, 90.f) };
+		case EPressureWeapon::TrickCleaver: return { FVector(6.f, -2.f, 6.f), FRotator(105.f, 0.f, 0.f) };
+		case EPressureWeapon::Axe:          return { FVector(6.f, -2.f, 6.f), FRotator(100.f, 0.f, 0.f) };
+		default:                            return { FVector::ZeroVector, FRotator::ZeroRotator };
+		}
+	}
+	/** Size of the weapon in your own view, as a fraction of its model (2026-12-17). The Ashen Forge models are true to life,
+	 *  which fills the screen at 55 cm from the eye for the bulkier guns; other players still see them at full size. */
+	static float ViewScale(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::AssaultRifle:    return 0.6f;
+		case EPressureWeapon::LightningGun:    return 0.45f;
+		case EPressureWeapon::GrenadeLauncher: return 0.45f;
+		case EPressureWeapon::RocketArm:       return 0.55f;
+		case EPressureWeapon::StakeGun:        return 0.6f;
+		case EPressureWeapon::ReactorOrb:      return 0.5f;
+		case EPressureWeapon::Greatsword:      return 0.7f;  // stood up beside the view, its full 1.3 m would reach far over your head
+		case EPressureWeapon::Coin:            return 0.45f; // the model is an 8 cm medallion; a coin a little bigger than a real one still reads on the finger
+		default:                               return 1.f;
+		}
+	}
+	/** Where the holding fist closes, in the model's own space (cm, X forward, Z up), measured from each Ashen Forge model's
+	 *  AF_Grip handle (2026-12-17): the middle of a pistol grip (re-measured 2026-12-18, so the palm and wrist clear the receiver and stock), under the wrist of a stock, or along a haft. Used by your own
+	 *  view and by the body others see, so the weapon is held the same way in both. */
+	static FVector GripPoint(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::AssaultRifle:    return FVector(-5.f, 0.f, -6.f);
+		case EPressureWeapon::HandCannon:      return FVector(-5.f, 0.f, -5.f);
+		case EPressureWeapon::Shotgun:         return FVector(-6.f, 0.f, -2.f);  // under the wrist of the stock, fingers round it
+		case EPressureWeapon::SuperShotgun:    return FVector(-6.f, 0.f, -3.f);
+		case EPressureWeapon::Nailgun:         return FVector(-5.f, 0.f, -5.f);
+		case EPressureWeapon::Railcannon:      return FVector(-9.f, 0.f, -5.f);
+		case EPressureWeapon::Knives:          return FVector(1.f, 0.f, 0.f);
+		case EPressureWeapon::ChainWhip:       return FVector(-4.f, 0.f, 0.f); // by the handle, toward the pommel, leaving the coil clear
+		case EPressureWeapon::Greatsword:      return FVector(3.5f, 0.f, 0.f); // under the guard; the other fist below it
+		case EPressureWeapon::Shoto:           return FVector(-3.f, 0.f, 0.f);
+		case EPressureWeapon::TrickCleaver:    return FVector(-3.f, 0.f, 0.f); // mid-handle, below the blade (starts at +7)
+		case EPressureWeapon::Axe:             return FVector(3.f, 0.f, 0.f);  // low on the haft, just above the pommel knob, for reach
+		case EPressureWeapon::LightningGun:    return FVector(-3.f, 0.f, -5.f);
+		case EPressureWeapon::GrenadeLauncher: return FVector(-7.f, 0.f, -8.f);
+		case EPressureWeapon::StakeGun:        return FVector(-5.f, 0.f, -6.f);
+		case EPressureWeapon::ReactorOrb:      return FVector(-7.f, 0.f, -9.f);
+		default:                               return FVector::ZeroVector; // Coin, Grapple, and the arm-mounted RocketArm / FlameArm
+		}
+	}
+	/** Two-handed weapons: where the other fist closes, under the barrel or lower on the grip (model space, cm). */
+	static FVector SupportPoint(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::SuperShotgun: return FVector(16.f, 0.f, -5.f);
+		case EPressureWeapon::Railcannon:   return FVector(18.f, 0.f, 3.f);
+		case EPressureWeapon::StakeGun:     return FVector(16.f, 0.f, -6.f);
+		case EPressureWeapon::ReactorOrb:   return FVector(16.f, 0.f, -14.f);
+		case EPressureWeapon::Greatsword:   return FVector(-4.5f, 0.f, 0.f);
+		default:                            return FVector(12.f, 0.f, 0.f);
+		}
+	}
+	/** How a fist sits on a handle, in the model's own space (2026-12-18): Fwd from the wrist to the knuckles, Across from the index
+	 *  knuckle to the little finger's. The hand is turned to match, so the fingers wrap the handle whatever the arm does. */
+	struct FGripFrame
+	{
+		FVector Fwd;
+		FVector Across;
+	};
+	/** The holding hand. A pistol grip: index finger at the top by the trigger, little finger at the bottom, knuckles forward round
+	 *  the front of the grip. A blade or haft (along X, edge on -Z): a hammer grip with the index finger at the guard and the knuckles
+	 *  lined up with the edge, as a sword is gripped. The sickle: the knuckles toward the blade, as a hammer is held toward its head. */
+	static FGripFrame GripFrame(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::Greatsword:
+		case EPressureWeapon::TrickCleaver:
+		case EPressureWeapon::Axe:
+		case EPressureWeapon::Shoto:     return { FVector(0.f, 0.f, -1.f), FVector(-1.f, 0.f, 0.f) };
+		case EPressureWeapon::ChainWhip: return { FVector(0.f, 0.f, 1.f), FVector(-1.f, 0.f, 0.f) };
+		default:                         return { FVector(1.f, 0.f, 0.1f), FVector(-0.15f, 0.f, -1.f) };
+		}
+	}
+	/** The other hand on a two-handed weapon: below the first on a sword's handle (the same grip), or under the barrel with the palm up
+	 *  and the fingers round the far side of a gun. */
+	static FGripFrame SupportFrame(EPressureWeapon W)
+	{
+		if (W == EPressureWeapon::Greatsword) { return GripFrame(W); }
+		return { FVector(0.2f, 1.f, 0.25f), FVector(-1.f, 0.f, 0.f) };
+	}
+	/** On the body others see: where the holding fist is, from the holding shoulder, in the aim (cm; X forward, Y out from the body,
+	 *  Z up). A gun is held out at chest height, a two-handed one in toward the middle; a blade up at the shoulder (vom Tag); the
+	 *  sickle lower, so the chain hand on its coil stays at the chest. */
+	static FVector BodyHoldAt(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::Greatsword:   return FVector(26.f, 2.f, -14.f);
+		case EPressureWeapon::TrickCleaver:
+		case EPressureWeapon::Axe:          return FVector(30.f, 2.f, -12.f);
+		case EPressureWeapon::ChainWhip:    return FVector(30.f, -4.f, -30.f);
+		case EPressureWeapon::Coin:         return FVector(38.f, -4.f, -16.f);
+		// Long stocks (measured: 17-23 cm behind the grip) are held far enough out that the butt meets the chest rather than going into it.
+		case EPressureWeapon::AssaultRifle:
+		case EPressureWeapon::Shotgun:      return FVector(48.f, 0.f, -18.f);
+		case EPressureWeapon::SuperShotgun: return FVector(34.f, -10.f, -14.f);
+		case EPressureWeapon::StakeGun:     return FVector(30.f, -10.f, -14.f);
+		default:                            return Hand(W) == 0 ? FVector(28.f, -14.f, -14.f) : FVector(36.f, -6.f, -18.f);
+		}
+	}
+	/** In your own view a held blade also leans out to the side of its hand (degrees about the view's forward axis), so it rises
+	 *  up the edge of the screen and off its corner rather than through the middle. */
+	static float HeldTilt(EPressureWeapon W)
+	{
+		return W == EPressureWeapon::TrickCleaver || W == EPressureWeapon::Axe || W == EPressureWeapon::Greatsword ? 15.f : 0.f;
+	}
+	/** How a blade is held on the body others see, turned in the player's aim (2026-12-17): the same vom Tag (or upright sickle) as in
+	 *  your own view (HeldPose), instead of pointing it like a gun barrel. Guns, the coin and the Shoto: zero, along the aim. */
+	static FRotator BodyHold(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::Greatsword:
+		case EPressureWeapon::TrickCleaver:
+		case EPressureWeapon::Axe:          return HeldPose(W).Rotation; // the same hold as in your own view
+		case EPressureWeapon::ChainWhip:    return FRotator(70.f, 0.f, 180.f); // the sickle upright, blade on top pointing forward (first person keeps its own framing for now)
+		default:                            return FRotator::ZeroRotator;
+		}
+	}
+	/** How far the holding fingers close (1 a full fist round a handle). The coin hand is a fist too: the coin-flick grip,
+	 *  index finger curled into a ledge and the thumb tucked under it, with the coin lying flat on top. */
+	static float GripCurl(EPressureWeapon W) { return 1.f; }
+	/** The coin (2026-12-17). It rests flat on the curled index finger, CoinSeat cm above the middle of the fist. A click flicks it:
+	 *  the thumb strikes its near edge so it tumbles end over end, rises and drops back onto the finger CoinAirTime later
+	 *  (the window to shoot or parry it). A real toss tumbles 20+ times a second, too fast to read at 60 fps, so it turns
+	 *  CoinFlips times over the flight, a whole number so it lands flat, and wobbles a little like a real coin. */
+	static constexpr float CoinAirTime = 1.f;
+	static constexpr float CoinSeat = 3.5f;
+	static constexpr float CoinRise = 16.f;  // cm above the hand at the top of the toss: kept in view
+	static constexpr int32 CoinFlips = 5;
+	/** The coin's flight at T (0..1 of CoinAirTime), from where it rests: Offset in the view (cm, X forward, Y toward the
+	 *  middle of the screen for Side 1, Z up) and Spin, its end-over-end turn about the side axis in degrees. */
+	static FPulloutPose CoinToss(float T, float Side)
+	{
+		const float A = FMath::Clamp(T, 0.f, 1.f);
+		const float Arc = 4.f * A * (1.f - A); // a thrown body's parabola: 0 at the flick and the catch, 1 at the top
+		FPulloutPose Out;
+		Out.Offset = FVector(2.f * Arc, -3.f * Side * Arc, CoinRise * Arc);
+		// Fast off the thumb, easing as it comes down onto the finger; a whole number of turns, so it lands flat.
+		const float Turn = 1.f - FMath::Pow(1.f - A, 1.3f);
+		Out.Rotation = FRotator(-360.f * CoinFlips * Turn, 0.f, 10.f * FMath::Sin(A * 3.f * PI) * Arc); // pitch: the tumble; roll: the wobble
+		return Out;
 	}
 	static FPulloutStyle PulloutStyle(EPressureWeapon W)
 	{
@@ -216,6 +376,14 @@ struct PRESSURE_API FPressureArsenalRules
 	enum { KusaConnector = 8, KusaCoil = 16, KusaHang = 6 };
 	static_assert(KusaConnector + KusaCoil + KusaHang == 30, "the kusarigama chain is 30 links");
 	static FVector KusaPommel() { return FVector(-13.5f, 0.f, -1.2f); }
+	/** The kusarigama at rest in your view (2026-12-17), put together from its pieces: where the right fist is (camera space), how the
+	 *  weapon stands in it (handle near upright, the sickle blade forward and turned a little in), where the sickle head sits on the
+	 *  handle (mesh space, from the full model), the left fist holding the chain low, and how far the ball hangs under it. */
+	static FVector KusaRestFist() { return FVector(52.f, 20.f, -19.f); }
+	static FRotator KusaRestTurn() { return FRotator(80.f, -25.f, 180.f); }
+	static FVector KusaSickleSeat() { return FVector(26.f, -6.1f, 0.f); } // beside the handle's end cap, as in the full model
+	static FVector KusaRestChainHand() { return FVector(46.f, 2.f, -16.f); }
+	static constexpr float KusaRestHang = 9.f;
 	static FVector KusaCoilCentre() { return FVector(20.f, -8.f, -7.f); }
 	static FVector KusaCoilLink(int32 K)
 	{

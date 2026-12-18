@@ -51,6 +51,8 @@ public:
 	void ToggleThirdPerson() { ConsoleCommand(TEXT("PressureThirdPerson")); } // F3, debug
 	void OrbitOn(); // middle mouse, debug third person
 	void OrbitOff();
+	void ZoomIn();  // + (or numpad +), debug third person
+	void ZoomOut(); // - (or numpad -)
 	bool IsOnShipHub() const;
 
 	/** Rebuilds the runtime input mapping from the saved key bindings. */
