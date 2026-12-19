@@ -1,6 +1,6 @@
 # Pressure · Knight modeling plan and handoff
 
-**Resume with B.03, the hooded Fordkeeper.** The design is selected. Stage 1 is complete. The next decision is approval of the Stage 2 budget below. No final topology, game textures, skinning or Unreal import has been approved.
+**Resume with B.03, the hooded Fordkeeper.** The design is selected. Stage 1 is complete. The Stage 2 budget below was approved on 2026-12-18, with hood cloth physics and the clipping fixes added. Stage 2 production can start. Skinning and Unreal import (Stage 3) still need separate approval.
 
 [Open the latest Blender file](Fordkeeper_Hood/Pressure_Fordkeeper_Hood.blend) · [Review sheet](Fordkeeper_Hood/overview.png) · [26 views](Fordkeeper_Hood/index.html) · [Measured fit](Fordkeeper_Hood/fit.json)
 
@@ -37,23 +37,43 @@ The Fordkeeper took a brass token from every passenger on her order’s ferry. W
 | Arms and equipment | Frame 7 shows reach with the cover removed and launcher hidden. The stock launcher crosses the forearm and glove. Check its mount and straps, the cuff against the sash in guard, greatsword grips, the Shoto draw and first-person visibility. See [equipment checks](Fordkeeper/README.md). |
 | Hood and silhouette | The hood clears the tested armor, scarf and weapons in all 16 stills. Its panel uses pose-specific shape keys. Test continuous movement, cloth behavior, shoulder clearance and hitbox readability in play. The 180.54 cm source body is unchanged. The hooded figure measures 185.62 cm in bind. |
 
-## Stage 2 · Budget proposal awaiting approval
+## Stage 2 · Approved budget (2026-12-18)
 
-Target six players at 1080p and 144 fps on an RTX 3060. The 6.94 ms frame budget includes the whole game. These limits still need profiling. The dense B.03 study has 765,404 evaluated triangles, including modeled stitching and mail.
+Target six players at 1080p and 144 fps on an RTX 3060. The 6.94 ms frame budget includes the whole game. The limits below are estimates until Stage 3 profiling. The dense B.03 study has 765,404 evaluated triangles, including modeled stitching and mail, and 106,476 of them are in the hood assembly.
 
-| Proposed allocation | Limit |
+| Allocation | Limit |
 | --- | --- |
-| Triangles per character at LOD 0 / 1 / 2 / 3 | 55,000 / 28,000 / 12,000 / 5,000 |
+| Triangles per character at LOD 0 / 1 / 2 / 3 | 55,000 / 28,000 / 12,000 / 5,000. The hood's render mesh counts within these. |
 | Both gloves and forearms combined | Up to 12,000 of the 55,000 near triangles |
-| Opaque material sections | Three per character |
+| Opaque material sections | Three per character. The cloth uses the existing cloth and straps section. |
 | Shared textures | One 2048² set for armor and helmet, one 2048² set for arms and gloves, one 1024² set for cloth and straps |
 | Maps | BC7 base color, BC5 normals, BC1 packed occlusion, roughness and metalness. About 30 MiB with mipmaps across all three sets. |
+| Hood cloth (Chaos Cloth) | The hood only. Up to 400 simulated particles at LOD 0 and 150 at LOD 1. Off from LOD 2, where the hood falls back to its skinned pose. No self-collision. |
+| Hood collision | About 10 spheres and capsules from the physics asset: head, neck, spine_03, both clavicles and upper arms. A backstop keeps the hood off the shoulders. |
+| Spring bones | Up to 12 extra leaf bones in two- or three-bone chains for the split hip cloth tabs, the sash tail and the scarf ends. They are driven by a spring or AnimDynamics node in the Anim Blueprint and are off from LOD 2. |
+| Corrective shape keys | Up to 4 pose-driven morph targets for neck bend, each knee bend and the guard wrist |
+| Own body in first person | No cloth simulation or spring bones while the body is hidden |
 
-After budget approval, build clean game topology around the existing 88-bone mannequin. Preserve the hood outline, visor opening, articulated fingers and plate overlaps. Bake small hardware, thread and mail detail. Keep the gloves and short cloth pieces detachable. Deliver UVs, PBR textures, a material sheet with hex colors, roughness, metallic values and wear, a mesh list and close-ups of the helmet, gloves and chest. Submit the result for review before Unreal work.
+The spring bones are added as leaf bones, so the 88 existing mannequin bones, their parents and rest pose stay unchanged and existing animations still play. This is an approved exception to the plain 88-bone skeleton.
+
+### Clipping fixed in the Stage 2 geometry
+
+Fix these in the game mesh, not with per-frame collision against the armor:
+
+| Contact | Fix |
+| --- | --- |
+| Steel chin through the breastplate and gorget on slide frame 2 | Shorten the chin or deepen the gorget opening. If the silhouette changes too much, add the neck-bend corrective. |
+| Thigh straps against the greaves in crouch, slide and mantle | Move the straps up the thigh or weight them across the knee. Add the knee-bend correctives if needed. |
+| Wrist against the sash in guard | Shorten or reposition the sash. The sash tail's spring bones also move it clear. |
+| Grapple mount through the elbow, glove, gauntlet and leather | Move the mount to the outer face of the forearm. |
+| Hood against the shoulders | Handled by the hood collision and backstop above. |
+| Right cloth tab against a plate in bind | Rebuild the tab clear of the plate. Its spring bones cover motion. |
+
+Build clean game topology around the existing mannequin skeleton, with the spring bones above. Preserve the hood outline, visor opening, articulated fingers and plate overlaps. Bake small hardware, thread and mail detail. Keep the gloves and short cloth pieces detachable. Deliver UVs, PBR textures, a material sheet with hex colors, roughness, metallic values and wear, a mesh list and close-ups of the helmet, gloves and chest. Re-run the contact audit on the 16 poses with the game mesh and show that each contact above is gone. Submit the result for review before Unreal work.
 
 ## Stage 3 · Requires separate approval
 
-List proposed Content paths before importing. Skin to the existing mannequin skeleton, import to Unreal Engine 5.9, set up material instances and test the existing animations in `Lvl_TestArena`. Check the slide, crouch, mantle, wall run, overhead swing and extended grapple. Profile six players on the target hardware. Keep the live player body unchanged until explicitly authorized to replace it.
+List proposed Content paths before importing. Skin to the existing mannequin skeleton, import to Unreal Engine 5.9, set up material instances and test the existing animations in `Lvl_TestArena`. Check the slide, crouch, mantle, wall run, overhead swing and extended grapple, and test the hood cloth in continuous movement. Profile six players on the target hardware. Pass when all six characters together take under about 1.5 ms of GPU time and 0.5 ms of CPU time for animation, cloth and skinning. If they go over, cut hood simulation particles first, then turn the spring bones off at LOD 1, then move the LOD 1 switch closer. Do not cut the triangle budget first. Keep the live player body unchanged until explicitly authorized to replace it.
 
 ## Sources and boundaries
 

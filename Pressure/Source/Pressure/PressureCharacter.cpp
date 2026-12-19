@@ -819,6 +819,11 @@ void APressureCharacter::ApplyBodyAnim(USkeletalMeshComponent* Target, EBodyAnim
 		}
 		default:                    Target->SetAnimationMode(EAnimationMode::AnimationBlueprint); break; // back to the normal Anim Blueprint
 		}
+		// Crouch and slide clips only move the body: the arms still hold the weapon over them. Mantle and the Shoto draw keep their own arms.
+		if (UPressureBodyMesh* BodyMesh = Cast<UPressureBodyMesh>(Target))
+		{
+			BodyMesh->bHoldOverClip = Desired == EBodyAnim::Slide || Desired == EBodyAnim::CrouchIdle || Desired == EBodyAnim::CrouchWalk;
+		}
 		Current = Desired;
 	}
 
@@ -905,12 +910,14 @@ void APressureCharacter::UpdateBodyPose(float DeltaSeconds)
 	const bool bLocal = IsLocallyControlled();
 	const float LowDrop = bSliding ? SlideViewDrop : (bIsCrouched ? CrouchViewDrop : 0.f);
 
-	// Your own view: the whole body (and so the arms and camera) drops the full amount.
-	// Other players: with animations, the body stays on the floor and the animation shows the pose;
+	// Your own first-person view: the whole body (and so the arms and camera) drops the full amount.
+	// Other players, and your own body in the debug third person (which plays the same clips, see
+	// UpdateBodyAnimation): with animations, the body stays on the floor and the animation shows the pose;
 	// without them (pack not imported yet), a half drop plus a lean back is the fallback.
+	// (FordKeeper review 2026-12-18: the full drop on top of the crouch clip sank the feet below the floor.)
 	float TargetDrop = LowDrop;
 	float TargetLean = 0.f;
-	if (!bLocal)
+	if (!bLocal || bThirdPerson)
 	{
 		const bool bAnimated = bSliding ? LoadedSlideAnim != nullptr : (bIsCrouched && LoadedCrouchIdleAnim != nullptr);
 		TargetDrop = bAnimated ? 0.f : LowDrop * 0.5f;
