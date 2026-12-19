@@ -1,6 +1,6 @@
 # Pressure · Knight studies
 
-**Selected design · B.03, the hooded Fordkeeper** · [Modeling plan and handoff](MODELING_PLAN.md) · [Blender file](Fordkeeper_Hood/Pressure_Fordkeeper_Hood.blend) · [Gallery](Fordkeeper_Hood/index.html)
+**Selected design · B.03, the hooded Fordkeeper** · [Modeling plan and handoff](MODELING_PLAN.md) · [Reference artwork](Reference_Art/README.md) · [Blender file](Fordkeeper_Hood/Pressure_Fordkeeper_Hood.blend) · [Gallery](Fordkeeper_Hood/index.html)
 
 ![Current Fordkeeper with the plain wool hood](Fordkeeper_Hood/overview.png)
 
