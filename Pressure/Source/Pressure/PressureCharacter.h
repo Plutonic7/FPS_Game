@@ -199,6 +199,16 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Pressure|Animation")
 	TSoftObjectPtr<UAnimSequenceBase> MantleAnimation;
 
+	/** Player model everyone else sees (your own legs copy it). Must be on the
+	 *  SK_Mannequin skeleton so every animation plays on it. Empty = keep the Blueprint's mesh. */
+	UPROPERTY(EditDefaultsOnly, Category="Pressure|Animation")
+	TSoftObjectPtr<USkeletalMesh> BodyMesh;
+
+	/** First-person version of BodyMesh, for the arms you see and your body when you look down: without the
+	 *  parts that would sit around the camera (hood, helmet, neck wrap). Empty = use BodyMesh. */
+	UPROPERTY(EditDefaultsOnly, Category="Pressure|Animation")
+	TSoftObjectPtr<USkeletalMesh> FirstPersonBodyMesh;
+
 	/** Speed (cm/s) at which the crouch-walk animation plays at normal rate. */
 	UPROPERTY(EditDefaultsOnly, Category="Pressure|Animation")
 	float CrouchWalkAnimSpeed = 150.f;
@@ -369,7 +379,12 @@ public:
 	int32 GetItemLevel(EPressureItem Item) const;
 
 	UFUNCTION(BlueprintPure, Category="Pressure|Items")
-	bool IsInspecting() const { return InspectEndTime > 0.f && !bAttacking; }
+	bool IsInspecting() const { return InspectEndTime > 0.f && !bAttacking && !bMantleClip; }
+
+	/** Your own first-person mantle clip is playing: both hands are on the ledge, so the held weapon is put away. */
+	bool IsMantleArmsPlaying() const { return InspectEndTime > 0.f && bMantleClip; }
+	/** The whole body is playing its mantle clip (on every machine, recovery included): its hands are on the ledge. */
+	bool IsBodyMantling() const { return CurrentBodyAnim == EBodyAnim::Mantle; }
 
 	// ---------------------------------------------------------------- loadout + attacks (Weapons/PressureCharacterWeapons.cpp)
 
@@ -403,6 +418,9 @@ protected:
 	TSoftObjectPtr<UAnimSequenceBase> InspectLeftAnimation;
 	UPROPERTY(EditDefaultsOnly, Category="Pressure|Items")
 	TSoftObjectPtr<UAnimSequenceBase> InspectRightAnimation;
+	/** First-person mantle: both hands reach, plant on the ledge and push down (ArtSource/Animations/build_mantle_fp_anim.py). */
+	UPROPERTY(EditDefaultsOnly, Category="Pressure|Items")
+	TSoftObjectPtr<UAnimSequenceBase> MantleFirstPersonAnimation;
 
 	/** Where the item models sit on the first-person arms (bone + offset). Tune in the gym. */
 	UPROPERTY(EditAnywhere, Category="Pressure|Items")
@@ -436,8 +454,14 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedInspectLeft;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedInspectRight;
+	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedMantleFirstPerson;
+
+	/** Local first-person view only: plays the mantle clip on your own arms, fitted to the climb. */
+	void PlayMantleArms();
 
 	float InspectEndTime = -1.f;
+	/** The arm clip playing is the mantle (it plays through its own mantle; see FPressureItemRules::ShouldStopArmClip). */
+	bool bMantleClip = false;
 	bool bArmsShown = false;
 	bool bCameraReturnPending = false;
 	/** Item level each device mesh was last loaded for (-1 = never), so looking down never reloads. */

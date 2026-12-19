@@ -22,6 +22,25 @@ bool FPressureItemRules::ShouldShowArms(bool bInspecting, float PitchDegrees, fl
 	return bInspecting || FRotator::NormalizeAxis(PitchDegrees) < ThresholdDegrees;
 }
 
+bool FPressureItemRules::ShouldStopArmClip(bool bMantleClip, bool bAttacking, bool bMantling, bool bGrappling, bool bDashing, bool bTimeUp)
+{
+	if (bTimeUp)
+	{
+		return true;
+	}
+	if (bMantleClip)
+	{
+		return bGrappling || bDashing;
+	}
+	// Attacks only give way to a mantle (both hands busy): you can punch mid-dash or mid-grapple.
+	return bMantling || (!bAttacking && (bGrappling || bDashing));
+}
+
+float FPressureItemRules::MantleArmRate(float ClipSeconds, float ClimbSeconds, float RecoverySeconds)
+{
+	return ClipSeconds / FMath::Max(0.1f, ClimbSeconds + RecoverySeconds);
+}
+
 EPressureHand FPressureItemRules::InspectHand(EPressureItem Item)
 {
 	return Item == EPressureItem::Grapple ? EPressureHand::Left : EPressureHand::Right;

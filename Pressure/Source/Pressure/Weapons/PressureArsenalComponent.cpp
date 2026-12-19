@@ -1168,8 +1168,9 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		}
 		ViewBlock->SetRelativeScale3D(ViewSize);
 		BodyBlock->SetWorldScale3D((Switch.Weapon == EPressureWeapon::ChainWhip ? FVector::OneVector : Full) * (bCoin ? 0.5f : 1.f) * Alpha); // on the full-size body the kusarigama is drawn at model size
-		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->SeesFirstPerson() || bCoinHidden);
-		BodyBlock->SetHiddenInGame(bCoinHidden);
+		// Mantling in your own view: both hands are on the ledge, so the weapon is put away until the clip ends.
+		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->SeesFirstPerson() || bCoinHidden || Owner->IsMantleArmsPlaying());
+		BodyBlock->SetHiddenInGame(bCoinHidden || Owner->IsBodyMantling()); // the body mantles with both hands too, on every screen
 		// Your own mannequin arms: one hand grips the weapon, the free hand holds the kusarigama's coil (loosely), the inspect
 		// marker or the Shoto's grip. They are reached there, so nothing floats and no hand is invented.
 		if (UPressureViewArms* Arms = Cast<UPressureViewArms>(Owner->GetFirstPersonMesh()))

@@ -33,6 +33,7 @@
 #include "GameFramework/DamageType.h"
 #include "Materials/MaterialInterface.h"
 #include "PressureShake.h"
+#include "Engine/SkeletalMesh.h"
 
 APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UPressureMovementComponent>(ACharacter::CharacterMovementComponentName)
@@ -94,7 +95,9 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	SlideAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Pressure/Animations/A_Slide.A_Slide")));
 	CrouchIdleAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Pressure/Animations/A_CrouchIdle.A_CrouchIdle")));
 	CrouchWalkAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Pressure/Animations/A_CrouchWalkFwd.A_CrouchWalkFwd")));
-	MantleAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Pressure/Animations/A_Mantle.A_Mantle")));
+	MantleAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Pressure/Animations/A_Mantle_Body.A_Mantle_Body"))); // GASP A_Mantle legs + the first-person arms
+	BodyMesh = TSoftObjectPtr<USkeletalMesh>(FSoftObjectPath(TEXT("/Game/Pressure/Characters/Fordkeeper/SK_Fordkeeper.SK_Fordkeeper"))); // hooded Fordkeeper stand-in (Stage 2 replaces it)
+	FirstPersonBodyMesh = TSoftObjectPtr<USkeletalMesh>(FSoftObjectPath(TEXT("/Game/Pressure/Characters/Fordkeeper/SK_Fordkeeper_FP.SK_Fordkeeper_FP")));
 
 	// Grapple rope: the engine's basic cylinder (100 cm tall, centred), stretched between you and the hook.
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> RopeMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
@@ -521,7 +524,7 @@ void APressureCharacter::UpdateMovementSounds()
 		WallRunAudio->SetPitchMultiplier(FMath::GetMappedRangeValueClamped(FVector2D(350.f, 1300.f), FVector2D(0.9f, 1.2f), GetVelocity().Size2D()));
 	}
 
-	if (bMantling && !bWasMantling)       { PlaySfx(ESfx::Mantle, 0.8f); }
+	if (bMantling && !bWasMantling)       { PlaySfx(ESfx::Mantle, 0.8f); PlayMantleArms(); } // both hands on the ledge in your own view
 	if (bOnBar && !bWasOnBar)             { PlaySfx(ESfx::BarGrab, 0.8f, FMath::FRandRange(0.95f, 1.05f)); }
 	if (bDashing && !bWasDashing)         { PlaySfx(ESfx::Dash, 0.8f); }
 	if (bGrappling && !bWasGrappling)     { PlaySfx(PressureMovement->GetGrappleState().bEnemy ? ESfx::GrappleHit : ESfx::GrappleFire, 0.9f); }
@@ -658,6 +661,13 @@ bool APressureCharacter::CanJumpInternal_Implementation() const
 
 void APressureCharacter::BeginPlay()
 {
+	// Before Super so the anim instances start on the final mesh.
+	if (USkeletalMesh* Model = BodyMesh.LoadSynchronous())
+	{
+		GetMesh()->SetSkeletalMeshAsset(Model);
+		USkeletalMesh* FirstPersonModel = FirstPersonBodyMesh.LoadSynchronous();
+		FirstPersonMesh->SetSkeletalMeshAsset(FirstPersonModel ? FirstPersonModel : Model);
+	}
 	Super::BeginPlay();
 #if !UE_BUILD_SHIPPING
 	if (IsLocallyControlled() && FParse::Param(FCommandLine::Get(), TEXT("ShotoShots")))
@@ -810,6 +820,8 @@ void APressureCharacter::ApplyBodyAnim(USkeletalMeshComponent* Target, EBodyAnim
 		{
 			// The clip has a climb and a recovery. Play all of it: the climb lines up with the mantle
 			// movement, the recovery plays out just after you're on the ledge.
+			// A_Mantle_Body: the upper body is your first-person mantle clip exactly, so others see the
+			// same arms you do; the legs vault (ArtSource/Animations/build_mantle_body_anim.py).
 			const UPressureMovementComponent* PressureMovement = GetPressureMovement();
 			const float Total = FMath::Max(0.1f, PressureMovement->MantleDuration + MantleAnimRecoveryTime);
 			Target->PlayAnimation(LoadedMantleAnim, false);
@@ -820,9 +832,9 @@ void APressureCharacter::ApplyBodyAnim(USkeletalMeshComponent* Target, EBodyAnim
 		default:                    Target->SetAnimationMode(EAnimationMode::AnimationBlueprint); break; // back to the normal Anim Blueprint
 		}
 		// Crouch and slide clips only move the body: the arms still hold the weapon over them. Mantle and the Shoto draw keep their own arms.
-		if (UPressureBodyMesh* BodyMesh = Cast<UPressureBodyMesh>(Target))
+		if (UPressureBodyMesh* PoseMesh = Cast<UPressureBodyMesh>(Target))
 		{
-			BodyMesh->bHoldOverClip = Desired == EBodyAnim::Slide || Desired == EBodyAnim::CrouchIdle || Desired == EBodyAnim::CrouchWalk;
+			PoseMesh->bHoldOverClip = Desired == EBodyAnim::Slide || Desired == EBodyAnim::CrouchIdle || Desired == EBodyAnim::CrouchWalk;
 		}
 		Current = Desired;
 	}
