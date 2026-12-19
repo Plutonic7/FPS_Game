@@ -54,6 +54,38 @@ bool FArmsVisibility::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArmClipStopMantleTest, "Pressure.Items.ArmClip.MantleClipSurvivesTheMantle", ItemFlags)
+bool FArmClipStopMantleTest::RunTest(const FString&)
+{
+	// Arrange: (mantle clip, attacking, mantling, grappling, dashing, time up)
+	using R = FPressureItemRules;
+	// Act + Assert
+	TestFalse(TEXT("mantle clip keeps playing while you mantle"), R::ShouldStopArmClip(true, false, true, false, false, false));
+	TestTrue(TEXT("mantle clip ends on time"), R::ShouldStopArmClip(true, false, true, false, false, true));
+	TestTrue(TEXT("mantle clip gives way to the grapple"), R::ShouldStopArmClip(true, false, false, true, false, false));
+	TestTrue(TEXT("mantle clip gives way to a dash"), R::ShouldStopArmClip(true, false, false, false, true, false));
+	// The rules from before the mantle clip are unchanged:
+	TestTrue(TEXT("inspect stops on a mantle"), R::ShouldStopArmClip(false, false, true, false, false, false));
+	TestTrue(TEXT("attack stops on a mantle"), R::ShouldStopArmClip(false, true, true, false, false, false));
+	TestFalse(TEXT("attack keeps going mid-dash"), R::ShouldStopArmClip(false, true, false, false, true, false));
+	TestTrue(TEXT("inspect stops on a dash"), R::ShouldStopArmClip(false, false, false, false, true, false));
+	TestFalse(TEXT("inspect plays on, nothing happening"), R::ShouldStopArmClip(false, false, false, false, false, false));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArmClipMantleRateTest, "Pressure.Items.ArmClip.MantleRateFitsClimbAndRecovery", ItemFlags)
+bool FArmClipMantleRateTest::RunTest(const FString&)
+{
+	// Arrange: a 0.667 s clip, a 0.35 s climb and a 0.3 s recovery
+	const float Clip = 20.f / 30.f, Climb = 0.35f, Recovery = 0.3f;
+	// Act
+	const float Rate = FPressureItemRules::MantleArmRate(Clip, Climb, Recovery);
+	// Assert: the clip ends exactly when the climb plus recovery does
+	TestEqual(TEXT("clip length / rate == climb + recovery"), Clip / Rate, Climb + Recovery, 1e-4f);
+	TestTrue(TEXT("zero-length mantle never divides by zero"), FMath::IsFinite(FPressureItemRules::MantleArmRate(Clip, 0.f, 0.f)));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FItemsInspectHand, "Pressure.Items.InspectHand", ItemFlags)
 bool FItemsInspectHand::RunTest(const FString&)
 {

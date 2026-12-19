@@ -32,6 +32,7 @@ void APressureCharacter::InitItemComponents()
 
 	InspectLeftAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Pressure/Animations/A_Inspect_LeftHand.A_Inspect_LeftHand")));
 	InspectRightAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Pressure/Animations/A_Inspect_RightHand.A_Inspect_RightHand")));
+	MantleFirstPersonAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Pressure/Animations/A_Mantle_FP.A_Mantle_FP")));
 
 	auto MakeDevice = [this](const TCHAR* Name, FName Bone, const FTransform& Offset)
 	{
@@ -57,6 +58,7 @@ void APressureCharacter::BeginPlayItems()
 	};
 	LoadedInspectLeft = LoadIfPresent(InspectLeftAnimation);
 	LoadedInspectRight = LoadIfPresent(InspectRightAnimation);
+	LoadedMantleFirstPerson = LoadIfPresent(MantleFirstPersonAnimation);
 
 	// Re-apply placement (Blueprint/defaults may have changed the bones or offsets).
 	GrappleDevice->AttachToComponent(GetFirstPersonMesh(), FAttachmentTransformRules::KeepRelativeTransform, GrappleBone);
@@ -191,6 +193,20 @@ void APressureCharacter::PlayInspect(EPressureHand Hand)
 	PlayArmClip(Clip, 1.f, false);
 }
 
+void APressureCharacter::PlayMantleArms()
+{
+	const UPressureMovementComponent* Move = GetPressureMovement();
+	if (!SeesFirstPerson() || !LoadedMantleFirstPerson || !Move)
+	{
+		return;
+	}
+	const float Rate = FPressureItemRules::MantleArmRate(LoadedMantleFirstPerson->GetPlayLength(), Move->MantleDuration, MantleAnimRecoveryTime);
+	if (PlayArmClip(LoadedMantleFirstPerson, Rate, false))
+	{
+		bMantleClip = true;
+	}
+}
+
 bool APressureCharacter::PlayArmClip(UAnimSequenceBase* Clip, float Rate, bool bIsAttack)
 {
 	UWorld* World = GetWorld();
@@ -206,6 +222,7 @@ bool APressureCharacter::PlayArmClip(UAnimSequenceBase* Clip, float Rate, bool b
 		Camera->AttachToComponent(GetMesh(), FAttachmentTransformRules::KeepWorldTransform);
 	}
 	bCameraReturnPending = false;
+	bMantleClip = false; // PlayMantleArms sets it again for its own clip
 	GetFirstPersonMesh()->PlayAnimation(Clip, false);
 	GetFirstPersonMesh()->SetPlayRate(Rate);
 	bAttacking = bIsAttack;
@@ -221,6 +238,7 @@ void APressureCharacter::StopInspect()
 		return;
 	}
 	bAttacking = false;
+	bMantleClip = false;
 	InspectEndTime = -1.f;
 	GetFirstPersonMesh()->SetPlayRate(1.f);
 	GetFirstPersonMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
@@ -257,9 +275,8 @@ void APressureCharacter::TickItems(float DeltaSeconds)
 	{
 		// Firing the grapple, dashing or mantling cancels the inspect; you're never locked out.
 		const UPressureMovementComponent* Move = GetPressureMovement();
-		// Attacks only give way to a mantle (both hands busy): you can punch mid-dash or mid-grapple.
-		const bool bAction = Move && (Move->IsMantling() || (!bAttacking && (Move->IsGrappling() || Move->IsDashing())));
-		if (bAction || (World && World->GetTimeSeconds() >= InspectEndTime))
+		const bool bTimeUp = World && World->GetTimeSeconds() >= InspectEndTime;
+		if (FPressureItemRules::ShouldStopArmClip(bMantleClip, bAttacking, Move && Move->IsMantling(), Move && Move->IsGrappling(), Move && Move->IsDashing(), bTimeUp))
 		{
 			StopInspect();
 		}

@@ -5,8 +5,8 @@
 
 void UPressureBodyMesh::FinalizeBoneTransform()
 {
-	// Only over the normal Anim Blueprint: slide, mantle and draw clips keep their own arms.
-	if (HoldHand != NoHold && GetSkinnedAsset() && GetAnimationMode() == EAnimationMode::AnimationBlueprint)
+	// Over the normal Anim Blueprint, and over the crouch and slide clips (bHoldOverClip); mantle and draw clips keep their own arms.
+	if (HoldHand != NoHold && GetSkinnedAsset() && CanPoseArms())
 	{
 		TArray<FTransform>& Space = GetEditableComponentSpaceTransforms();
 		const TArray<FTransform> Local = GetBoneSpaceTransforms();
@@ -64,7 +64,7 @@ void UPressureBodyMesh::FinalizeBoneTransform()
 
 void UPressureBodyMesh::ApplyReach()
 {
-	if ((bReach[0] || bReach[1]) && GetSkinnedAsset() && GetAnimationMode() == EAnimationMode::AnimationBlueprint)
+	if ((bReach[0] || bReach[1]) && GetSkinnedAsset() && CanPoseArms())
 	{
 		TArray<FTransform>& Space = GetEditableComponentSpaceTransforms();
 		const TArray<FTransform> Local = GetBoneSpaceTransforms();
@@ -180,7 +180,7 @@ void UPressureBodyMesh::ApplyReach()
 // (the same solver as build_grip_pose.py in ArtSource/Characters/Player, whose posed mannequin and GripPreview.png show the result).
 void UPressureBodyMesh::ApplyGrip()
 {
-	if ((Curl[0] <= 0.f && Curl[1] <= 0.f) || !GetSkinnedAsset() || GetAnimationMode() != EAnimationMode::AnimationBlueprint) { return; }
+	if ((Curl[0] <= 0.f && Curl[1] <= 0.f) || !GetSkinnedAsset() || !CanPoseArms()) { return; }
 	TArray<FTransform>& Space = GetEditableComponentSpaceTransforms();
 	const TArray<FTransform> Local = GetBoneSpaceTransforms();
 	const FReferenceSkeleton& Ref = GetSkinnedAsset()->GetRefSkeleton();

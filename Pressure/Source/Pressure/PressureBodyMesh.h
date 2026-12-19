@@ -22,6 +22,9 @@ public:
 	float Lift = 0.f;      // extra forearm raise in degrees (inspect: bring the weapon up to look at it)
 	float Draw = 1.f;      // 0..1 through the weapon pullout: the hand starts at the hip pocket and brings the weapon up (1 = held)
 	float OffReach = 0.f;  // 0..1: the free hand reaching in to the weapon (inspect)
+	/** The single-node clip playing (crouch, slide) only moves the body, so the hold, reach and grip still pose the arms over it.
+	 *  Off for clips that animate their own arms (mantle, Shoto draw). Set by APressureCharacter::ApplyBodyAnim. */
+	bool bHoldOverClip = false;
 
 	/** Reach the left (0) or right (1) hand so the fist closes around World (two-bone IK after the pose); cleared with Release. */
 	void Reach(int32 Side, const FVector& World) { ReachTarget[Side] = World; bReach[Side] = true; bTurn[Side] = false; }
@@ -60,6 +63,12 @@ public:
 	FVector ViewShoulder = FVector(22.f, 16.f, -17.f);
 
 protected:
+	/** The arms may be posed after the animation: over the normal Anim Blueprint, or over a body-only clip (bHoldOverClip). */
+	bool CanPoseArms() const
+	{
+		const EAnimationMode::Type Mode = GetAnimationMode();
+		return Mode == EAnimationMode::AnimationBlueprint || (bHoldOverClip && Mode == EAnimationMode::AnimationSingleNode);
+	}
 	void ApplyReach();
 	void ApplyGrip();
 	float Curl[2] = { 0.f, 0.f };

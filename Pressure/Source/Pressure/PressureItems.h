@@ -38,6 +38,14 @@ struct PRESSURE_API FPressureItemRules
 
 	static EPressureHand InspectHand(EPressureItem Item);
 
+	/** Whether a first-person arm clip (inspect, attack or mantle) stops now. An inspect stops on a mantle,
+	 *  grapple or dash; an attack only gives way to a mantle (both hands busy); the mantle clip plays through
+	 *  its own mantle and gives way to a grapple or dash. Every clip stops when its time is up. */
+	static bool ShouldStopArmClip(bool bMantleClip, bool bAttacking, bool bMantling, bool bGrappling, bool bDashing, bool bTimeUp);
+
+	/** Play rate that fits the first-person mantle clip (ClipSeconds long) to the climb plus its recovery. */
+	static float MantleArmRate(float ClipSeconds, float ClimbSeconds, float RecoverySeconds);
+
 	/** An inspect plays when the item ends up owned at a different level than before, once the pawn is
 	 *  ready (begun play). Levels restored right after spawn never play one. */
 	static bool ShouldInspect(int32 OldLevel, int32 NewLevel, bool bReady = true);
