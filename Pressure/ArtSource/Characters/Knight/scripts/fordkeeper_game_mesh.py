@@ -16,8 +16,16 @@ automatically to about TARGET_TRIS and skinned rigidly, not retopologised.
   - Only costume pieces ("B ..." visible in renders) are used; props, ground, lights and the hidden
     mannequin body are left out.
   - The skeleton is the mannequin's 88 bones unchanged, so every existing animation plays on it.
+  - UVs: the study has none, so each output gets an automatic UV map (Smart UV Project). Without one,
+    Unreal has no tangent basis and no textured or normal-mapped material can work. Stage 2 replaces it.
+  - Cleanup: duplicate vertices are merged inside each piece (never across pieces, which would weld
+    parts on different bones) and zero-area faces are dissolved.
+  - Materials get Unreal-safe names (M_Fordkeeper_Block01_BlackenedSteel) instead of the study's
+    "BLOCK   /   01   Blackened steel", which Unreal imported as BLOCK_______01___Blackened_steel.
 """
+import math
 import os
+import re
 
 import bmesh
 import bpy
@@ -33,6 +41,9 @@ TARGET_TRIS = 55000
 MIN_PIECE_TRIS = 40  # small pieces (rivets, rings) keep at least this many, so they keep their shape
 MAIL = ("Mail", "Links")   # ring-by-ring pieces, fused into sheets before reducing
 MAIL_VOXEL_CM = 1.6        # armature space is in centimetres (the rig object is scaled 0.01)
+WELD_CM = 0.001            # vertices of one piece closer than this are one vertex
+UV_ANGLE_DEG = 66.0        # Smart UV Project: faces bent more than this start a new island
+UV_MARGIN = 0.002          # space between islands (fraction of the 0-1 square)
 # First-person version (the arms you see, and your body when you look down): without what sits around
 # the camera - hood and helmet (head), neck mail (neck) and the neck wrap.
 FP_DROP_BONES = ("head", "neck_01", "neck_02")
@@ -50,6 +61,22 @@ SUPPORTS = {
     "FIT  /  knee_r":  {"thigh_r": 0.5, "calf_r": 0.5},
 }
 
+# The wrist has no sliding support: the gauntlet cuff follows the hand and the vambrace the forearm, so a
+# bent or turned hand (every weapon grip) swung the cuff clear of the vambrace and opened a gap. Armour on
+# those two bones within this distance of the wrist joint fades from forearm to hand along the forearm
+# instead, so cuff and vambrace bend together. Fingers are untouched.
+WRIST_BAND_CM = 10.0
+WRIST_BONES = {"lowerarm_l": "l", "hand_l": "l", "lowerarm_r": "r", "hand_r": "r"}
+
+
+def wrist_frames(arm):
+    """Per side: the wrist point (hand bone head) and the forearm direction, in armature space (cm)."""
+    frames = {}
+    for s in ("l", "r"):
+        hand, fore = arm.data.bones["hand_" + s], arm.data.bones["lowerarm_" + s]
+        frames[s] = (hand.head_local.copy(), (hand.head_local - fore.head_local).normalized())
+    return frames
+
 
 def weights_for(o, arm):
     """Bone weights for a piece: its bone parent, or the bones either side of its sliding support."""
@@ -65,6 +92,45 @@ def weights_for(o, arm):
 
 def tri_count(mesh):
     return sum(len(poly.vertices) - 2 for poly in mesh.polygons)
+
+
+def unreal_material_name(name):
+    """'BLOCK   /   01   Blackened steel' -> 'M_Fordkeeper_Block01_BlackenedSteel';
+    'HOOD   /   River wool' -> 'M_Fordkeeper_Hood_RiverWool'."""
+    parts = [p.strip() for p in name.split("/") if p.strip()]
+    if len(parts) < 2:
+        return "M_Fordkeeper_" + re.sub(r"[^A-Za-z0-9]", "", name.title())
+    group, words = parts[0].title(), parts[1].split()
+    if words and (words[0].isdigit() or (len(words[0]) == 1 and words[0].isupper())):
+        group, words = group + words[0], words[1:]  # the swatch number or letter joins the group
+    label = "".join(re.sub(r"[^A-Za-z0-9]", "", w)[:1].upper() + re.sub(r"[^A-Za-z0-9]", "", w)[1:] for w in words)
+    return "M_Fordkeeper_" + group + ("_" + label if label else "")
+
+
+def clean_piece(mesh):
+    """Weld duplicate vertices and remove zero-area faces in one piece. Done per piece, never on the joined
+    mesh, so parts on different bones are never welded together. Running it twice changes nothing."""
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=WELD_CM)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=WELD_CM)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bm.to_mesh(mesh)
+    bm.free()
+
+
+def unwrap(out):
+    """Give the joined mesh one UV map (the study has none)."""
+    out.data.uv_layers.new(name="UVMap")
+    for o in bpy.context.scene.objects:
+        o.select_set(o is out)
+    bpy.context.view_layer.objects.active = out
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(UV_ANGLE_DEG), island_margin=UV_MARGIN)
+    bpy.ops.object.mode_set(mode="OBJECT")
 
 
 def main():
@@ -100,6 +166,17 @@ def main():
             m = sheet
         pieces.append((o.name, m, w, [s.material for s in o.material_slots]))
     total = sum(tri_count(m) for _, m, _, _ in pieces)
+
+    # Rename in this session only: the study file is never saved.
+    renamed = {}
+    for mat in {mt for _, _, _, mats in pieces for mt in mats if mt}:
+        new = unreal_material_name(mat.name)
+        if new in renamed.values():
+            raise RuntimeError("Two study materials map to " + new)
+        renamed[mat.name] = new
+    for old, new in sorted(renamed.items()):
+        bpy.data.materials[old].name = new
+        print("MATERIAL", repr(old), "->", new)
 
     # One ratio for every piece, with a floor so small parts survive; solve the ratio for TARGET_TRIS.
     lo, hi = 0.0, 1.0
@@ -174,19 +251,40 @@ def join(scene, arm, name, items):
     out.matrix_parent_inverse = Matrix.Identity(4)
     out.matrix_world = arm.matrix_world.copy()
     materials, groups = [], {}
+    wrists = wrist_frames(arm)
     bm = bmesh.new()
     deform = bm.verts.layers.deform.verify()
     for _, dm, w, mats in items:
+        clean_piece(dm)  # before the weights go on, so every vertex that survives gets them
         slot_map = []
         for mat in mats or [None]:
             if mat not in materials:
                 materials.append(mat)
             slot_map.append(materials.index(mat))
-        for poly in dm.polygons:
-            poly.material_index = slot_map[min(poly.material_index, len(slot_map) - 1)]
         first = len(bm.verts)
+        first_face = len(bm.faces)
         bm.from_mesh(dm)
         bm.verts.ensure_lookup_table()
+        bm.faces.ensure_lookup_table()
+        # Remap the piece's slots to this mesh's slots on the copy. The piece itself is left alone: it is
+        # joined again for the first-person mesh, which has its own slot list (remapping the piece in place
+        # put the second mesh's multi-material pieces on the wrong materials).
+        for f in bm.faces[first_face:]:
+            f.material_index = slot_map[min(f.material_index, len(slot_map) - 1)]
+        side = WRIST_BONES.get(next(iter(w))) if len(w) == 1 else None
+        if side:
+            # Forearm or hand armour: a smooth fade across the wrist (see WRIST_BAND_CM).
+            point, axis = wrists[side]
+            gf = groups.setdefault("lowerarm_" + side, len(groups))
+            gh = groups.setdefault("hand_" + side, len(groups))
+            for v in bm.verts[first:]:
+                t = min(1.0, max(0.0, ((v.co - point).dot(axis) + WRIST_BAND_CM) / (2 * WRIST_BAND_CM)))
+                hand = t * t * (3 - 2 * t)
+                if hand > 0.0:
+                    v[deform][gh] = hand
+                if hand < 1.0:
+                    v[deform][gf] = 1.0 - hand
+            continue
         for bone, weight in w.items():
             gi = groups.setdefault(bone, len(groups))
             for v in bm.verts[first:]:
@@ -198,9 +296,10 @@ def join(scene, arm, name, items):
         out.vertex_groups.new(name=bone)
     for mat in materials:
         mesh.materials.append(mat)
+    unwrap(out)
     out.modifiers.new("Armature", "ARMATURE").object = arm
     print("GAME", name, "pieces", len(items), "tris", tri_count(mesh), "verts", len(mesh.vertices),
-          "materials", len(materials), "bones used", len(groups))
+          "materials", len(materials), "bones used", len(groups), "uv maps", len(mesh.uv_layers))
     return out
 
 
@@ -226,9 +325,12 @@ def check_fbx(name):
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     bones = len(arms[0].data.bones) if arms else 0
     skinned = meshes and meshes[0].vertex_groups and any(m.type == "ARMATURE" for m in meshes[0].modifiers)
-    print("CHECK", name, "bones", bones, "meshes", len(meshes), "groups", len(meshes[0].vertex_groups) if meshes else 0)
+    uvs = len(meshes[0].data.uv_layers) if meshes else 0
+    print("CHECK", name, "bones", bones, "meshes", len(meshes), "groups", len(meshes[0].vertex_groups) if meshes else 0, "uv maps", uvs)
     if bones != 88 or not skinned:
         raise RuntimeError(name + ".fbx is not a skinned 88-bone mesh")
+    if uvs < 1:
+        raise RuntimeError(name + ".fbx has no UV map")
 
 
 main()

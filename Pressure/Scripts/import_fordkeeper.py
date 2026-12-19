@@ -75,5 +75,39 @@ def main(NAME):
 
 
 
+def save_and_prune():
+    """Save the materials the import made (only the mesh was saved before, so a renamed material was never
+    written and the mesh came back on WorldGridMaterial), then delete materials in DEST that nothing uses
+    any more, such as ones left behind when the Blender material names change."""
+    unreal.EditorAssetLibrary.save_directory(DEST, only_if_is_dirty=False, recursive=True)
+    # "In use" is read from the meshes' own slots: the asset registry has not caught up with a fresh import
+    # inside the same session, so asking it for referencers would delete the new materials too.
+    used = set()
+    for n in NAMES:
+        for slot in unreal.load_asset(DEST + "/" + n).get_editor_property("materials"):
+            mat = slot.get_editor_property("material_interface")
+            if mat is not None:
+                used.add(mat.get_path_name())
+    for path in unreal.EditorAssetLibrary.list_assets(DEST, recursive=False):
+        asset = unreal.load_asset(path)
+        if isinstance(asset, unreal.MaterialInterface) and asset.get_path_name() not in used:
+            unreal.EditorAssetLibrary.delete_asset(path.split(".")[0])
+            unreal.log_warning("FORDKEEPER removed unused material " + path.split(".")[0])
+    for n in NAMES:
+        mesh = unreal.load_asset(DEST + "/" + n)
+        for slot in mesh.get_editor_property("materials"):
+            mat = slot.get_editor_property("material_interface")
+            if mat is None or not mat.get_path_name().startswith(DEST + "/"):
+                # Seen when the Blender material names change: if the mesh was already on disk when the editor
+                # started, deleting and importing it in the same session goes down the reimport path, which
+                # only reuses same-named materials and never creates new ones.
+                raise RuntimeError(("{} slot {} is on {}, not an imported material. If the material names changed, "
+                                    "close the editor, delete {}/SK_Fordkeeper.uasset and SK_Fordkeeper_FP.uasset "
+                                    "from disk and run this again.").format(
+                    n, slot.get_editor_property("material_slot_name"), mat.get_path_name() if mat else None,
+                    "Content/Pressure/Characters/Fordkeeper"))
+
+
 for n in NAMES:
     main(n)
+save_and_prune()
