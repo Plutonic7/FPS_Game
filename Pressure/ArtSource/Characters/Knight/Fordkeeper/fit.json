@@ -1,0 +1,1600 @@
+{
+ "verification": {
+  "bones": 88,
+  "rest_matrices_and_hierarchy_match": true,
+  "mannequin_coordinates_match": true,
+  "original_model_and_builder_unchanged": true,
+  "unmodified_warden_parts": [
+   "A   Hood \u00b7 black ocular well",
+   "A   Skull \u00b7 fluted ogive",
+   "A   Bevor \u00b7 folded prow",
+   "A   Ocular bevels and bottom roll",
+   "A   Tasset l \u00b7 1",
+   "A   Tasset l \u00b7 2",
+   "A   Tasset l \u00b7 3",
+   "A   Tasset hinges l",
+   "A   Tasset r \u00b7 1",
+   "A   Tasset r \u00b7 2",
+   "A   Tasset r \u00b7 3",
+   "A   Tasset hinges r",
+   "A   Cuisse l",
+   "A   Cuisse leather and rolls l",
+   "A   Cuisse buckles l",
+   "A   Cuisse r",
+   "A   Cuisse leather and rolls r",
+   "A   Cuisse buckles r"
+  ],
+  "trimmed": "Removed the Warden upper-crown flutes from the shared vent and decoration mesh."
+ },
+ "size": {
+  "bind_size_cm": [
+   111.33,
+   44.404,
+   192.346
+  ],
+  "brim_size_cm": [
+   46.17,
+   39.954,
+   6.862
+  ],
+  "evaluated_blockout_tris": 724838,
+  "helm_peak_cm": 12.153,
+  "brim_peak_cm": 17.537,
+  "thigh_peak_cm": 2.168,
+  "tasset_peak_cm": 3.504
+ },
+ "frames": {
+  "1": {
+   "tested_pairs": 454,
+   "lowest_z_cm": {
+    "knee_l": 42.22,
+    "knee_r": 42.001,
+    "foot_l": 0.003,
+    "foot_r": 0.254
+   },
+   "intersections": {
+    "chest / pauldron_l": {
+     "triangles": 450,
+     "center_cm": [
+      15.123,
+      0.342,
+      148.14
+     ],
+     "region_cm": [
+      3.505,
+      15.083,
+      3.253
+     ]
+    },
+    "chest / pauldron_r": {
+     "triangles": 496,
+     "center_cm": [
+      -17.136,
+      -0.052,
+      141.838
+     ],
+     "region_cm": [
+      6.481,
+      15.884,
+      16.167
+     ]
+    },
+    "helm / wrap": {
+     "triangles": 26,
+     "center_cm": [
+      0.774,
+      -12.308,
+      154.745
+     ],
+     "region_cm": [
+      3.411,
+      1.013,
+      0.692
+     ]
+    },
+    "pauldron_r / wrap": {
+     "triangles": 122,
+     "center_cm": [
+      -18.934,
+      2.91,
+      150.902
+     ],
+     "region_cm": [
+      1.289,
+      2.907,
+      0.544
+     ]
+    }
+   }
+  },
+  "2": {
+   "tested_pairs": 454,
+   "lowest_z_cm": {
+    "knee_l": 27.99,
+    "knee_r": -5.521,
+    "foot_l": 1.746,
+    "foot_r": -3.047
+   },
+   "intersections": {
+    "chest / helm": {
+     "triangles": 1200,
+     "center_cm": [
+      -8.717,
+      40.866,
+      58.696
+     ],
+     "region_cm": [
+      11.923,
+      12.783,
+      12.592
+     ]
+    },
+    "chest / pauldron_l": {
+     "triangles": 1312,
+     "center_cm": [
+      5.866,
+      36.852,
+      59.659
+     ],
+     "region_cm": [
+      8.887,
+      12.633,
+      10.412
+     ]
+    },
+    "chest / pauldron_r": {
+     "triangles": 16,
+     "center_cm": [
+      -7.835,
+      64.37,
+      46.983
+     ],
+     "region_cm": [
+      0.802,
+      0.788,
+      0.792
+     ]
+    },
+    "gorget / helm": {
+     "triangles": 1112,
+     "center_cm": [
+      -9.033,
+      40.101,
+      59.351
+     ],
+     "region_cm": [
+      12.618,
+      12.697,
+      12.787
+     ]
+    },
+    "helm / wrap": {
+     "triangles": 1446,
+     "center_cm": [
+      -10.184,
+      43.117,
+      60.595
+     ],
+     "region_cm": [
+      14.945,
+      17.499,
+      13.166
+     ]
+    },
+    "pauldron_r / wrap": {
+     "triangles": 492,
+     "center_cm": [
+      -12.953,
+      61.551,
+      47.08
+     ],
+     "region_cm": [
+      11.758,
+      10.096,
+      2.549
+     ]
+    },
+    "shin_r / thigh_strap_r": {
+     "triangles": 102,
+     "center_cm": [
+      -20.742,
+      4.776,
+      4.007
+     ],
+     "region_cm": [
+      3.33,
+      3.668,
+      11.803
+     ]
+    },
+    "shin_strap_r / thigh_strap_r": {
+     "triangles": 84,
+     "center_cm": [
+      -20.752,
+      5.103,
+      4.171
+     ],
+     "region_cm": [
+      2.721,
+      3.281,
+      12.338
+     ]
+    }
+   }
+  },
+  "3": {
+   "tested_pairs": 454,
+   "lowest_z_cm": {
+    "knee_l": 74.198,
+    "knee_r": 42.052,
+    "foot_l": 37.202,
+    "foot_r": 39.474
+   },
+   "intersections": {
+    "chest / pauldron_l": {
+     "triangles": 736,
+     "center_cm": [
+      -8.834,
+      -15.364,
+      137.43
+     ],
+     "region_cm": [
+      8.812,
+      6.626,
+      6.012
+     ]
+    },
+    "chest / pauldron_r": {
+     "triangles": 282,
+     "center_cm": [
+      -45.704,
+      -6.673,
+      128.478
+     ],
+     "region_cm": [
+      1.308,
+      6.727,
+      2.487
+     ]
+    },
+    "pauldron_r / wrap": {
+     "triangles": 660,
+     "center_cm": [
+      -48.035,
+      -6.721,
+      126.579
+     ],
+     "region_cm": [
+      2.092,
+      10.843,
+      5.842
+     ]
+    }
+   }
+  },
+  "4": {
+   "tested_pairs": 497,
+   "lowest_z_cm": {
+    "knee_l": 48.962,
+    "knee_r": 42.674,
+    "foot_l": 7.22,
+    "foot_r": 6.322,
+    "Greatsword": 177.347
+   },
+   "intersections": {
+    "helm / wrap": {
+     "triangles": 178,
+     "center_cm": [
+      -0.53,
+      -8.947,
+      154.992
+     ],
+     "region_cm": [
+      9.948,
+      2.989,
+      1.701
+     ]
+    }
+   }
+  },
+  "5": {
+   "tested_pairs": 454,
+   "lowest_z_cm": {
+    "knee_l": 42.781,
+    "knee_r": 14.528,
+    "foot_l": 3.152,
+    "foot_r": -4.775
+   },
+   "intersections": {
+    "chest / pauldron_l": {
+     "triangles": 706,
+     "center_cm": [
+      15.595,
+      -4.095,
+      86.11
+     ],
+     "region_cm": [
+      6.537,
+      13.271,
+      20.083
+     ]
+    },
+    "chest / pauldron_r": {
+     "triangles": 1123,
+     "center_cm": [
+      -13.073,
+      8.702,
+      90.111
+     ],
+     "region_cm": [
+      10.961,
+      12.106,
+      18.657
+     ]
+    },
+    "shin_l / thigh_strap_l": {
+     "triangles": 128,
+     "center_cm": [
+      19.245,
+      -17.414,
+      40.476
+     ],
+     "region_cm": [
+      8.018,
+      2.437,
+      2.075
+     ]
+    },
+    "shin_r / thigh_strap_r": {
+     "triangles": 115,
+     "center_cm": [
+      -21.546,
+      -1.718,
+      25.88
+     ],
+     "region_cm": [
+      11.36,
+      5.546,
+      5.702
+     ]
+    },
+    "shin_strap_l / thigh_strap_l": {
+     "triangles": 70,
+     "center_cm": [
+      19.147,
+      -17.233,
+      40.095
+     ],
+     "region_cm": [
+      7.603,
+      2.075,
+      1.199
+     ]
+    },
+    "shin_strap_r / thigh_strap_r": {
+     "triangles": 72,
+     "center_cm": [
+      -21.508,
+      -1.576,
+      25.928
+     ],
+     "region_cm": [
+      11.435,
+      5.23,
+      5.797
+     ]
+    }
+   }
+  },
+  "6": {
+   "tested_pairs": 454,
+   "lowest_z_cm": {
+    "knee_l": 3.495,
+    "knee_r": 19.125,
+    "foot_l": -10.026,
+    "foot_r": 11.013
+   },
+   "intersections": {
+    "chest / pauldron_l": {
+     "triangles": 336,
+     "center_cm": [
+      14.095,
+      -43.699,
+      76.385
+     ],
+     "region_cm": [
+      6.432,
+      5.554,
+      12.291
+     ]
+    },
+    "helm / wrap": {
+     "triangles": 142,
+     "center_cm": [
+      0.259,
+      -44.983,
+      88.329
+     ],
+     "region_cm": [
+      8.678,
+      2.201,
+      1.907
+     ]
+    },
+    "pauldron_l / wrap": {
+     "triangles": 445,
+     "center_cm": [
+      13.565,
+      -46.874,
+      70.96
+     ],
+     "region_cm": [
+      3.483,
+      2.305,
+      7.722
+     ]
+    },
+    "pauldron_r / wrap": {
+     "triangles": 394,
+     "center_cm": [
+      -15.574,
+      -39.651,
+      76.088
+     ],
+     "region_cm": [
+      5.742,
+      6.015,
+      11.732
+     ]
+    },
+    "shin_l / thigh_strap_l": {
+     "triangles": 22,
+     "center_cm": [
+      9.87,
+      0.845,
+      22.263
+     ],
+     "region_cm": [
+      3.686,
+      1.884,
+      1.114
+     ]
+    },
+    "shin_r / thigh_strap_r": {
+     "triangles": 217,
+     "center_cm": [
+      -14.106,
+      -1.679,
+      35.576
+     ],
+     "region_cm": [
+      14.463,
+      12.393,
+      7.685
+     ]
+    },
+    "shin_strap_r / thigh_strap_r": {
+     "triangles": 69,
+     "center_cm": [
+      -14.701,
+      -6.415,
+      34.746
+     ],
+     "region_cm": [
+      13.272,
+      3.977,
+      5.894
+     ]
+    }
+   }
+  },
+  "7": {
+   "tested_pairs": 423,
+   "lowest_z_cm": {
+    "knee_l": 48.469,
+    "knee_r": 41.857,
+    "foot_l": 7.188,
+    "foot_r": 7.667
+   },
+   "intersections": {
+    "chest / pauldron_l": {
+     "triangles": 312,
+     "center_cm": [
+      12.642,
+      -15.442,
+      149.162
+     ],
+     "region_cm": [
+      4.137,
+      5.949,
+      3.677
+     ]
+    },
+    "chest / pauldron_r": {
+     "triangles": 540,
+     "center_cm": [
+      -14.396,
+      0.455,
+      147.123
+     ],
+     "region_cm": [
+      9.836,
+      12.3,
+      8.094
+     ]
+    },
+    "pauldron_l / wrap": {
+     "triangles": 30,
+     "center_cm": [
+      12.152,
+      -18.567,
+      150.231
+     ],
+     "region_cm": [
+      0.543,
+      1.509,
+      0.751
+     ]
+    },
+    "pauldron_r / wrap": {
+     "triangles": 310,
+     "center_cm": [
+      -16.545,
+      3.751,
+      151.402
+     ],
+     "region_cm": [
+      5.599,
+      6.568,
+      0.949
+     ]
+    }
+   }
+  },
+  "8": {
+   "tested_pairs": 497,
+   "lowest_z_cm": {
+    "knee_l": 44.034,
+    "knee_r": 41.948,
+    "foot_l": 1.84,
+    "foot_r": 1.586,
+    "Greatsword": 114.318
+   },
+   "intersections": {
+    "chest / pauldron_l": {
+     "triangles": 1406,
+     "center_cm": [
+      17.696,
+      -8.149,
+      138.192
+     ],
+     "region_cm": [
+      3.969,
+      10.235,
+      19.819
+     ]
+    },
+    "chest / pauldron_r": {
+     "triangles": 1367,
+     "center_cm": [
+      -16.247,
+      4.083,
+      142.813
+     ],
+     "region_cm": [
+      6.504,
+      7.92,
+      15.086
+     ]
+    },
+    "cover_l / sash": {
+     "triangles": 498,
+     "center_cm": [
+      -7.532,
+      -18.369,
+      126.293
+     ],
+     "region_cm": [
+      13.139,
+      8.62,
+      9.481
+     ]
+    },
+    "gauntlet_l / sash": {
+     "triangles": 372,
+     "center_cm": [
+      -16.756,
+      -12.171,
+      119.082
+     ],
+     "region_cm": [
+      2.121,
+      2.863,
+      5.37
+     ]
+    },
+    "helm / wrap": {
+     "triangles": 22,
+     "center_cm": [
+      0.881,
+      -11.308,
+      154.948
+     ],
+     "region_cm": [
+      2.96,
+      1.074,
+      0.677
+     ]
+    },
+    "pauldron_l / wrap": {
+     "triangles": 220,
+     "center_cm": [
+      11.183,
+      -12.067,
+      152.008
+     ],
+     "region_cm": [
+      3.045,
+      1.977,
+      0.855
+     ]
+    },
+    "pauldron_r / wrap": {
+     "triangles": 202,
+     "center_cm": [
+      -16.318,
+      7.939,
+      150.616
+     ],
+     "region_cm": [
+      3.129,
+      4.19,
+      0.916
+     ]
+    }
+   }
+  },
+  "9": {
+   "tested_pairs": 454,
+   "lowest_z_cm": {
+    "knee_l": 42.045,
+    "knee_r": 42.045,
+    "foot_l": 0.02,
+    "foot_r": 0.02
+   },
+   "intersections": {
+    "chest / pauldron_l": {
+     "triangles": 558,
+     "center_cm": [
+      14.868,
+      1.213,
+      148.158
+     ],
+     "region_cm": [
+      4.017,
+      16.784,
+      4.077
+     ]
+    },
+    "chest / pauldron_r": {
+     "triangles": 526,
+     "center_cm": [
+      -14.966,
+      1.264,
+      148.135
+     ],
+     "region_cm": [
+      4.212,
+      16.886,
+      4.031
+     ]
+    },
+    "favour_r / tasset_r": {
+     "triangles": 18,
+     "center_cm": [
+      -17.794,
+      -12.78,
+      85.731
+     ],
+     "region_cm": [
+      0.644,
+      0.519,
+      1.566
+     ]
+    },
+    "helm / wrap": {
+     "triangles": 8,
+     "center_cm": [
+      1.48,
+      -11.287,
+      154.981
+     ],
+     "region_cm": [
+      1.083,
+      0.872,
+      0.562
+     ]
+    },
+    "pauldron_r / wrap": {
+     "triangles": 328,
+     "center_cm": [
+      -18.834,
+      2.831,
+      150.91
+     ],
+     "region_cm": [
+      1.324,
+      5.15,
+      0.949
+     ]
+    }
+   }
+  },
+  "10": {
+   "tested_pairs": 454,
+   "lowest_z_cm": {
+    "knee_l": 27.99,
+    "knee_r": -5.521,
+    "foot_l": 1.746,
+    "foot_r": -3.047
+   },
+   "intersections": {
+    "chest / pauldron_l": {
+     "triangles": 1312,
+     "center_cm": [
+      5.866,
+      36.852,
+      59.659
+     ],
+     "region_cm": [
+      8.887,
+      12.633,
+      10.412
+     ]
+    },
+    "chest / pauldron_r": {
+     "triangles": 16,
+     "center_cm": [
+      -7.835,
+      64.37,
+      46.983
+     ],
+     "region_cm": [
+      0.802,
+      0.788,
+      0.792
+     ]
+    },
+    "helm / wrap": {
+     "triangles": 128,
+     "center_cm": [
+      -14.14,
+      47.916,
+      59.316
+     ],
+     "region_cm": [
+      9.39,
+      6.544,
+      9.669
+     ]
+    },
+    "pauldron_r / wrap": {
+     "triangles": 492,
+     "center_cm": [
+      -12.953,
+      61.551,
+      47.08
+     ],
+     "region_cm": [
+      11.758,
+      10.096,
+      2.549
+     ]
+    },
+    "shin_r / thigh_strap_r": {
+     "triangles": 102,
+     "center_cm": [
+      -20.742,
+      4.776,
+      4.007
+     ],
+     "region_cm": [
+      3.33,
+      3.668,
+      11.803
+     ]
+    },
+    "shin_strap_r / thigh_strap_r": {
+     "triangles": 84,
+     "center_cm": [
+      -20.752,
+      5.103,
+      4.171
+     ],
+     "region_cm": [
+      2.721,
+      3.281,
+      12.338
+     ]
+    }
+   }
+  },
+  "11": {
+   "tested_pairs": 497,
+   "lowest_z_cm": {
+    "knee_l": 42.815,
+    "knee_r": -0.0,
+    "foot_l": -0.0,
+    "foot_r": 0.0,
+    "Greatsword": -0.0
+   },
+   "intersections": {
+    "chest / pauldron_l": {
+     "triangles": 418,
+     "center_cm": [
+      15.021,
+      -5.865,
+      108.152
+     ],
+     "region_cm": [
+      2.263,
+      15.024,
+      3.266
+     ]
+    },
+    "chest / pauldron_r": {
+     "triangles": 590,
+     "center_cm": [
+      -14.672,
+      -8.701,
+      107.481
+     ],
+     "region_cm": [
+      4.995,
+      15.684,
+      4.588
+     ]
+    },
+    "helm / wrap": {
+     "triangles": 468,
+     "center_cm": [
+      -1.437,
+      -19.494,
+      108.856
+     ],
+     "region_cm": [
+      11.893,
+      5.893,
+      7.506
+     ]
+    },
+    "pauldron_l / wrap": {
+     "triangles": 71,
+     "center_cm": [
+      17.109,
+      -13.119,
+      108.66
+     ],
+     "region_cm": [
+      0.522,
+      1.059,
+      1.002
+     ]
+    },
+    "pauldron_r / wrap": {
+     "triangles": 816,
+     "center_cm": [
+      -16.552,
+      -12.028,
+      107.764
+     ],
+     "region_cm": [
+      5.806,
+      14.464,
+      6.856
+     ]
+    }
+   }
+  },
+  "12": {
+   "tested_pairs": 454,
+   "lowest_z_cm": {
+    "knee_l": 71.78,
+    "knee_r": 37.655,
+    "foot_l": 23.239,
+    "foot_r": 0.0
+   },
+   "intersections": {
+    "chest / pauldron_l": {
+     "triangles": 551,
+     "center_cm": [
+      14.265,
+      -12.376,
+      138.187
+     ],
+     "region_cm": [
+      8.793,
+      9.435,
+      11.51
+     ]
+    },
+    "chest / pauldron_r": {
+     "triangles": 352,
+     "center_cm": [
+      -12.794,
+      -26.62,
+      136.852
+     ],
+     "region_cm": [
+      4.312,
+      5.235,
+      5.224
+     ]
+    },
+    "pauldron_r / wrap": {
+     "triangles": 626,
+     "center_cm": [
+      -14.461,
+      -28.232,
+      136.3
+     ],
+     "region_cm": [
+      6.688,
+      7.883,
+      8.41
+     ]
+    }
+   }
+  },
+  "13": {
+   "tested_pairs": 497,
+   "lowest_z_cm": {
+    "knee_l": 28.136,
+    "knee_r": 41.419,
+    "foot_l": 0.0,
+    "foot_r": 0.0,
+    "Greatsword": 86.824
+   },
+   "intersections": {
+    "chest / pauldron_l": {
+     "triangles": 198,
+     "center_cm": [
+      10.853,
+      -10.626,
+      128.242
+     ],
+     "region_cm": [
+      1.999,
+      2.287,
+      2.133
+     ]
+    },
+    "chest / pauldron_r": {
+     "triangles": 134,
+     "center_cm": [
+      -21.697,
+      3.346,
+      109.032
+     ],
+     "region_cm": [
+      1.399,
+      0.798,
+      3.066
+     ]
+    },
+    "pauldron_l / wrap": {
+     "triangles": 368,
+     "center_cm": [
+      3.708,
+      -20.08,
+      129.197
+     ],
+     "region_cm": [
+      4.0,
+      3.434,
+      2.902
+     ]
+    },
+    "pauldron_r / wrap": {
+     "triangles": 123,
+     "center_cm": [
+      -21.312,
+      -2.902,
+      128.252
+     ],
+     "region_cm": [
+      1.318,
+      2.322,
+      0.619
+     ]
+    }
+   }
+  },
+  "14": {
+   "tested_pairs": 540,
+   "lowest_z_cm": {
+    "knee_l": 42.276,
+    "knee_r": 39.757,
+    "foot_l": 0.0,
+    "foot_r": 0.0,
+    "ShotoSheath": 84.071,
+    "Shoto": 85.871
+   },
+   "intersections": {
+    "chest / pauldron_l": {
+     "triangles": 621,
+     "center_cm": [
+      11.011,
+      7.4,
+      144.949
+     ],
+     "region_cm": [
+      10.353,
+      12.646,
+      4.944
+     ]
+    },
+    "chest / pauldron_r": {
+     "triangles": 550,
+     "center_cm": [
+      -14.776,
+      -8.194,
+      143.679
+     ],
+     "region_cm": [
+      6.107,
+      14.22,
+      9.183
+     ]
+    },
+    "helm / wrap": {
+     "triangles": 28,
+     "center_cm": [
+      8.739,
+      -6.483,
+      151.676
+     ],
+     "region_cm": [
+      2.602,
+      3.544,
+      0.33
+     ]
+    },
+    "pauldron_r / wrap": {
+     "triangles": 610,
+     "center_cm": [
+      -18.936,
+      -6.667,
+      148.0
+     ],
+     "region_cm": [
+      3.544,
+      11.56,
+      1.922
+     ]
+    }
+   }
+  },
+  "15": {
+   "tested_pairs": 454,
+   "lowest_z_cm": {
+    "knee_l": 41.345,
+    "knee_r": 42.05,
+    "foot_l": 0.0,
+    "foot_r": 0.0
+   },
+   "intersections": {
+    "chest / pauldron_l": {
+     "triangles": 640,
+     "center_cm": [
+      14.289,
+      3.507,
+      147.167
+     ],
+     "region_cm": [
+      5.78,
+      15.125,
+      4.157
+     ]
+    },
+    "chest / pauldron_r": {
+     "triangles": 504,
+     "center_cm": [
+      -14.56,
+      -3.249,
+      146.893
+     ],
+     "region_cm": [
+      7.589,
+      13.875,
+      5.959
+     ]
+    },
+    "helm / wrap": {
+     "triangles": 828,
+     "center_cm": [
+      0.62,
+      -11.767,
+      150.656
+     ],
+     "region_cm": [
+      12.924,
+      6.611,
+      6.995
+     ]
+    },
+    "pauldron_r / wrap": {
+     "triangles": 713,
+     "center_cm": [
+      -15.61,
+      -8.826,
+      148.212
+     ],
+     "region_cm": [
+      7.079,
+      10.101,
+      5.13
+     ]
+    }
+   }
+  },
+  "16": {
+   "tested_pairs": 454,
+   "lowest_z_cm": {
+    "knee_l": 54.899,
+    "knee_r": 97.937,
+    "foot_l": 29.187,
+    "foot_r": 97.575
+   },
+   "intersections": {
+    "chest / pauldron_l": {
+     "triangles": 448,
+     "center_cm": [
+      21.91,
+      16.187,
+      136.358
+     ],
+     "region_cm": [
+      2.247,
+      14.932,
+      4.48
+     ]
+    },
+    "chest / pauldron_r": {
+     "triangles": 428,
+     "center_cm": [
+      -9.63,
+      20.458,
+      145.596
+     ],
+     "region_cm": [
+      5.222,
+      9.897,
+      4.314
+     ]
+    },
+    "helm / wrap": {
+     "triangles": 770,
+     "center_cm": [
+      7.62,
+      9.341,
+      149.65
+     ],
+     "region_cm": [
+      12.597,
+      7.551,
+      5.98
+     ]
+    },
+    "pauldron_r / wrap": {
+     "triangles": 820,
+     "center_cm": [
+      -10.956,
+      23.592,
+      145.375
+     ],
+     "region_cm": [
+      3.635,
+      14.33,
+      6.854
+     ]
+    }
+   }
+  }
+ },
+ "rigid_motion": {
+  "Slide": {
+   "samples": 9,
+   "counts": {
+    "chest / helm": 9,
+    "chest / pauldron_l": 9,
+    "chest / pauldron_r": 8,
+    "gorget / helm": 9,
+    "shin_r / thigh_strap_r": 9,
+    "shin_strap_r / thigh_strap_r": 9
+   },
+   "at_seconds": {
+    "0.0": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "1.25": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "2.5": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "3.75": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "5.0": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "6.25": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "7.5": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "8.75": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "10.0": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ]
+   }
+  },
+  "Slide lift": {
+   "samples": 9,
+   "counts": {
+    "chest / pauldron_l": 9,
+    "chest / pauldron_r": 8,
+    "shin_r / thigh_strap_r": 9,
+    "shin_strap_r / thigh_strap_r": 9
+   },
+   "at_seconds": {
+    "0.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "1.25": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "2.5": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "3.75": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "5.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "6.25": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "7.5": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "8.75": [
+     "chest / pauldron_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "10.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ]
+   }
+  },
+  "Crouch": {
+   "samples": 5,
+   "counts": {
+    "chest / pauldron_l": 5,
+    "chest / pauldron_r": 5,
+    "shin_l / thigh_strap_l": 5,
+    "shin_r / thigh_strap_r": 5,
+    "shin_strap_l / thigh_strap_l": 5,
+    "shin_strap_r / thigh_strap_r": 5
+   },
+   "at_seconds": {
+    "0.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "2.5": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "5.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "7.5": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "10.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ]
+   }
+  },
+  "Mantle": {
+   "samples": 25,
+   "counts": {
+    "chest / pauldron_l": 24,
+    "chest / pauldron_r": 22,
+    "shin_r / thigh_strap_r": 4,
+    "shin_strap_r / thigh_strap_r": 4,
+    "shin_l / thigh_strap_l": 5,
+    "shin_strap_l / thigh_strap_l": 4,
+    "belt / tasset_l": 4,
+    "belt / tasset_r": 1,
+    "belt / thigh_r": 1,
+    "chest / tasset_l": 2,
+    "chest / tasset_r": 1,
+    "chest / thigh_r": 1,
+    "chest / thigh_strap_r": 1,
+    "fauld / tasset_l": 2,
+    "fauld / tasset_r": 2,
+    "fauld / thigh_r": 1,
+    "fauld / thigh_strap_r": 1,
+    "thigh_r / thigh_strap_l": 1
+   },
+   "at_seconds": {
+    "0.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "0.09306": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "0.18611": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "0.27917": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "0.37222": [
+     "belt / tasset_l",
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "0.46528": [],
+    "0.55833": [
+     "chest / pauldron_l"
+    ],
+    "0.65139": [
+     "chest / pauldron_l",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "0.74444": [
+     "belt / tasset_l",
+     "belt / tasset_r",
+     "belt / thigh_r",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / tasset_l",
+     "chest / tasset_r",
+     "chest / thigh_r",
+     "chest / thigh_strap_r",
+     "fauld / tasset_l",
+     "fauld / tasset_r",
+     "fauld / thigh_r",
+     "fauld / thigh_strap_r",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "0.8375": [
+     "belt / tasset_l",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / tasset_l",
+     "fauld / tasset_l",
+     "fauld / tasset_r"
+    ],
+    "0.93056": [
+     "belt / tasset_l",
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.02361": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.11667": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.20972": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.30278": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "1.39583": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.48889": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.58194": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "1.675": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.76806": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.86111": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.95417": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "2.04722": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "2.14028": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "2.23333": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r",
+     "thigh_r / thigh_strap_l"
+    ]
+   }
+  }
+ },
+ "stock_grapple": {
+  "stock": {
+   "housing": [
+    "Manny",
+    "elbow_l",
+    "leather_l"
+   ],
+   "barrel_and_tip": [
+    "Manny",
+    "glove_l",
+    "gauntlet_l",
+    "digit_l",
+    "leather_l"
+   ],
+   "bands": [
+    "Manny",
+    "elbow_l",
+    "leather_l"
+   ],
+   "spools": [
+    "Manny",
+    "leather_l"
+   ]
+  },
+  "first_rigid_clear_sample_local_z_cm": 4.75,
+  "raised": {
+   "housing": [],
+   "barrel_and_tip": [],
+   "bands": [
+    "Manny",
+    "elbow_l",
+    "leather_l"
+   ],
+   "spools": []
+  }
+ },
+ "notes": "Sampled mesh crossings in centimetres. Overlaps at plate seams and soft layers are included. No real-time collision or GPU benchmark."
+}

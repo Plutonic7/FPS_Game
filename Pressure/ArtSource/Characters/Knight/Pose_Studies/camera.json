@@ -1,0 +1,86 @@
+{
+ "11": {
+  "view": "vigil",
+  "yaw": 24,
+  "pitch": 5,
+  "width": 1540,
+  "height": 1760,
+  "lens_mm": 72,
+  "distance_m": 3.289769743919373,
+  "min_z_cm": [
+   -0.0,
+   -0.0,
+   -0.0
+  ]
+ },
+ "12": {
+  "view": "sprint",
+  "yaw": 60,
+  "pitch": 1,
+  "width": 1600,
+  "height": 1760,
+  "lens_mm": 61,
+  "distance_m": 2.8951649110485804,
+  "min_z_cm": [
+   0.0001,
+   0.0001,
+   0.0001
+  ]
+ },
+ "13": {
+  "view": "crosscut",
+  "yaw": 12,
+  "pitch": 9,
+  "width": 2112,
+  "height": 1376,
+  "lens_mm": 58,
+  "distance_m": 4.582230052740999,
+  "min_z_cm": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ "14": {
+  "view": "watch",
+  "yaw": 153,
+  "pitch": 4,
+  "width": 1380,
+  "height": 1820,
+  "lens_mm": 76,
+  "distance_m": 3.231674764990807,
+  "min_z_cm": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ "15": {
+  "view": "oath",
+  "yaw": -20,
+  "pitch": 3,
+  "width": 1360,
+  "height": 1820,
+  "lens_mm": 80,
+  "distance_m": 3.5258549482394494,
+  "min_z_cm": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ "16": {
+  "view": "kick",
+  "yaw": 42,
+  "pitch": -1,
+  "width": 1860,
+  "height": 1632,
+  "lens_mm": 54,
+  "distance_m": 3.451181748104417,
+  "min_z_cm": [
+   29.1867,
+   29.1867,
+   29.1867
+  ]
+ }
+}
