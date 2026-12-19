@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Pressure — Knight studies · Stage 01</title>
+<style>
+:root{--ink:#212623;--sub:#515955;--line:#c3c4bb;--paper:#f5f3ed;--green:#245449;--face:Georgia,"Times New Roman",serif;--mono:"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 "Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.25em}
+button,summary{cursor:pointer}
+button{font:inherit;color:inherit;border:0;background:none}
+a:hover,button:hover,summary:hover{color:var(--green)}
+:focus-visible{outline:3px solid #9c622a;outline-offset:4px}
+[hidden]{display:none!important}
+.wrap{width:93%;max-width:1420px;margin:auto}
+.mast,.head,.tools,.bar,.caption,.decision,.tag,.row,.bottom,.popbar{display:flex;align-items:center}
+.mast,.head,.bottom,.popbar{justify-content:space-between}
+.mast{min-height:53px;gap:15px;border-bottom:1px solid #777e77}
+.mark{display:flex;align-items:center;gap:10px;font:700 16px/1 "Bahnschrift",Arial,sans-serif;letter-spacing:.19em}
+.mark svg{width:18px;height:28px}
+.mast nav,.footerLinks{display:flex;align-items:center;gap:clamp(12px,2vw,30px);font-size:13px;font-weight:600}
+.mast nav a{text-decoration:none}
+.mast nav a:hover{text-decoration:underline}
+.head{padding:19px 0 18px;gap:15px}
+h1,h2,h3,h4,p{margin:0}
+h1,h2,h3{font-family:var(--face);line-height:1.05;font-weight:400;letter-spacing:-.034em}
+h1{font-size:clamp(36px,4vw,60px)}
+.mark small,.meta,.tag,.choice,.index{font:600 11px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.115em}
+.mark small{border-left:1px solid var(--line);padding-left:14px;margin-left:4px;letter-spacing:.08em;color:var(--sub)}
+.tools{border:1px solid var(--line);border-radius:6px;padding:3px;gap:2px}
+.tools button,.bar button{font-size:14px;font-weight:600;white-space:nowrap;padding:8px 15px;border-radius:4px;line-height:1.2}
+.tools button[aria-pressed=true]{background:var(--ink);color:white}
+.bar{gap:4px;flex-wrap:wrap;border-top:1px solid var(--line);padding:9px 0 14px}
+.bar button{padding:7px 12px;font-weight:500}
+.bar button:hover{background:#e5e7df}
+.bar button[aria-pressed=true]{color:var(--green);box-shadow:inset 0 -2px var(--green);background:#e1e8e0;border-radius:2px}
+.bar a{margin-left:auto;font-size:13px;padding-right:4px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,1.2vw,22px)}
+#portraits{max-width:min(100%,132vh);margin:auto}
+#portraits.wide,#portraits.far{max-width:100%}
+.study{min-width:0}
+.A{--tone:#883f34}
+.B{--tone:#28584d}
+.C{--tone:#425682}
+.frame{display:block;position:relative;overflow:hidden;background:#b9b7b4;cursor:zoom-in}
+.frame img{width:100%;height:auto;display:block}
+.far .frame img{height:clamp(220px,31svh,335px);width:100%;object-fit:none;object-position:center center}
+.expand{position:absolute;right:10px;top:10px;background:#fffef9dc;color:var(--ink);border-radius:30px;width:26px;height:26px;display:grid;place-items:center;font-size:16px;opacity:.77}
+.frame:hover .expand{opacity:1}
+.caption{padding:12px 0;gap:11px;min-height:76px;border-bottom:1px solid var(--line)}
+.letter{display:grid;place-items:center;width:31px;height:35px;flex-shrink:0;color:white;background:var(--tone);font:18px/1 var(--face);clip-path:polygon(0 0,100% 0,100% 78%,50% 100%,0 78%);padding-bottom:4px}
+.caption h2{font-size:clamp(19px,1.85vw,30px);line-height:1.1;text-wrap:balance}
+.caption small{display:block;margin-top:2px;color:var(--sub);font-size:13px}
+.choice{margin-left:auto;color:var(--green);padding:3px 7px;border:1px solid #8daa98;border-radius:3px;letter-spacing:.04em}
+#viewNote{color:var(--sub);margin:14px auto 0;font-size:14px;text-align:center;text-wrap:balance}
+.decision{align-items:flex-start;gap:4%;padding:30px 3.5%;background:#203f38;color:#fffcf3;margin-top:29px}
+.decision>div{flex:0 0 31%}
+.decision h2{font-size:clamp(26px,2.35vw,38px);margin-top:6px}
+.decision .meta{color:#d0dacc}
+.decision p{line-height:1.63;max-width:77ch}
+.section{padding:50px 0 0;scroll-margin:16px}
+.row{gap:18px;border-bottom:1px solid #747c73;padding-bottom:15px;margin-bottom:22px}
+.index{align-self:flex-end;margin-bottom:4px;color:var(--sub)}
+.row h2{font-size:clamp(30px,3vw,46px)}
+.story{padding-inline-end:5%;border-right:1px solid var(--line)}
+.story:last-child{border-right:0;padding-right:0}
+.tag{color:var(--tone);gap:9px}
+.tag .letter{width:25px;height:29px;font-size:15px}
+h3{font-size:clamp(25px,2.1vw,34px);margin:20px 0 15px}
+.history{font:italic clamp(19px,1.45vw,23px)/1.42 var(--face);color:#373b35;min-height:7.15em}
+.story dl{margin-top:15px}
+dl{margin:0 0 14px}
+dt{font-size:14px;font-weight:650;letter-spacing:.006em}
+dd{margin:4px 0 16px;color:#414943;font-size:15px}
+details{border-top:1px solid var(--line)}
+summary{font-weight:600;padding:13px 0;list-style:none;display:flex;justify-content:space-between;gap:12px;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary::after{content:'+';color:var(--sub);font:22px/1 var(--mono)}
+details[open]>summary::after{content:'−'}
+.compact{margin:25px 0 0;border-bottom:1px solid var(--line)}
+.compact dl>div,.notes dl>div{display:grid;grid-template-columns:clamp(140px,17%,235px) 1fr;gap:18px}
+.compact dd,.notes dd{max-width:96ch;margin-top:0}
+.prose{max-width:99ch;margin:12px 0 18px;line-height:1.64}
+.footnote{color:var(--sub);font-size:14px;max-width:110ch;margin:15px 0 19px}
+.scroll{overflow:auto;margin:18px 0 22px}
+table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.5;text-align:left}
+th{font-weight:600;background:#e0e2d9;font-size:13px}
+td,th{border-bottom:1px solid var(--line);padding:12px 16px;vertical-align:top}
+td:first-child{font-weight:600}
+.metrics{min-width:630px;font-variant-numeric:tabular-nums}
+.metrics td:not(:first-child){white-space:nowrap}
+.contacts{table-layout:fixed;min-width:830px}
+.contacts :is(td,th):first-child{width:15%}
+.contacts td:nth-child(3){background:#e8ede5}
+.notes{padding:8px 0}
+.bottom{margin-top:44px;padding:24px 0 36px;border-top:1px solid #777e77;gap:15px;flex-wrap:wrap}
+dialog{padding:0;border:0;background:#151818;color:white;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;overflow:hidden}
+dialog::backdrop{background:#151818}
+.popbar{gap:10px;padding:8px 16px;background:#191f1d;min-height:58px}
+.popbar button,.popbar a{font-size:14px;color:#fafaf5;padding:5px 9px;white-space:nowrap}
+#popTitle{font:21px/1.25 var(--face);margin-right:auto}
+#stage{height:calc(100% - 60px);display:flex;overflow:auto}
+#stage img{display:block;max-height:100%;max-width:100%;margin:auto;cursor:zoom-in}
+#stage.native img{max-height:none;max-width:none;cursor:zoom-out}
+body:has(dialog[open]){overflow:hidden}
+@media(max-height:790px) and (min-width:901px){.mast{min-height:42px}.head{padding:11px 0}.head h1{font-size:38px}.bar{padding:6px 0 10px}.caption{min-height:68px;padding:8px 0}.caption h2{font-size:22px}#portraits:not(.far):not(.wide){max-width:128vh}}
+@media(max-width:920px){.wrap{width:95%}.caption{gap:6px}.caption .letter{width:24px;height:28px;font-size:15px}.choice{display:none}.caption small{font-size:12px}.caption h2{font-size:19px}.tools button{padding:8px 11px}.decision{gap:18px}.story{padding-right:12px}.history{min-height:0}}
+@media(max-width:700px){
+ .wrap{width:92%}.mast{min-height:49px}.mark small,.mast nav a:nth-child(2){display:none}.mast nav{font-size:12px}.mark{font-size:14px}.head{display:block;padding:16px 0 10px}
+ .tools{margin-top:15px}.tools button{flex:1;font-size:13px;padding:7px 8px}.bar{gap:2px;border-top:0;padding-top:0}.bar button{font-size:13px;padding:7px 8px}.bar a{font-size:12px;padding:5px}
+ #portraits{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;scrollbar-width:thin;scroll-padding-left:0}.study{flex:0 0 83%;scroll-snap-align:start}.caption h2{font-size:23px}.caption .letter{width:28px;height:32px}.choice{display:inline}
+ .grid{display:block}.story{border:0;padding:0;margin-bottom:36px}.history{font-size:21px}.decision{display:block;padding:22px}.decision p{margin-top:14px;font-size:15px}.section{padding-top:36px}
+ .compact dl>div,.notes dl>div{display:block}.compact dd,.notes dd{margin-top:5px}.bottom{font-size:14px}.popbar{padding:5px;gap:1px}.popbar button,.popbar a{padding:6px 7px;font-size:12px}#popTitle{font-size:15px}
+}
+@media print{.mast nav,.tools,.bar,.expand,.bottom,dialog{display:none}body{background:white;font-size:11pt}.wrap{width:100%}.section{break-before:page}.decision{background:none;color:var(--ink);border:1px solid #333}.decision .meta{color:#333}.grid{display:grid}.scroll{overflow:visible}table,.contacts,.metrics{font-size:9pt;min-width:0}td,th{padding:4px}.history{min-height:0}tr,dl>div{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header id="top" class="mast">
+ <div class="mark"><svg viewBox="0 0 20 32" aria-hidden="true"><path fill="currentColor" d="M10 0l3 7-2 14 7-2v3l-7 2v4l2 2-3 2-3-2 2-2v-4l-7-2v-3l7 2L7 7z"/></svg>PRESSURE <small>Character art &nbsp; / &nbsp; Stage 01</small></div>
+ <nav><a href="#design">Designs</a><a href="#scale">Scale</a><a href="#fit">Clipping</a><a href="#file">Blender</a></nav>
+</header>
+<main>
+ <div class="head">
+  <h1>Knight studies</h1>
+  <div class="tools" role="group" aria-label="View group">
+   <button data-group="0" aria-pressed="true">Design</button>
+   <button data-group="1" aria-pressed="false">Movement</button>
+   <button data-group="2" aria-pressed="false">Fit</button>
+   <button data-group="3" aria-pressed="false">At 10 m</button>
+  </div>
+ </div>
+ <div class="bar" id="views" role="group" aria-label="Select a matching view"><a id="lineup" href="renders/lineup.png">Open full lineup ↗</a></div>
+ <section class="grid" id="portraits" aria-label="Compare all three knights"><article class="study A">
+        <a class="frame" data-study="A" href="renders/A_three_quarter.png"><img alt="The Bell Warden at three quarters" src="renders/A_three_quarter.png"><span class="expand" aria-hidden="true">↗</span></a>
+        <div class="caption"><span class="letter">A</span><div><h2>The Bell Warden</h2><small>One high shoulder</small></div></div>
+        </article><article class="study B">
+        <a class="frame" data-study="B" href="renders/B_three_quarter.png"><img alt="The Fordkeeper at three quarters" src="renders/B_three_quarter.png"><span class="expand" aria-hidden="true">↗</span></a>
+        <div class="caption"><span class="letter">B</span><div><h2>The Fordkeeper</h2><small>A turned steel brim</small></div><span class="choice">My pick</span></div>
+        </article><article class="study C">
+        <a class="frame" data-study="C" href="renders/C_three_quarter.png"><img alt="The Last Witness at three quarters" src="renders/C_three_quarter.png"><span class="expand" aria-hidden="true">↗</span></a>
+        <div class="caption"><span class="letter">C</span><div><h2>The Last Witness</h2><small>A split standing collar</small></div></div>
+        </article></section>
+ <p aria-live="polite" id="viewNote"></p>
+ <div class="decision">
+  <div><div class="meta">Recommendation</div><h2>B &nbsp; The Fordkeeper</h2></div>
+  <p>B has the clearest head shape at 10 m and the smallest peak distance from the mannequin. Its low shoulders leave the sword path open, and the shortened rear brim cleared the throat and chest across all 25 mantle samples. The first fit problem to address is the tucked slide.</p>
+ </div>
+ <section class="section" id="design">
+  <div class="row"><span class="index">01</span><h2>Who wore the armour</h2></div>
+  <div class="grid"><article class="story A">
+        <div class="tag"><span class="letter">A</span>Faded cochineal</div>
+        <h3>The Bell Warden</h3>
+        <p class="history">The Warden counted the dead at dusk with one stroke of the gate bell for each name. When the gate fell, he bound a strip of the broken rim to his left shoulder and went on counting.</p>
+        <dl><div><dt>At a distance</dt><dd>A clipped arc rises above the left shoulder. A pointed chin, long breast flutes and two uneven red tails draw the eye down the centre.</dd></div><div><dt>Main risk</dt><dd>The sword stop is easy to pick out from the front. Its outer edge sits well off the body, and the inner edge can catch the chest as the arm crosses it.</dd></div><div><dt>Wear</dt><dd>A notch runs into a split in the bell rim. Three staples bridge the crack, and lighter metal shows where a blade rode along the lip.</dd></div></dl>
+        <details><summary>Parts and materials</summary><dl><div><dt>Head</dt><dd>Blackened and blued steel close helm with a ridged crown, folded chin, pin hinges and a dark hood.</dd></div><div><dt>Shoulders</dt><dd>Three sliding plates on the left, two on the right. A cracked steel sword stop has a brass lip and copper repairs. Round plates cover the front of each arm opening.</dd></div><div><dt>Torso</dt><dd>Six chased ribs converge at the waist of the blackened breastplate. A low steel throat guard sits under a tight red wrap.</dd></div><div><dt>Below the belt</dt><dd>Three pointed plates hang over each thigh. Two unequal strips of red wool end above the knee bowls. The shin plates have raised flutes.</dd></div></dl></details>
+        <details><summary>References and changes</summary><dl><div><dt>01.03 · Knight class, DS3</dt><dd>Used its compact spacing between plates. Lengthened the central breast ridges and raised only the left shoulder.</dd></div><div><dt>02.01 / 03.12 · Black Knight studies, DS1</dt><dd>Used the sequence of wrist and finger overlaps. Gave each digit three small scales and left the palm flexible.</dd></div><div><dt>04.03 · Undead knight, DS1</dt><dd>Used the broken rhythm of the hem. Cut it into two short, independent strips with unequal wear.</dd></div><div><dt>06.02 · Dragon Tooth and stone shield, DS1</dt><dd>Used the idea of a visible field repair. Replaced the chain with three small staples on a split bell rim.</dd></div></dl></details>
+        </article><article class="story B">
+        <div class="tag"><span class="letter">B</span>River green</div>
+        <h3>The Fordkeeper</h3>
+        <p class="history">The Fordkeeper took a brass token from every passenger on the order’s ferry. When the abbey flooded, she gave the last boat to the people on the bank and pinned its final fare to her sash.</p>
+        <dl><div><dt>At a distance</dt><dd>The brim makes a horizontal line of shadow across the head. Four low shoulder plates on each side leave space around it, and a green diagonal crosses the rounded chest.</dd></div><div><dt>Main risk</dt><dd>When an arm rises beside the head, the brim passes close to the forearm. The turn over the sword hand and the shortened rear lip are the critical cuts to preserve.</dd></div><div><dt>Wear</dt><dd>A hard knock has turned down one corner of the brim. The opposite cheek and the left shin are stitched with copper where the plate split.</dd></div></dl>
+        <details><summary>Parts and materials</summary><dl><div><dt>Head</dt><dd>Blackened bowl, rolled steel brim with an asymmetric turn, dark face plate with offset air slots, three rubbed lines at the nape.</dd></div><div><dt>Shoulders</dt><dd>Four narrow steel overlaps per side with exposed rivets. A dull brass ferry token pins the sash high on the left.</dd></div><div><dt>Torso</dt><dd>Globose blackened breastplate with three sloping lower bands. A river-green wool scarf and woven sash cross the front.</dd></div><div><dt>Below the belt</dt><dd>Four short bands guard each thigh, with brass pins along the bottom. Two frayed green tabs hang at the hips and leave the spine clear.</dd></div></dl></details>
+        <details><summary>References and changes</summary><dl><div><dt>01.05 · Sir Vilhelm, DS3</dt><dd>Used the lean plate proportions. Lowered the shoulder stack and moved the drape to a diagonal across the chest.</dd></div><div><dt>03.06 · Horace the Hushed, DS3</dt><dd>Used the quiet face plane. Added an angled brim, a narrow through-slot and vents confined to one cheek.</dd></div><div><dt>02.07 · Main hero, back, DS2</dt><dd>Used the routing of load-bearing straps. Moved the coloured band to the front and reserved the lower back for the Shoto.</dd></div><div><dt>04.02 · Warrior class, DS3</dt><dd>Used the contrast of wraps against exposed mail. Restricted the cloth to river green and split it at both hips.</dd></div><div><dt>03.10 · Sunset helm variants, DS3</dt><dd>Used the flared edge around the brow. Turned the right side up over the sword and closed the lower face.</dd></div></dl></details>
+        </article><article class="story C">
+        <div class="tag"><span class="letter">C</span>Washed woad</div>
+        <h3>The Last Witness</h3>
+        <p class="history">The Witness carried sealed pardons from the court to the scaffold. When the order torched its own archive, they locked the last pardon behind their breastplate and broke the chain of office.</p>
+        <dl><div><dt>At a distance</dt><dd>Two standing leaves frame a flat-topped helm. The same tall shape repeats in the chest door, the squared thigh plates and the single blue panel at the belt.</dd></div><div><dt>Main risk</dt><dd>The collar occupies the space needed by the shoulders and the turning helm. It is the hardest of the three to carry through a mantle or high swing.</dd></div><div><dt>Wear</dt><dd>A rough copper repair interrupts one edge of the chest door. The chain ends in a worn seal, and the left shoulder stole has torn away at both ends.</dd></div></dl>
+        <details><summary>Parts and materials</summary><dl><div><dt>Head</dt><dd>Squared steel great helm with a rolled brow, flat top, vertical breathing slots and a black inner hood.</dd></div><div><dt>Shoulders</dt><dd>Two broad scalloped plates per side. A brass-bound split steel collar stands behind the helmet. A short woad-dyed stole is pinned to the left cap.</dd></div><div><dt>Torso</dt><dd>Dark steel shell, raised central door with two copper closures, short brass chain and seal weight.</dd></div><div><dt>Below the belt</dt><dd>Two squared tasset plates per thigh, blued shin plates and one offset blue wool strip. The rear belt is bare over the sheath line.</dd></div></dl></details>
+        <details><summary>References and changes</summary><dl><div><dt>03.09 · Hawkeye Gough, DS1</dt><dd>Used the box-like head mass. Narrowed it to the skull and opened a horizontal eye slit above a new barred lower face.</dd></div><div><dt>05.02 · Gundyr, DS3</dt><dd>Used the taper from chest to lower leg. Kept the measured shoulders and put the visual weight into two thin collar leaves.</dd></div><div><dt>04.05 · Cathedral Knight, DS3</dt><dd>Used the weight and staining of ceremonial cloth. Reduced it to a short folded stole and a single belt strip.</dd></div><div><dt>02.04 · Firelink armour set, DS3</dt><dd>Used the contrast between rigid and damaged metal. Localised the damage along a fastened breast seam and the right shoulder.</dd></div><div><dt>06.01 · Dragonslayer axe and shield, DS3</dt><dd>Used rubbed high edges against pitted recesses. Repeated the edge finish along the collar and omitted the shield ornament.</dd></div></dl></details>
+        </article></div>
+  <details class="compact"><summary>Shared construction and materials</summary><dl><div><dt>Foundation</dt><dd>A charcoal padded gambeson and hose fill the joints. Dark steel mail covers the neck, seat and split skirt.</dd></div><div><dt>Arms and hands</dt><dd>Upper-arm plates, elbow cups, a right steel vambrace and a lift-out left wrist cover over stitched hide. Each hand has a leather palm, cuff, three back plates and three scales per digit.</dd></div><div><dt>Waist and back</dt><dd>Steel waist overlaps, an oiled leather belt with a creased end, brass buckle and loops, paired leather back braces and sliding thigh mounts.</dd></div><div><dt>Legs and feet</dt><dd>Steel thigh and shin shells, knee bowls with side wings, leather straps and buckles, articulated steel shoe plates over dark hide and welted soles.</dd></div><div><dt>Finish</dt><dd>Pits break up the blackening. Copper repairs and tarnished brass fittings sit against rubbed steel edges. Cloth frays and hardware are separate geometry.</dd></div></dl></details>
+  <p class="footnote">The reference numbers identify the board and image in KnightMoodBoards/README.md. The artwork belongs to FromSoftware and its publishers. Board 07, images 01–03, informed the slight bow, cool rim and warm side light across all three. Each suit uses original geometry and procedural preview colours. No reference pixels or emblems are embedded.</p>
+ </section>
+ <section class="section" id="scale">
+  <div class="row"><span class="index">02</span><h2>The player outline</h2></div>
+  <p class="prose">Player.blend supplies SKM_Manny_Simple.001 with 48,705 vertices. In bind the mannequin measures 180.54 cm from sole to crown and 110.87 cm across the extended hands. The armature keeps the source parent, 0.01 conversion, 88 bone names, hierarchy and rest transforms. Armour adds a shell around that body.</p>
+  <div class="scroll"><table class="metrics"><thead><tr><th>Study</th><th>Height in bind</th><th>Width in bind</th><th>Watch at rest</th><th>Peak distance</th><th>Height at 10 m</th></tr></thead><tbody><tr><td>A</td><td>182.30 cm</td><td>111.33 cm</td><td>Left sword stop</td><td>14.63 cm</td><td>103.1 px</td></tr><tr><td>B</td><td>181.33 cm</td><td>111.33 cm</td><td>Brim</td><td>8.19 cm</td><td>102.6 px</td></tr><tr><td>C</td><td>181.83 cm</td><td>111.33 cm</td><td>Standing collar</td><td>12.47 cm</td><td>103.1 px</td></tr></tbody></table></div>
+  <p class="footnote">Peak distance is the largest sampled distance from a suit vertex to the nearest mannequin surface in the standing pose. It can include spaces over the neck and shoulders. Use it to flag outline risks. Gameplay hitboxes were not measured. Also watch A’s left cloth at 8.35 cm, B’s sash pin at 7.92 cm and C’s stole at 9.96 cm.</p>
+  <p class="footnote">The neutral front, side, rear and silhouette use one orthographic scale. The 10 m views use a level perspective camera at 1920 × 1080 and the project’s 120° horizontal world FOV. The standing camera is 1.626 m above the reference plane and 10 m from the character origin. Action distances use the centre of each pose. The first-person arms use a separate view.</p>
+ </section>
+ <section class="section" id="fit">
+  <div class="row"><span class="index">03</span><h2>Clipping by pose</h2></div>
+  <p class="prose">The tests compare triangles on selected moving parts at discrete positions. Shoulders deliberately lap the breastplate. Wraps and loose hems can enter adjacent surfaces in these rigid studies. The table identifies the important crossings. The raw checks count pairs of triangles. They do not measure penetration depth or severity. A clear sample cannot prove clearance through a whole animation.</p>
+  <div class="scroll"><table class="contacts"><thead><tr><th>Pose</th><th>A · Bell Warden</th><th>B · Fordkeeper</th><th>C · Last Witness</th></tr></thead><tbody><tr><td>Slide · 2</td><td>Chin crosses chest and throat guard. Right leg straps compress. The stop meets the chest in three other sampled positions.</td><td>Chin crosses chest and throat guard. Right thigh strap crosses the shin plate and its strap.</td><td>Chin crosses chest, throat guard and collar. Right shoulder enters the collar. The stole meets the chest. Right leg straps compress.</td></tr><tr><td>Wall run · 3</td><td>Wrap tucks into the shoulder edges. No extra hard clash in this still.</td><td>Wrap touches the helmet and right shoulder. No extra hard clash in this still.</td><td>Both shoulders cross the standing collar. The stole folds into the chest.</td></tr><tr><td>Overhead · 4</td><td>The sword and hand plates clear. The neck wrap touches the throat guard and chin.</td><td>The sword, hand plates and brim clear. The chin touches the scarf.</td><td>The sword and hand plates clear. Both shoulders and the stole enter the collar.</td></tr><tr><td>Crouch · 5</td><td>Straps cross behind both knees.</td><td>Straps cross behind both knees.</td><td>Both knee straps cross. The left thigh plate meets the belt and cloth.</td></tr><tr><td>Mantle · 6</td><td>Knee straps compress and the right red tail enters its thigh plate.</td><td>Knee straps compress. The rear brim clears the throat guard.</td><td>Shoulders and stole enter the collar. The right thigh plate meets the waist. Knee straps compress.</td></tr><tr><td>Grapple · 7</td><td>The raised arm brushes the neck wrap. See the launcher test below.</td><td>The arm straightens clear of the brim. See the launcher test below.</td><td>The collar catches the shoulders and stole. The right elbow reaches the shoulder plate.</td></tr><tr><td>Guard · 8</td><td>The blade clears the helmet and shoulders.</td><td>The blade clears the turned brim. The left cuff and forearm meet the sash.</td><td>The blade clears. The right shoulder crosses the collar and the stole meets the chest.</td></tr><tr><td>Slide lift · 10</td><td>The jaw clears. Right straps still overlap.</td><td>The jaw clears. Right straps still overlap.</td><td>The jaw clears. The collar still catches the right shoulder. Right straps overlap.</td></tr></tbody></table></div>
+  <h3>Across the motion samples</h3>
+  <div class="notes"><dl><div><dt>Motion sources</dt><dd>Read-only world-space bone samples came from A_Slide at 3.75 s, A_CrouchIdle at 0 s and A_Mantle at 0.65139 s. The main slide retains the source head tuck. Frame 10 blends neck_01, neck_02 and head orientations 70% toward spine_04, with the same pelvis and limbs. This is a Blender fit proposal. The wall plant, overhead, straight reach, shoulder guard and relaxed stance were posed by hand.</dd></div><div><dt>Additional samples</dt><dd>Nine slide, five crouch and 25 mantle samples were checked as rigid pieces with root motion disabled. The same nine slide samples were also checked with the proposed lift. Each table entry counts times with any listed crossing. Cloth deformation and finger curl are excluded from this extra pass. The brief high-leg contacts during the mantle can occur outside the rendered instant.</dd></div></dl></div>
+  <div class="scroll"><table class="metrics"><thead><tr><th>Contact across samples</th><th>A</th><th>B</th><th>C</th></tr></thead><tbody><tr><td>Slide · helmet with breast or gorget</td><td>9 / 9</td><td>9 / 9</td><td>9 / 9</td></tr><tr><td>Adjusted slide · same test</td><td>0 / 9</td><td>0 / 9</td><td>0 / 9</td></tr><tr><td>Crouch · thigh strap with shin</td><td>5 / 5</td><td>5 / 5</td><td>5 / 5</td></tr><tr><td>Mantle · thigh plate with belt or waist</td><td>3 / 25</td><td>3 / 25</td><td>5 / 25</td></tr><tr><td>Mantle · elbow with shoulder</td><td>8 / 25</td><td>0 / 25</td><td>0 / 25</td></tr><tr><td>Mantle · collar or stop with shoulder or chest</td><td>2 / 25</td><td>0 / 25</td><td>25 / 25</td></tr><tr><td>Mantle · thigh or hanging plate with breast</td><td>2 / 25</td><td>2 / 25</td><td>2 / 25</td></tr></tbody></table></div>
+  <h3>Equipment fit</h3>
+  <div class="notes"><dl><div><dt>Greatsword</dt><dd>The existing AshenForge greatsword is shown at full scale in frames 4 and 8. Its blade and hilt cleared all three suits, including both gauntlets. The right hand uses the +3.5 cm grip. The support centre is at −5.67 cm along the weapon, 1.17 cm beyond the nominal −4.5 cm socket. The hidden Manny hand surface enters the grip. These gloves replace that surface visually in the blockout.</dd></div><div><dt>Shoto sheath</dt><dd>The existing sheath clears the tested shells in all ten stills. Its guide uses the lower-back placement in PressureArsenalComponent.cpp, attached to spine_02 from bind. Runtime pinning depends on the pose at first attachment. The draw and return path has not been tested.</dd></div><div><dt>Grapple</dt><dd>The L3 guide uses lowerarm_l, 12 cm along bone X and 90° roll. The stock housing crosses Manny, the underbracer and elbow. The barrel and hook reach the glove, cuff and fingers. With the left cover removed, 4.75 cm along the device’s local +Z was the first sampled lift that cleared the rigid parts at full extension in 0.25 cm steps. The straps still intersect. The hidden stock launcher also meets the right glove in the two-handed overhead pose if both items are present. No game offset changed.</dd></div></dl></div>
+  <h3>What remains unverified</h3>
+  <p class="prose">These are blockouts with rigid attachments, a few sliding supports and keyed cloth edges. No final skin weights, cloth simulation, continuous animation playback, first-person sight line, live multiplayer hit test or performance test was run. No knight was imported into Unreal. Only the existing assets and sampled landmarks were inspected.</p>
+ </section>
+ <section class="section" id="file">
+  <div class="row"><span class="index">04</span><h2>Inside the Blender file</h2></div>
+  <p class="prose"><a href="Pressure_Knight_Stage1.blend">Pressure_Knight_Stage1.blend</a> &nbsp; / &nbsp; Blender 5.3.1</p>
+  <p class="footnote">1 At ease  ·  2 Slide  ·  3 Wall run  ·  4 Overhead  ·  5 Crouch  ·  6 Mantle  ·  7 Grapple  ·  8 Guard  ·  9 Bind  ·  10 Slide lift</p>
+  <div class="notes"><dl><div><dt>01–03</dt><dd>Pick a knight in Blender’s Scene menu. Scene 00 shows three instances of those studies. The left and right arrows step through the fitting poses.</dd></div><div><dt>00</dt><dd>In an individual scene, turn on overlays and reveal the reference mesh and armature with the Outliner eyes. Frame 9 shows the original bind pose.</dd></div><div><dt>04–06</dt><dd>Collection 04 contains the lift-out left wrist cover and its bindings. Hide both for the frame 7 render setup. Collections 05 and 06 isolate the left and right hands.</dd></div><div><dt>10</dt><dd>All short cloth is grouped separately. The two ends of each belt strip follow the waist and the leg through keyed shapes.</dd></div><div><dt>80</dt><dd>Reveal the existing wire guides to inspect the Shoto sheath, L3 grapple or greatsword. The sword is positioned only on frames 4 and 8. The equipment is included for scale and contact tests.</dd></div><div><dt>90</dt><dd>The neutral studio is hidden in the viewport. The camera and light rigs are set up for the comparison renders.</dd></div></dl></div>
+ </section>
+</main>
+<footer class="bottom">
+ <span class="meta">Stage 01 &nbsp; / &nbsp; <a href="Fordkeeper_Hood/index.html">Selected design · Hooded Fordkeeper ↗</a></span>
+ <div class="footerLinks"><a href="README.md">Full notes</a><a href="checks/verified.json">Verification</a><a href="#top">Compare again ↑</a></div>
+</footer>
+</div>
+<dialog id="pop" aria-labelledby="popTitle">
+ <div class="popbar">
+  <strong id="popTitle"></strong>
+  <button id="prev" aria-label="Previous study">←</button>
+  <button id="next" aria-label="Next study">→</button>
+  <button id="zoom">1 : 1</button>
+  <a id="raw" target="_blank" rel="noopener">PNG ↗</a>
+  <button id="close">Close</button>
+ </div>
+ <div id="stage"><img id="big" alt=""></div>
+</dialog>
+<script>
+'use strict';
+const data=[["three_quarter", "Three-quarter", "The same shallow downward view for all three suits. The left shoulder is nearer the camera."], ["front", "Front", "Compare the head opening, shoulder height and shape of the breastplate."], ["side", "Side", "The knight’s left side faces the camera. Look at the nape, arm and depth of the chest."], ["back", "Back", "Look for the open line across the lower back where the Shoto sheath sits."], ["silhouette", "Silhouette", "Black on white at a common scale. Ignore the cloth colour and look at the outline."], ["10m", "10 m", "A level 120° horizontal view at 1920 × 1080. Each window shows the centre of the full image at one image pixel per CSS pixel."], ["slide", "Slide", "Frame 2 retains the tucked head from the original slide at 3.75 s. Look at the jaw and the folded right leg."], ["slide_lift", "Slide lift", "Frame 10 tests a raised sight line in Blender. Only the neck and head rotations change from frame 2."], ["wall", "Wall run", "Frame 3 is a hand-posed left-foot plant. The darker plane marks the wall."], ["overhead", "Overhead", "Frame 4 tests a two-handed swing with the existing full-size greatsword."], ["crouch", "Crouch", "Frame 5 uses the deep crouch at the start of the idle clip. Inspect the belt and back of the knees."], ["mantle", "Mantle", "Frame 6 uses a compact point in the mantle at 0.65139 s. The ledge is omitted to expose the joints."], ["reach", "Grapple reach", "Frame 7 shows the straight left arm with the removable wrist cover lifted away. The launcher is a hidden fit guide."], ["guard", "Shoulder guard", "Frame 8 places the existing greatsword beside the right shoulder. Look at the blade, brim and crossed forearms."], ["bind", "Bind", "Frame 9 is the rest position measured from Player.blend. The original skeleton and mannequin can be revealed in Blender."], ["10m_slide", "10 m slide", "Native centre crop of the slide at 10 m. Open the full frame to see its size on a 1080p display."], ["10m_wall", "10 m wall run", "Native centre crop of the wall plant at 10 m. The wall is omitted for the distance check."], ["10m_overhead", "10 m overhead", "Native centre crop of the high swing at 10 m with the existing sword."]];
+const names={"A": "The Bell Warden", "B": "The Fordkeeper", "C": "The Last Witness"};
+const sets=[[0,1,2,3,4],[6,8,9,7],[10,11,12,13,14],[5,15,16,17]];
+const $=id=>document.getElementById(id);
+const cards=[...document.querySelectorAll('.frame')];
+const families=[...document.querySelectorAll('button[data-group]')];
+let current=0, active=0, enlarged=-1;
+function show(index){
+ current=index;
+ const [key,title,note]=data[index];
+ const far=key.startsWith('10m');
+ $('portraits').className='grid'+(far?' far':(['wall','slide','slide_lift','mantle','crouch'].includes(key)?' wide':''));
+ for(const a of cards){
+    const study=a.dataset.study;
+    const src='renders/'+study+'_'+key+'.png';
+    a.href=src;
+    const im=a.querySelector('img');
+    im.alt=names[study]+' · '+title;
+    im.src=src;
+ }
+ $('viewNote').textContent=(window.innerWidth<=700?'Swipe to compare. ':'')+note;
+ for(const b of $('views').querySelectorAll('button'))b.setAttribute('aria-pressed',String(Number(b.dataset.view)===index));
+}
+function group(i){
+ active=i;
+ families.forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)));
+ $('views').querySelectorAll('button').forEach(b=>b.remove());
+ for(const idx of sets[i]){
+    const b=document.createElement('button');
+    b.textContent=idx===5?'At ease':data[idx][1].replace(/^10 m /,'').replace(/^./,c=>c.toUpperCase());
+    b.dataset.view=idx;
+    b.addEventListener('click',()=>show(idx));
+    $('views').insertBefore(b,$('lineup'));
+ }
+ show(sets[i][0]);
+}
+families.forEach((b,i)=>b.addEventListener('click',()=>group(i)));
+group(0);
+function zoom(on){
+ $('stage').classList.toggle('native',on);
+ $('zoom').textContent=on?'Fit':'1 : 1';
+ if(on)requestAnimationFrame(()=>{
+   const s=$('stage');
+   s.scrollLeft=(s.scrollWidth-s.clientWidth)/2;
+   s.scrollTop=(s.scrollHeight-s.clientHeight)/2;
+ });
+}
+function display(n){
+ enlarged=n;
+ const line=n===-1;
+ const pic=line?'renders/lineup.png':cards[n].getAttribute('href');
+ const title=line?'All three studies':names[cards[n].dataset.study]+' · '+data[current][1];
+ $('prev').hidden=$('next').hidden=line;
+ $('raw').href=pic;
+ $('popTitle').textContent=title;
+ $('big').alt=title;
+ $('big').src=pic;
+ if(!$('pop').open)$('pop').showModal();
+ zoom(false);
+}
+function openImage(event,i){
+ if(event.ctrlKey||event.metaKey||event.shiftKey||!$('pop').showModal)return;
+ event.preventDefault();display(i);
+}
+cards.forEach((a,i)=>a.addEventListener('click',e=>openImage(e,i)));
+$('lineup').addEventListener('click',e=>openImage(e,-1));
+$('prev').onclick=()=>display((enlarged+2)%3);
+$('next').onclick=()=>display((enlarged+1)%3);
+$('close').onclick=()=>$('pop').close();
+$('big').onclick=$('zoom').onclick=()=>zoom(!$('stage').classList.contains('native'));
+$('stage').addEventListener('click',e=>{if(e.target===$('stage'))$('pop').close()});
+document.addEventListener('keydown',event=>{
+ if(event.altKey||event.metaKey||event.ctrlKey||!['ArrowLeft','ArrowRight'].includes(event.key))return;
+ const dir=event.key==='ArrowLeft'?-1:1;
+ if($('pop').open){
+   if(enlarged>=0&&!$('stage').classList.contains('native')){event.preventDefault();display((3+enlarged+dir)%3)}
+ }else if($('portraits').getBoundingClientRect().bottom>0&&window.innerWidth>700){
+   const list=sets[active];
+   event.preventDefault();
+   show(list[(list.length+list.indexOf(current)+dir)%list.length]);
+ }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,138 @@
+{
+  "A": {
+    "stock": {
+      "housing": [
+        "Manny",
+        "cover_l",
+        "elbow_l",
+        "leather_l"
+      ],
+      "barrel_and_tip": [
+        "Manny",
+        "cover_l",
+        "glove_l",
+        "gauntlet_l",
+        "digit_l",
+        "leather_l"
+      ],
+      "bands": [
+        "Manny",
+        "cover_l",
+        "elbow_l",
+        "leather_l"
+      ],
+      "spools": [
+        "Manny",
+        "cover_l",
+        "leather_l"
+      ]
+    },
+    "first_rigid_clear_sample_local_z_cm": 4.75,
+    "raised": {
+      "housing": [
+        "cover_l"
+      ],
+      "barrel_and_tip": [],
+      "bands": [
+        "Manny",
+        "cover_l",
+        "elbow_l",
+        "leather_l"
+      ],
+      "spools": [
+        "cover_l"
+      ]
+    }
+  },
+  "B": {
+    "stock": {
+      "housing": [
+        "Manny",
+        "cover_l",
+        "elbow_l",
+        "leather_l"
+      ],
+      "barrel_and_tip": [
+        "Manny",
+        "cover_l",
+        "glove_l",
+        "gauntlet_l",
+        "digit_l",
+        "leather_l"
+      ],
+      "bands": [
+        "Manny",
+        "cover_l",
+        "elbow_l",
+        "leather_l"
+      ],
+      "spools": [
+        "Manny",
+        "cover_l",
+        "leather_l"
+      ]
+    },
+    "first_rigid_clear_sample_local_z_cm": 4.75,
+    "raised": {
+      "housing": [
+        "cover_l"
+      ],
+      "barrel_and_tip": [],
+      "bands": [
+        "Manny",
+        "cover_l",
+        "elbow_l",
+        "leather_l"
+      ],
+      "spools": [
+        "cover_l"
+      ]
+    }
+  },
+  "C": {
+    "stock": {
+      "housing": [
+        "Manny",
+        "cover_l",
+        "elbow_l",
+        "leather_l"
+      ],
+      "barrel_and_tip": [
+        "Manny",
+        "cover_l",
+        "glove_l",
+        "gauntlet_l",
+        "digit_l",
+        "leather_l"
+      ],
+      "bands": [
+        "Manny",
+        "cover_l",
+        "elbow_l",
+        "leather_l"
+      ],
+      "spools": [
+        "Manny",
+        "cover_l",
+        "leather_l"
+      ]
+    },
+    "first_rigid_clear_sample_local_z_cm": 4.75,
+    "raised": {
+      "housing": [
+        "cover_l"
+      ],
+      "barrel_and_tip": [],
+      "bands": [
+        "Manny",
+        "cover_l",
+        "elbow_l",
+        "leather_l"
+      ],
+      "spools": [
+        "cover_l"
+      ]
+    }
+  },
+  "scope": "Frame 7. Left cover is removable. 0.25 cm increments along device-local Z to 9 cm. Rigid clearance excludes the bands and cover. Diagnostic only. No mount or weapon is changed."
+}

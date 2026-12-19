@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Pressure — Knight studies · Stage 01</title>
+<style>
+:root{--ink:#212623;--sub:#515955;--line:#c3c4bb;--paper:#f5f3ed;--green:#245449;--face:Georgia,"Times New Roman",serif;--mono:"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 "Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.25em}
+button,summary{cursor:pointer}
+button{font:inherit;color:inherit;border:0;background:none}
+a:hover,button:hover,summary:hover{color:var(--green)}
+:focus-visible{outline:3px solid #9c622a;outline-offset:4px}
+[hidden]{display:none!important}
+.wrap{width:93%;max-width:1420px;margin:auto}
+.mast,.head,.tools,.bar,.caption,.decision,.tag,.row,.bottom,.popbar{display:flex;align-items:center}
+.mast,.head,.bottom,.popbar{justify-content:space-between}
+.mast{min-height:53px;gap:15px;border-bottom:1px solid #777e77}
+.mark{display:flex;align-items:center;gap:10px;font:700 16px/1 "Bahnschrift",Arial,sans-serif;letter-spacing:.19em}
+.mark svg{width:18px;height:28px}
+.mast nav,.footerLinks{display:flex;align-items:center;gap:clamp(12px,2vw,30px);font-size:13px;font-weight:600}
+.mast nav a{text-decoration:none}
+.mast nav a:hover{text-decoration:underline}
+.head{padding:19px 0 18px;gap:15px}
+h1,h2,h3,h4,p{margin:0}
+h1,h2,h3{font-family:var(--face);line-height:1.05;font-weight:400;letter-spacing:-.034em}
+h1{font-size:clamp(36px,4vw,60px)}
+.mark small,.meta,.tag,.choice,.index{font:600 11px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.115em}
+.mark small{border-left:1px solid var(--line);padding-left:14px;margin-left:4px;letter-spacing:.08em;color:var(--sub)}
+.tools{border:1px solid var(--line);border-radius:6px;padding:3px;gap:2px}
+.tools button,.bar button{font-size:14px;font-weight:600;white-space:nowrap;padding:8px 15px;border-radius:4px;line-height:1.2}
+.tools button[aria-pressed=true]{background:var(--ink);color:white}
+.bar{gap:4px;flex-wrap:wrap;border-top:1px solid var(--line);padding:9px 0 14px}
+.bar button{padding:7px 12px;font-weight:500}
+.bar button:hover{background:#e5e7df}
+.bar button[aria-pressed=true]{color:var(--green);box-shadow:inset 0 -2px var(--green);background:#e1e8e0;border-radius:2px}
+.bar a{margin-left:auto;font-size:13px;padding-right:4px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,1.2vw,22px)}
+#portraits{max-width:min(100%,132vh);margin:auto}
+#portraits.wide,#portraits.far{max-width:100%}
+.study{min-width:0}
+.A{--tone:#883f34}
+.B{--tone:#28584d}
+.C{--tone:#425682}
+.frame{display:block;position:relative;overflow:hidden;background:#b9b7b4;cursor:zoom-in}
+.frame img{width:100%;height:auto;display:block}
+.far .frame img{height:clamp(220px,31svh,335px);width:100%;object-fit:none;object-position:center center}
+.expand{position:absolute;right:10px;top:10px;background:#fffef9dc;color:var(--ink);border-radius:30px;width:26px;height:26px;display:grid;place-items:center;font-size:16px;opacity:.77}
+.frame:hover .expand{opacity:1}
+.caption{padding:12px 0;gap:11px;min-height:76px;border-bottom:1px solid var(--line)}
+.letter{display:grid;place-items:center;width:31px;height:35px;flex-shrink:0;color:white;background:var(--tone);font:18px/1 var(--face);clip-path:polygon(0 0,100% 0,100% 78%,50% 100%,0 78%);padding-bottom:4px}
+.caption h2{font-size:clamp(19px,1.85vw,30px);line-height:1.1;text-wrap:balance}
+.caption small{display:block;margin-top:2px;color:var(--sub);font-size:13px}
+.choice{margin-left:auto;color:var(--green);padding:3px 7px;border:1px solid #8daa98;border-radius:3px;letter-spacing:.04em}
+#viewNote{color:var(--sub);margin:14px auto 0;font-size:14px;text-align:center;text-wrap:balance}
+.decision{align-items:flex-start;gap:4%;padding:30px 3.5%;background:#203f38;color:#fffcf3;margin-top:29px}
+.decision>div{flex:0 0 31%}
+.decision h2{font-size:clamp(26px,2.35vw,38px);margin-top:6px}
+.decision .meta{color:#d0dacc}
+.decision p{line-height:1.63;max-width:77ch}
+.section{padding:50px 0 0;scroll-margin:16px}
+.row{gap:18px;border-bottom:1px solid #747c73;padding-bottom:15px;margin-bottom:22px}
+.index{align-self:flex-end;margin-bottom:4px;color:var(--sub)}
+.row h2{font-size:clamp(30px,3vw,46px)}
+.story{padding-inline-end:5%;border-right:1px solid var(--line)}
+.story:last-child{border-right:0;padding-right:0}
+.tag{color:var(--tone);gap:9px}
+.tag .letter{width:25px;height:29px;font-size:15px}
+h3{font-size:clamp(25px,2.1vw,34px);margin:20px 0 15px}
+.history{font:italic clamp(19px,1.45vw,23px)/1.42 var(--face);color:#373b35;min-height:7.15em}
+.story dl{margin-top:15px}
+dl{margin:0 0 14px}
+dt{font-size:14px;font-weight:650;letter-spacing:.006em}
+dd{margin:4px 0 16px;color:#414943;font-size:15px}
+details{border-top:1px solid var(--line)}
+summary{font-weight:600;padding:13px 0;list-style:none;display:flex;justify-content:space-between;gap:12px;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary::after{content:'+';color:var(--sub);font:22px/1 var(--mono)}
+details[open]>summary::after{content:'−'}
+.compact{margin:25px 0 0;border-bottom:1px solid var(--line)}
+.compact dl>div,.notes dl>div{display:grid;grid-template-columns:clamp(140px,17%,235px) 1fr;gap:18px}
+.compact dd,.notes dd{max-width:96ch;margin-top:0}
+.prose{max-width:99ch;margin:12px 0 18px;line-height:1.64}
+.footnote{color:var(--sub);font-size:14px;max-width:110ch;margin:15px 0 19px}
+.scroll{overflow:auto;margin:18px 0 22px}
+table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.5;text-align:left}
+th{font-weight:600;background:#e0e2d9;font-size:13px}
+td,th{border-bottom:1px solid var(--line);padding:12px 16px;vertical-align:top}
+td:first-child{font-weight:600}
+.metrics{min-width:630px;font-variant-numeric:tabular-nums}
+.metrics td:not(:first-child){white-space:nowrap}
+.contacts{table-layout:fixed;min-width:830px}
+.contacts :is(td,th):first-child{width:15%}
+.contacts td:nth-child(3){background:#e8ede5}
+.notes{padding:8px 0}
+.bottom{margin-top:44px;padding:24px 0 36px;border-top:1px solid #777e77;gap:15px;flex-wrap:wrap}
+dialog{padding:0;border:0;background:#151818;color:white;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;overflow:hidden}
+dialog::backdrop{background:#151818}
+.popbar{gap:10px;padding:8px 16px;background:#191f1d;min-height:58px}
+.popbar button,.popbar a{font-size:14px;color:#fafaf5;padding:5px 9px;white-space:nowrap}
+#popTitle{font:21px/1.25 var(--face);margin-right:auto}
+#stage{height:calc(100% - 60px);display:flex;overflow:auto}
+#stage img{display:block;max-height:100%;max-width:100%;margin:auto;cursor:zoom-in}
+#stage.native img{max-height:none;max-width:none;cursor:zoom-out}
+body:has(dialog[open]){overflow:hidden}
+@media(max-height:790px) and (min-width:901px){.mast{min-height:42px}.head{padding:11px 0}.head h1{font-size:38px}.bar{padding:6px 0 10px}.caption{min-height:68px;padding:8px 0}.caption h2{font-size:22px}#portraits:not(.far):not(.wide){max-width:128vh}}
+@media(max-width:920px){.wrap{width:95%}.caption{gap:6px}.caption .letter{width:24px;height:28px;font-size:15px}.choice{display:none}.caption small{font-size:12px}.caption h2{font-size:19px}.tools button{padding:8px 11px}.decision{gap:18px}.story{padding-right:12px}.history{min-height:0}}
+@media(max-width:700px){
+ .wrap{width:92%}.mast{min-height:49px}.mark small,.mast nav a:nth-child(2){display:none}.mast nav{font-size:12px}.mark{font-size:14px}.head{display:block;padding:16px 0 10px}
+ .tools{margin-top:15px}.tools button{flex:1;font-size:13px;padding:7px 8px}.bar{gap:2px;border-top:0;padding-top:0}.bar button{font-size:13px;padding:7px 8px}.bar a{font-size:12px;padding:5px}
+ #portraits{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;scrollbar-width:thin;scroll-padding-left:0}.study{flex:0 0 83%;scroll-snap-align:start}.caption h2{font-size:23px}.caption .letter{width:28px;height:32px}.choice{display:inline}
+ .grid{display:block}.story{border:0;padding:0;margin-bottom:36px}.history{font-size:21px}.decision{display:block;padding:22px}.decision p{margin-top:14px;font-size:15px}.section{padding-top:36px}
+ .compact dl>div,.notes dl>div{display:block}.compact dd,.notes dd{margin-top:5px}.bottom{font-size:14px}.popbar{padding:5px;gap:1px}.popbar button,.popbar a{padding:6px 7px;font-size:12px}#popTitle{font-size:15px}
+}
+@media print{.mast nav,.tools,.bar,.expand,.bottom,dialog{display:none}body{background:white;font-size:11pt}.wrap{width:100%}.section{break-before:page}.decision{background:none;color:var(--ink);border:1px solid #333}.decision .meta{color:#333}.grid{display:grid}.scroll{overflow:visible}table,.contacts,.metrics{font-size:9pt;min-width:0}td,th{padding:4px}.history{min-height:0}tr,dl>div{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header id="top" class="mast">
+ <div class="mark"><svg viewBox="0 0 20 32" aria-hidden="true"><path fill="currentColor" d="M10 0l3 7-2 14 7-2v3l-7 2v4l2 2-3 2-3-2 2-2v-4l-7-2v-3l7 2L7 7z"/></svg>PRESSURE <small>Character art &nbsp; / &nbsp; Stage 01</small></div>
+ <nav><a href="#design">Designs</a><a href="#scale">Scale</a><a href="#fit">Clipping</a><a href="#file">Blender</a></nav>
+</header>
+<main>
+ <div class="head">
+  <h1>Knight studies</h1>
+  <div class="tools" role="group" aria-label="View group">
+   <button data-group="0" aria-pressed="true">Design</button>
+   <button data-group="1" aria-pressed="false">Movement</button>
+   <button data-group="2" aria-pressed="false">Fit</button>
+   <button data-group="3" aria-pressed="false">At 10 m</button>
+  </div>
+ </div>
+ <div class="bar" id="views" role="group" aria-label="Select a matching view"><a id="lineup" href="renders/lineup.png">Open full lineup ↗</a></div>
+ <section class="grid" id="portraits" aria-label="Compare all three knights">@@PORTRAITS@@</section>
+ <p aria-live="polite" id="viewNote"></p>
+ <div class="decision">
+  <div><div class="meta">Recommendation</div><h2>B &nbsp; The Fordkeeper</h2></div>
+  <p>@@RECOMMEND@@</p>
+ </div>
+ <section class="section" id="design">
+  <div class="row"><span class="index">01</span><h2>Who wore the armour</h2></div>
+  <div class="grid">@@STORIES@@</div>
+  <details class="compact"><summary>Shared construction and materials</summary>@@SHARED@@</details>
+  <p class="footnote">@@CREDIT@@</p>
+ </section>
+ <section class="section" id="scale">
+  <div class="row"><span class="index">02</span><h2>The player outline</h2></div>
+  <p class="prose">@@SCALE@@</p>
+  @@FLAGS@@
+  <p class="footnote">@@DISTANCE@@</p>
+  <p class="footnote">@@CAMERA@@</p>
+ </section>
+ <section class="section" id="fit">
+  <div class="row"><span class="index">03</span><h2>Clipping by pose</h2></div>
+  <p class="prose">@@METHOD@@</p>
+  @@CONTACTS@@
+  <h3>Across the motion samples</h3>
+  <div class="notes">@@MOTIONSOURCE@@</div>
+  @@MOTION@@
+  <h3>Equipment fit</h3>
+  <div class="notes">@@EQUIP@@</div>
+  <h3>What remains unverified</h3>
+  <p class="prose">@@LIMITS@@</p>
+ </section>
+ <section class="section" id="file">
+  <div class="row"><span class="index">04</span><h2>Inside the Blender file</h2></div>
+  <p class="prose"><a href="Pressure_Knight_Stage1.blend">Pressure_Knight_Stage1.blend</a> &nbsp; / &nbsp; Blender 5.3.1</p>
+  <p class="footnote">@@TIMELINE@@</p>
+  <div class="notes">@@GUIDE@@</div>
+ </section>
+</main>
+<footer class="bottom">
+ <span class="meta">Stage 01 &nbsp; / &nbsp; <a href="Fordkeeper_Hood/index.html">Selected design · Hooded Fordkeeper ↗</a></span>
+ <div class="footerLinks"><a href="README.md">Full notes</a><a href="checks/verified.json">Verification</a><a href="#top">Compare again ↑</a></div>
+</footer>
+</div>
+<dialog id="pop" aria-labelledby="popTitle">
+ <div class="popbar">
+  <strong id="popTitle"></strong>
+  <button id="prev" aria-label="Previous study">←</button>
+  <button id="next" aria-label="Next study">→</button>
+  <button id="zoom">1 : 1</button>
+  <a id="raw" target="_blank" rel="noopener">PNG ↗</a>
+  <button id="close">Close</button>
+ </div>
+ <div id="stage"><img id="big" alt=""></div>
+</dialog>
+<script>
+'use strict';
+const data=@@VIEWS@@;
+const names=@@NAMES@@;
+const sets=[[0,1,2,3,4],[6,8,9,7],[10,11,12,13,14],[5,15,16,17]];
+const $=id=>document.getElementById(id);
+const cards=[...document.querySelectorAll('.frame')];
+const families=[...document.querySelectorAll('button[data-group]')];
+let current=0, active=0, enlarged=-1;
+function show(index){
+ current=index;
+ const [key,title,note]=data[index];
+ const far=key.startsWith('10m');
+ $('portraits').className='grid'+(far?' far':(['wall','slide','slide_lift','mantle','crouch'].includes(key)?' wide':''));
+ for(const a of cards){
+    const study=a.dataset.study;
+    const src='renders/'+study+'_'+key+'.png';
+    a.href=src;
+    const im=a.querySelector('img');
+    im.alt=names[study]+' · '+title;
+    im.src=src;
+ }
+ $('viewNote').textContent=(window.innerWidth<=700?'Swipe to compare. ':'')+note;
+ for(const b of $('views').querySelectorAll('button'))b.setAttribute('aria-pressed',String(Number(b.dataset.view)===index));
+}
+function group(i){
+ active=i;
+ families.forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)));
+ $('views').querySelectorAll('button').forEach(b=>b.remove());
+ for(const idx of sets[i]){
+    const b=document.createElement('button');
+    b.textContent=idx===5?'At ease':data[idx][1].replace(/^10 m /,'').replace(/^./,c=>c.toUpperCase());
+    b.dataset.view=idx;
+    b.addEventListener('click',()=>show(idx));
+    $('views').insertBefore(b,$('lineup'));
+ }
+ show(sets[i][0]);
+}
+families.forEach((b,i)=>b.addEventListener('click',()=>group(i)));
+group(0);
+function zoom(on){
+ $('stage').classList.toggle('native',on);
+ $('zoom').textContent=on?'Fit':'1 : 1';
+ if(on)requestAnimationFrame(()=>{
+   const s=$('stage');
+   s.scrollLeft=(s.scrollWidth-s.clientWidth)/2;
+   s.scrollTop=(s.scrollHeight-s.clientHeight)/2;
+ });
+}
+function display(n){
+ enlarged=n;
+ const line=n===-1;
+ const pic=line?'renders/lineup.png':cards[n].getAttribute('href');
+ const title=line?'All three studies':names[cards[n].dataset.study]+' · '+data[current][1];
+ $('prev').hidden=$('next').hidden=line;
+ $('raw').href=pic;
+ $('popTitle').textContent=title;
+ $('big').alt=title;
+ $('big').src=pic;
+ if(!$('pop').open)$('pop').showModal();
+ zoom(false);
+}
+function openImage(event,i){
+ if(event.ctrlKey||event.metaKey||event.shiftKey||!$('pop').showModal)return;
+ event.preventDefault();display(i);
+}
+cards.forEach((a,i)=>a.addEventListener('click',e=>openImage(e,i)));
+$('lineup').addEventListener('click',e=>openImage(e,-1));
+$('prev').onclick=()=>display((enlarged+2)%3);
+$('next').onclick=()=>display((enlarged+1)%3);
+$('close').onclick=()=>$('pop').close();
+$('big').onclick=$('zoom').onclick=()=>zoom(!$('stage').classList.contains('native'));
+$('stage').addEventListener('click',e=>{if(e.target===$('stage'))$('pop').close()});
+document.addEventListener('keydown',event=>{
+ if(event.altKey||event.metaKey||event.ctrlKey||!['ArrowLeft','ArrowRight'].includes(event.key))return;
+ const dir=event.key==='ArrowLeft'?-1:1;
+ if($('pop').open){
+   if(enlarged>=0&&!$('stage').classList.contains('native')){event.preventDefault();display((3+enlarged+dir)%3)}
+ }else if($('portraits').getBoundingClientRect().bottom>0&&window.innerWidth>700){
+   const list=sets[active];
+   event.preventDefault();
+   show(list[(list.length+list.indexOf(current)+dir)%list.length]);
+ }
+});
+</script>
+</body>
+</html>

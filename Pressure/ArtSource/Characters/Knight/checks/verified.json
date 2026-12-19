@@ -1,0 +1,91 @@
+{
+  "blender": "5.3.1",
+  "source": {
+    "armature": "root",
+    "bones": 88,
+    "rest_matrix_max_error": 0.0,
+    "same_hierarchy": true,
+    "same_reference_positions": true,
+    "source_sha256": "eec8825fe50f6460113d0653354839c84724423b171ceb4056b7cb1450d3171b",
+    "builder_sha256": "ecbb7de4bd2a1764af089b80f1b2e115301d894180cfdc766a7a4b2d81c32ee5"
+  },
+  "poses": {
+    "At ease": {
+      "max_position_error_cm": 4.3496854522633404e-05,
+      "max_scale_error": 2.384185791015625e-07,
+      "max_bone_length_error_cm": 1.71661376953125e-05
+    },
+    "Slide": {
+      "max_position_error_cm": 0.00016720130237761818,
+      "max_scale_error": 2.384185791015625e-07,
+      "max_bone_length_error_cm": 9.5367431640625e-05,
+      "measured_ue_landmark_error_cm": 0.0001279915340137335
+    },
+    "Wall run": {
+      "max_position_error_cm": 0.00018472747822270586,
+      "max_scale_error": 2.384185791015625e-07,
+      "max_bone_length_error_cm": 8.0108642578125e-05
+    },
+    "Overhead": {
+      "max_position_error_cm": 0.00024332902535480514,
+      "max_scale_error": 2.384185791015625e-07,
+      "max_bone_length_error_cm": 6.103515625e-05
+    },
+    "Crouch": {
+      "max_position_error_cm": 0.00018399074570583771,
+      "max_scale_error": 2.384185791015625e-07,
+      "max_bone_length_error_cm": 3.0517578125e-05,
+      "measured_ue_landmark_error_cm": 0.0002535200449065506
+    },
+    "Mantle": {
+      "max_position_error_cm": 0.00020887862464467473,
+      "max_scale_error": 2.384185791015625e-07,
+      "max_bone_length_error_cm": 8.0108642578125e-05,
+      "measured_ue_landmark_error_cm": 0.00022227773208108938
+    },
+    "Grapple": {
+      "max_position_error_cm": 8.311751773643846e-05,
+      "max_scale_error": 2.384185791015625e-07,
+      "max_bone_length_error_cm": 7.05718994140625e-05
+    },
+    "Guard": {
+      "max_position_error_cm": 0.00012281311059574317,
+      "max_scale_error": 2.384185791015625e-07,
+      "max_bone_length_error_cm": 3.24249267578125e-05
+    },
+    "Bind": {
+      "max_position_error_cm": 3.053866245877919e-05,
+      "max_scale_error": 2.384185791015625e-07,
+      "max_bone_length_error_cm": 2.86102294921875e-05
+    },
+    "Slide lift": {
+      "max_position_error_cm": 0.00016720130237761818,
+      "max_scale_error": 2.384185791015625e-07,
+      "max_bone_length_error_cm": 9.5367431640625e-05
+    }
+  },
+  "studies": {
+    "A": {
+      "meshes": 241,
+      "frames": 10,
+      "projected_pixels_10m": 103.06,
+      "silhouette_ink_fraction": 0.2766,
+      "dark_pixel_height_10m": 102
+    },
+    "B": {
+      "meshes": 253,
+      "frames": 10,
+      "projected_pixels_10m": 102.57,
+      "silhouette_ink_fraction": 0.2755,
+      "dark_pixel_height_10m": 102
+    },
+    "C": {
+      "meshes": 240,
+      "frames": 10,
+      "projected_pixels_10m": 103.12,
+      "silhouette_ink_fraction": 0.2854,
+      "dark_pixel_height_10m": 103
+    }
+  },
+  "pngs_checked": 55
+}

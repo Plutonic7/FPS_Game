@@ -1,0 +1,59 @@
+{
+  "notes": "Local unposed equipment bounds in UE centimetres. Mirrored Y before comparing positions. Nearest vertex positions in each direction, independent of indices and import vertex splits. No material or runtime attachment comparison.",
+  "assets": {
+    "Pressure/Arsenal/Greatsword/SM_Greatsword_Rough": {
+      "min": [
+        -12.0,
+        -10.0,
+        -5.0
+      ],
+      "max": [
+        117.0,
+        10.0,
+        5.0
+      ],
+      "section_count": 6,
+      "point_count": 3730,
+      "blender_source": "Styled\\AshenForge\\Greatsword\\Greatsword.blend",
+      "blender_evaluated_vertex_count": 1203,
+      "max_blender_to_ue_cm": 9.6e-06,
+      "max_ue_to_blender_cm": 9.6e-06
+    },
+    "Pressure/Arsenal/ShotoSheath/SM_ShotoSheath_Rough": {
+      "min": [
+        6.75,
+        -1.2,
+        -7.93688
+      ],
+      "max": [
+        71.36636,
+        1.2,
+        3.0
+      ],
+      "section_count": 4,
+      "point_count": 2016,
+      "blender_source": "Styled\\AshenForge\\ShotoSheath\\ShotoSheath.blend",
+      "blender_evaluated_vertex_count": 600,
+      "max_blender_to_ue_cm": 8.6e-06,
+      "max_ue_to_blender_cm": 8.6e-06
+    },
+    "Pressure/Weapons/Grapple/SM_Grapple_L3": {
+      "min": [
+        -7.5,
+        -5.85981,
+        -5.2257
+      ],
+      "max": [
+        20.91905,
+        5.75981,
+        5.94515
+      ],
+      "section_count": 3,
+      "point_count": 8464,
+      "blender_source": "Weapons\\Grapple\\Grapple.blend",
+      "blender_evaluated_vertex_count": 2328,
+      "max_blender_to_ue_cm": 7.7e-06,
+      "max_ue_to_blender_cm": 7.7e-06
+    }
+  }
+}

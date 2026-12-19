@@ -1,0 +1,1188 @@
+{
+ "A": {
+  "Slide": {
+   "samples": 9,
+   "counts": {
+    "chest / helm": 9,
+    "chest / pauldron_l": 9,
+    "chest / pauldron_r": 9,
+    "gorget / helm": 9,
+    "shin_r / thigh_strap_r": 9,
+    "shin_strap_r / thigh_strap_r": 9,
+    "chest / stop_l": 3
+   },
+   "at_seconds": {
+    "0.0": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "1.25": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "2.5": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / stop_l",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "3.75": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "5.0": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "6.25": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / stop_l",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "7.5": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / stop_l",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "8.75": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "10.0": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ]
+   }
+  },
+  "Slide lift": {
+   "samples": 9,
+   "counts": {
+    "chest / pauldron_l": 9,
+    "chest / pauldron_r": 9,
+    "shin_r / thigh_strap_r": 9,
+    "shin_strap_r / thigh_strap_r": 9,
+    "chest / stop_l": 3
+   },
+   "at_seconds": {
+    "0.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "1.25": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "2.5": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / stop_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "3.75": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "5.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "6.25": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / stop_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "7.5": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / stop_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "8.75": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "10.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ]
+   }
+  },
+  "CrouchIdle": {
+   "samples": 5,
+   "counts": {
+    "chest / pauldron_l": 5,
+    "chest / pauldron_r": 5,
+    "shin_l / thigh_strap_l": 5,
+    "shin_r / thigh_strap_r": 5,
+    "shin_strap_l / thigh_strap_l": 5,
+    "shin_strap_r / thigh_strap_r": 5
+   },
+   "at_seconds": {
+    "0.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "2.5": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "5.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "7.5": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "10.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ]
+   }
+  },
+  "Mantle": {
+   "samples": 25,
+   "counts": {
+    "chest / pauldron_l": 24,
+    "chest / pauldron_r": 23,
+    "shin_r / thigh_strap_r": 4,
+    "shin_strap_r / thigh_strap_r": 4,
+    "shin_l / thigh_strap_l": 5,
+    "shin_strap_l / thigh_strap_l": 4,
+    "belt / tasset_l": 2,
+    "elbow_l / pauldron_l": 8,
+    "belt / tasset_r": 2,
+    "belt / thigh_r": 1,
+    "chest / tasset_r": 1,
+    "chest / thigh_r": 1,
+    "chest / thigh_strap_r": 1,
+    "fauld / tasset_l": 2,
+    "fauld / tasset_r": 2,
+    "fauld / thigh_r": 1,
+    "fauld / thigh_strap_r": 1,
+    "chest / tasset_l": 1,
+    "chest / stop_l": 2,
+    "thigh_r / thigh_strap_l": 1
+   },
+   "at_seconds": {
+    "0.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "0.09306": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "0.18611": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "0.27917": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "0.37222": [
+     "belt / tasset_l",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "elbow_l / pauldron_l"
+    ],
+    "0.46528": [],
+    "0.55833": [
+     "chest / pauldron_l",
+     "elbow_l / pauldron_l"
+    ],
+    "0.65139": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "0.74444": [
+     "belt / tasset_r",
+     "belt / thigh_r",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / tasset_r",
+     "chest / thigh_r",
+     "chest / thigh_strap_r",
+     "elbow_l / pauldron_l",
+     "fauld / tasset_l",
+     "fauld / tasset_r",
+     "fauld / thigh_r",
+     "fauld / thigh_strap_r",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "0.8375": [
+     "belt / tasset_l",
+     "belt / tasset_r",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / tasset_l",
+     "elbow_l / pauldron_l",
+     "fauld / tasset_l",
+     "fauld / tasset_r"
+    ],
+    "0.93056": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.02361": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "elbow_l / pauldron_l"
+    ],
+    "1.11667": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "elbow_l / pauldron_l"
+    ],
+    "1.20972": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.30278": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "1.39583": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.48889": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.58194": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / stop_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "1.675": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "elbow_l / pauldron_l"
+    ],
+    "1.76806": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "elbow_l / pauldron_l"
+    ],
+    "1.86111": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.95417": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "2.04722": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "2.14028": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "2.23333": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / stop_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r",
+     "thigh_r / thigh_strap_l"
+    ]
+   }
+  }
+ },
+ "B": {
+  "Slide": {
+   "samples": 9,
+   "counts": {
+    "chest / helm": 9,
+    "chest / pauldron_l": 9,
+    "chest / pauldron_r": 8,
+    "gorget / helm": 9,
+    "shin_r / thigh_strap_r": 9,
+    "shin_strap_r / thigh_strap_r": 9
+   },
+   "at_seconds": {
+    "0.0": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "1.25": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "2.5": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "3.75": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "5.0": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "6.25": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "7.5": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "8.75": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "10.0": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ]
+   }
+  },
+  "Slide lift": {
+   "samples": 9,
+   "counts": {
+    "chest / pauldron_l": 9,
+    "chest / pauldron_r": 8,
+    "shin_r / thigh_strap_r": 9,
+    "shin_strap_r / thigh_strap_r": 9
+   },
+   "at_seconds": {
+    "0.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "1.25": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "2.5": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "3.75": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "5.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "6.25": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "7.5": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "8.75": [
+     "chest / pauldron_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "10.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ]
+   }
+  },
+  "CrouchIdle": {
+   "samples": 5,
+   "counts": {
+    "chest / pauldron_l": 5,
+    "chest / pauldron_r": 5,
+    "shin_l / thigh_strap_l": 5,
+    "shin_r / thigh_strap_r": 5,
+    "shin_strap_l / thigh_strap_l": 5,
+    "shin_strap_r / thigh_strap_r": 5
+   },
+   "at_seconds": {
+    "0.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "2.5": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "5.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "7.5": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "10.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ]
+   }
+  },
+  "Mantle": {
+   "samples": 25,
+   "counts": {
+    "chest / pauldron_l": 24,
+    "chest / pauldron_r": 22,
+    "shin_r / thigh_strap_r": 4,
+    "shin_strap_r / thigh_strap_r": 4,
+    "shin_l / thigh_strap_l": 5,
+    "shin_strap_l / thigh_strap_l": 4,
+    "belt / tasset_l": 3,
+    "belt / tasset_r": 1,
+    "belt / thigh_r": 1,
+    "chest / tasset_l": 2,
+    "chest / tasset_r": 1,
+    "chest / thigh_r": 1,
+    "chest / thigh_strap_r": 1,
+    "fauld / tasset_l": 2,
+    "fauld / tasset_r": 2,
+    "fauld / thigh_r": 1,
+    "fauld / thigh_strap_r": 1,
+    "thigh_r / thigh_strap_l": 1
+   },
+   "at_seconds": {
+    "0.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "0.09306": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "0.18611": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "0.27917": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "0.37222": [
+     "belt / tasset_l",
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "0.46528": [],
+    "0.55833": [
+     "chest / pauldron_l"
+    ],
+    "0.65139": [
+     "chest / pauldron_l",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "0.74444": [
+     "belt / tasset_l",
+     "belt / tasset_r",
+     "belt / thigh_r",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / tasset_l",
+     "chest / tasset_r",
+     "chest / thigh_r",
+     "chest / thigh_strap_r",
+     "fauld / tasset_l",
+     "fauld / tasset_r",
+     "fauld / thigh_r",
+     "fauld / thigh_strap_r",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "0.8375": [
+     "belt / tasset_l",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / tasset_l",
+     "fauld / tasset_l",
+     "fauld / tasset_r"
+    ],
+    "0.93056": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.02361": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.11667": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.20972": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.30278": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "1.39583": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.48889": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.58194": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "1.675": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.76806": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.86111": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "1.95417": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "2.04722": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "2.14028": [
+     "chest / pauldron_l",
+     "chest / pauldron_r"
+    ],
+    "2.23333": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r",
+     "thigh_r / thigh_strap_l"
+    ]
+   }
+  }
+ },
+ "C": {
+  "Slide": {
+   "samples": 9,
+   "counts": {
+    "chest / helm": 9,
+    "chest / pauldron_l": 9,
+    "chest / pauldron_r": 9,
+    "collar / helm": 9,
+    "collar / pauldron_r": 7,
+    "gorget / helm": 9,
+    "shin_r / thigh_strap_r": 9,
+    "shin_strap_r / thigh_strap_r": 9,
+    "collar / pauldron_l": 6
+   },
+   "at_seconds": {
+    "0.0": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / helm",
+     "collar / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "1.25": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / helm",
+     "collar / pauldron_l",
+     "collar / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "2.5": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / helm",
+     "collar / pauldron_l",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "3.75": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / helm",
+     "collar / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "5.0": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / helm",
+     "collar / pauldron_l",
+     "collar / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "6.25": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / helm",
+     "collar / pauldron_l",
+     "collar / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "7.5": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / helm",
+     "collar / pauldron_l",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "8.75": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / helm",
+     "collar / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "10.0": [
+     "chest / helm",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / helm",
+     "collar / pauldron_l",
+     "collar / pauldron_r",
+     "gorget / helm",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ]
+   }
+  },
+  "Slide lift": {
+   "samples": 9,
+   "counts": {
+    "chest / pauldron_l": 9,
+    "chest / pauldron_r": 9,
+    "collar / pauldron_r": 7,
+    "shin_r / thigh_strap_r": 9,
+    "shin_strap_r / thigh_strap_r": 9,
+    "collar / pauldron_l": 6
+   },
+   "at_seconds": {
+    "0.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "1.25": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "collar / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "2.5": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "3.75": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "5.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "collar / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "6.25": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "collar / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "7.5": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "8.75": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "10.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "collar / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ]
+   }
+  },
+  "CrouchIdle": {
+   "samples": 5,
+   "counts": {
+    "belt / tasset_l": 5,
+    "chest / pauldron_l": 5,
+    "chest / pauldron_r": 5,
+    "shin_l / thigh_strap_l": 5,
+    "shin_r / thigh_strap_r": 5,
+    "shin_strap_l / thigh_strap_l": 5,
+    "shin_strap_r / thigh_strap_r": 5
+   },
+   "at_seconds": {
+    "0.0": [
+     "belt / tasset_l",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "2.5": [
+     "belt / tasset_l",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "5.0": [
+     "belt / tasset_l",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "7.5": [
+     "belt / tasset_l",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "10.0": [
+     "belt / tasset_l",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_l / thigh_strap_l",
+     "shin_strap_r / thigh_strap_r"
+    ]
+   }
+  },
+  "Mantle": {
+   "samples": 25,
+   "counts": {
+    "chest / pauldron_l": 24,
+    "chest / pauldron_r": 24,
+    "collar / pauldron_r": 19,
+    "shin_r / thigh_strap_r": 4,
+    "shin_strap_r / thigh_strap_r": 4,
+    "collar / pauldron_l": 18,
+    "shin_l / thigh_strap_l": 5,
+    "shin_strap_l / thigh_strap_l": 4,
+    "belt / tasset_l": 4,
+    "fauld / tasset_r": 3,
+    "belt / tasset_r": 2,
+    "belt / thigh_r": 1,
+    "chest / tasset_l": 2,
+    "chest / tasset_r": 1,
+    "chest / thigh_r": 1,
+    "chest / thigh_strap_r": 1,
+    "fauld / tasset_l": 2,
+    "fauld / thigh_r": 1,
+    "fauld / thigh_strap_r": 1,
+    "thigh_r / thigh_strap_l": 1
+   },
+   "at_seconds": {
+    "0.0": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "0.09306": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "collar / pauldron_r"
+    ],
+    "0.18611": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "collar / pauldron_r"
+    ],
+    "0.27917": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "0.37222": [
+     "belt / tasset_l",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "collar / pauldron_r"
+    ],
+    "0.46528": [
+     "collar / pauldron_l",
+     "collar / pauldron_r"
+    ],
+    "0.55833": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "collar / pauldron_r"
+    ],
+    "0.65139": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "collar / pauldron_r",
+     "fauld / tasset_r",
+     "shin_l / thigh_strap_l",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "0.74444": [
+     "belt / tasset_l",
+     "belt / tasset_r",
+     "belt / thigh_r",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / tasset_l",
+     "chest / tasset_r",
+     "chest / thigh_r",
+     "chest / thigh_strap_r",
+     "collar / pauldron_r",
+     "fauld / tasset_l",
+     "fauld / tasset_r",
+     "fauld / thigh_r",
+     "fauld / thigh_strap_r",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "0.8375": [
+     "belt / tasset_l",
+     "belt / tasset_r",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "chest / tasset_l",
+     "collar / pauldron_r",
+     "fauld / tasset_l",
+     "fauld / tasset_r"
+    ],
+    "0.93056": [
+     "belt / tasset_l",
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "collar / pauldron_r"
+    ],
+    "1.02361": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_r"
+    ],
+    "1.11667": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "collar / pauldron_r"
+    ],
+    "1.20972": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l"
+    ],
+    "1.30278": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "1.39583": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l"
+    ],
+    "1.48889": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "collar / pauldron_r"
+    ],
+    "1.58194": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r"
+    ],
+    "1.675": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "collar / pauldron_r"
+    ],
+    "1.76806": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "collar / pauldron_r"
+    ],
+    "1.86111": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l"
+    ],
+    "1.95417": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "shin_l / thigh_strap_l",
+     "shin_strap_l / thigh_strap_l"
+    ],
+    "2.04722": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_l",
+     "collar / pauldron_r"
+    ],
+    "2.14028": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_r"
+    ],
+    "2.23333": [
+     "chest / pauldron_l",
+     "chest / pauldron_r",
+     "collar / pauldron_r",
+     "shin_r / thigh_strap_r",
+     "shin_strap_r / thigh_strap_r",
+     "thigh_r / thigh_strap_l"
+    ]
+   }
+  }
+ }
+}
